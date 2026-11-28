@@ -1055,11 +1055,11 @@ void ExportSkin(Asset &mAsset, const aiMesh *aimesh, Ref<Mesh> &meshRef, Ref<Buf
 
     // Store the vertex joint and weight data.
     const size_t NumVerts(aimesh->mNumVertices);
-    int *jointsPerVertex = new int[NumVerts];
+    // Value-initialised to zero, then counted per vertex below.
+    std::vector<int> jointsPerVertex(NumVerts);
     std::vector<std::vector<boneIndexWeightPair>> allVerticesPairs;
     int maxJointsPerVertex = 0;
     for (size_t i = 0; i < NumVerts; ++i) {
-        jointsPerVertex[i] = 0;
         std::vector<boneIndexWeightPair> vertexPair;
         allVerticesPairs.push_back(vertexPair);
     }
@@ -1070,6 +1070,12 @@ void ExportSkin(Asset &mAsset, const aiMesh *aimesh, Ref<Mesh> &meshRef, Ref<Buf
         // aib->mName   =====>  skinRef->jointNames
         // Find the node with id = mName.
         Ref<Node> nodeRef = mAsset.nodes.Get(aib->mName.C_Str());
+        // Nodes are registered under the id FindUniqueID created, which differs
+        // for empty or duplicate names, so a bone name may not resolve. Fail the
+        // export instead of dereferencing an empty Ref.
+        if (!nodeRef) {
+            throw DeadlyExportError("GLTF2: no node found for bone \"", aib->mName.C_Str(), "\"");
+        }
         nodeRef->jointName = nodeRef->name;
 
         unsigned int jointNamesIndex = 0;
@@ -1174,7 +1180,6 @@ void ExportSkin(Asset &mAsset, const aiMesh *aimesh, Ref<Mesh> &meshRef, Ref<Buf
             p.attributes.weight.push_back(vertexWeightAccessor);
         }
     }
-    delete[] jointsPerVertex;
     delete[] vertexWeightData;
     delete[] vertexJointData;
 }
@@ -1214,9 +1219,11 @@ void glTF2Exporter::ExportMeshes() {
 
     for (unsigned int idx_mesh = 0; idx_mesh < mScene->mNumMeshes; ++idx_mesh) {
         const aiMesh *aim = mScene->mMeshes[idx_mesh];
-        if (aim->mNumFaces == 0) {
-            continue;
-        }
+
+        // A mesh without faces (a point cloud) is exported as well: nodes refer
+        // to the glTF meshes by the aiScene mesh index, so skipping one would
+        // shift every later index. The primitive below writes indices only when
+        // the faces have some.
 
         std::string name = aim->mName.C_Str();
 
@@ -1269,7 +1276,7 @@ void glTF2Exporter::ExportMeshes() {
             }
 
             Ref<Accessor> t = ExportData(
-                *mAsset, meshId, b, aim->mNumVertices, &tangentsWithHandedness[0], AttribType::VEC4,
+                *mAsset, meshId, b, aim->mNumVertices, tangentsWithHandedness.data(), AttribType::VEC4,
                 AttribType::VEC4, ComponentType_FLOAT, BufferViewTarget_ARRAY_BUFFER
             );
             if (t) {
@@ -1323,7 +1330,9 @@ void glTF2Exporter::ExportMeshes() {
                     }
                 }
 
-                p.indices = ExportData(*mAsset, meshId, b, indices.size(), &indices[0], AttribType::SCALAR, AttribType::SCALAR,
+                // Faces without indices leave the index array empty: there is no
+                // element to take the address of, and nothing to export.
+                p.indices = ExportData(*mAsset, meshId, b, indices.size(), indices.data(), AttribType::SCALAR, AttribType::SCALAR,
                         ComponentType_UNSIGNED_SHORT, BufferViewTarget_ELEMENT_ARRAY_BUFFER);
             } else {
                 std::vector<IndicesType> indices;
@@ -1334,7 +1343,7 @@ void glTF2Exporter::ExportMeshes() {
                     }
                 }
 
-                p.indices = ExportData(*mAsset, meshId, b, indices.size(), &indices[0], AttribType::SCALAR, AttribType::SCALAR,
+                p.indices = ExportData(*mAsset, meshId, b, indices.size(), indices.data(), AttribType::SCALAR, AttribType::SCALAR,
                         ComponentType_UNSIGNED_INT, BufferViewTarget_ELEMENT_ARRAY_BUFFER);
             }
         }

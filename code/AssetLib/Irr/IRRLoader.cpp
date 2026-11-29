@@ -1232,6 +1232,10 @@ void IRRImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
     BatchLoader batch(pIOHandler);
     // batch.SetBasePath(pFile);
 
+    // The importer reuses this loader for the next file. The cameras and lights of an earlier
+    // file belong to its scene, which has already been released.
+    cameras.clear();
+    lights.clear();
     cameras.reserve(1); // Probably only one camera in entire scene
     lights.reserve(5);
 

@@ -907,6 +907,8 @@ char *OpenDDLParser::parseProperty(char *in, char *end, Property **prop) {
                     Reference *ref = new Reference(names.size(), &names[0]);
                     (*prop) = new Property(id);
                     (*prop)->m_ref = ref;
+                } else {
+                    delete id;
                 }
             }
         } else {

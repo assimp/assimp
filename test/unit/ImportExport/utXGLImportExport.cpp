@@ -209,3 +209,20 @@ TEST(utXGLImporter, importEmptyMeshMaterialIndex) {
     scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/XGL/empty_mesh_material.xgl", aiProcess_ValidateDataStructure);
     EXPECT_NE(nullptr, scene);
 }
+
+TEST(utXGLImporter, importEmptyMeshMeshRef) {
+    // A <meshref> to a <mesh> definition without primitives resolves to no
+    // output mesh, it must not fail the whole import.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/XGL/empty_mesh_meshref.xgl", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(scene->mNumMeshes, 1u);
+    EXPECT_EQ(scene->mMeshes[0]->mNumVertices, 3u);
+}
+
+TEST(utXGLImporter, importUnknownMeshRef) {
+    // An id that was never defined is still an error.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/XGL/unknown_meshref.xgl", 0);
+    EXPECT_EQ(nullptr, scene);
+}

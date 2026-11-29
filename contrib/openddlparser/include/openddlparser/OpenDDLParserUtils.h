@@ -330,7 +330,9 @@ inline bool isNumeric(const T in) {
 
 template <class T>
 inline bool isNotEndOfToken(T *in, T *end) {
-    return ('}' != *in && ',' != *in && !isSpace(*in) && ')' != *in && in != end);
+    /* in != end must be checked first: short-circuit evaluation otherwise
+     * dereferences *in below even when in == end. */
+    return (in != end && '}' != *in && ',' != *in && !isSpace(*in) && ')' != *in);
 }
 
 template <class T>
@@ -406,7 +408,7 @@ inline bool isStringLiteral(const T in) {
 
 template <class T>
 inline bool isHexLiteral(T *in, T *end) {
-    if (*in == '0') {
+    if (in != end && *in == '0') {
         if (in + 1 != end) {
             if (*(in + 1) == 'x' || *(in + 1) == 'X') {
                 return true;

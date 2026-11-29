@@ -264,6 +264,11 @@ aiNode *XGLImporter::ReadObject(XmlNode &node, TempScope &scope) {
 
 				auto it = scope.meshes.find(id), end = scope.meshes.end();
 				if (it == end) {
+					// a <mesh> definition without primitives produces no output mesh,
+					// so a reference to it contributes nothing. Unknown ids stay an error.
+					if (scope.empty_meshes.find(id) != scope.empty_meshes.end()) {
+						continue;
+					}
 					ThrowException("<meshref> index out of range");
 				}
 
@@ -513,6 +518,12 @@ bool XGLImporter::ReadMesh(XmlNode &node, TempScope &scope) {
 
 			mesh.vcounts.push_back(vcount);
 		}
+	}
+
+	// a <mesh> without any primitive yields no output mesh at all. Remember the
+	// definition so that a later <meshref> to it is not reported as unknown.
+	if (bymat.empty() && mesh_id != ErrorId) {
+		scope.empty_meshes.insert(mesh_id);
 	}
 
 	// finally extract output meshes and add them to the scope

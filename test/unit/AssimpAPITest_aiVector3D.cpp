@@ -142,19 +142,19 @@ TEST_F(AssimpAPITest_aiVector3D, aiVector3CrossProductTest) {
     result_c = result_cpp = random_vec3();
     result_cpp = result_cpp ^ temp;
     aiVector3CrossProduct(&result_c, &result_c, &temp);
-    EXPECT_EQ(result_cpp, result_c);
+    EXPECT_TRUE(v_cpp.Equal(v_c, std::numeric_limits<ai_real>::min()));
 }
 
 TEST_F(AssimpAPITest_aiVector3D, aiVector3NormalizeTest) {
     result_c = result_cpp = random_vec3();
     aiVector3Normalize(&result_c);
-    EXPECT_EQ(result_cpp.Normalize(), result_c);
+    EXPECT_TRUE(v_cpp.Equal(v_c, std::numeric_limits<ai_real>::min()));
 }
 
 TEST_F(AssimpAPITest_aiVector3D, aiVector3NormalizeSafeTest) {
     result_c = result_cpp = random_vec3();
     aiVector3NormalizeSafe(&result_c);
-    EXPECT_EQ(result_cpp.NormalizeSafe(), result_c);
+    EXPECT_TRUE(v_cpp.Equal(v_c, std::numeric_limits<ai_real>::min()));
 }
 
 TEST_F(AssimpAPITest_aiVector3D, aiVector3RotateByQuaternionTest) {

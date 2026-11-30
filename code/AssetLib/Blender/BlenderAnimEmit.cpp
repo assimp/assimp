@@ -1165,8 +1165,22 @@ void Assimp::Blender::BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj,
 void Assimp::Blender::BlendAttachMeshCacheAnim(aiMesh * /*out*/, const Object & /*obj*/,
         const Mesh & /*mesh*/, ConversionData & /*conv_data*/,
         const std::vector<int> & /*outToSrcVert*/, std::vector<aiAnimation *> & /*anims*/) {
-    // Assimp does not decode MDD/PC2. Host: BLEND_mesh_cache.cachePath + mesh
-    // sidecar buffer srcVert (BLEND_srcVert) -> pos[i] = MDD[frame][srcVert[i]].
+    // Assimp does not decode MDD/PC2 today. Host bind = BLEND_mesh_cache.cachePath
+    // + mesh sidecar srcVert (BLEND_srcVert): pos[i] = MDD[frame][srcVert[i]].
+    //
+    // A future typed decode could be correct IF it does not clash with that Host
+    // path, e.g.:
+    // - do not dump every MDD frame as aiAnimMesh morph targets (Host morph is
+    //   shape-keys / mMorphMeshChannels only; absolute MDD frames as morphs
+    //   inflate targets and can double-deform with mesh_cache);
+    // - do not invent a parallel *_MeshCache aiMeshAnim that Host ignores while
+    //   still polluting mAnimMeshes;
+    // - if emitting typed morph/mesh anim, gate so Host mesh_cache OR typed is
+    //   sole consumer (Presence flag / skip when BLEND_mesh_cache already binds
+    //   the same object), and map verts via the same DNA corner indices as
+    //   srcVert; drive timing from MeshCache eval_frame / AnimSC, not a second
+    //   clock.
+    // Until then: leave this a no-op; Sidecar + Host MDD load is the contract.
 }
 
 #endif // ASSIMP_BUILD_NO_BLEND_IMPORTER

@@ -36,8 +36,9 @@ void BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj, const Mesh &mesh
         const std::vector<int> &outToSrcVert, ConversionData &conv_data);
 
 /**
- * Deprecated no-op: Assimp does not decode MeshCache MDD/PC2.
- * Host loads caches via BLEND_mesh_cache paths + mesh sidecar srcVert map.
+ * No-op today: Assimp does not decode MeshCache MDD/PC2 (Host:
+ * BLEND_mesh_cache + mesh sidecar srcVert). A future typed decode is possible
+ * only if it does not clash with that Host path (see .cpp comment).
  */
 void BlendAttachMeshCacheAnim(aiMesh *out, const Object &obj, const Mesh &mesh,
         ConversionData &conv_data, const std::vector<int> &outToSrcVert,

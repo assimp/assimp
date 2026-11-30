@@ -44,6 +44,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/postprocess.h>
 #include <assimp/Importer.hpp>
 
+#include <cstring>
+#include <string>
+
 using namespace Assimp;
 
 class utIFCImportExport : public AbstractImportExportBase {
@@ -95,4 +98,49 @@ TEST_F(utIFCImportExport, rejectsInvalidStepCp1252EscapeInSchema) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc");
     EXPECT_EQ(nullptr, scene);
+}
+
+namespace {
+
+std::string makeNestedList(size_t depth) {
+    return std::string(depth, '(') + "1" + std::string(depth, ')');
+}
+
+std::string makeStepFile(const std::string &fileSchema, const std::string &data) {
+    return "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(" + fileSchema + ");\nENDSEC;\nDATA;\n" + data + "ENDSEC;\nEND-ISO-10303-21;\n";
+}
+
+std::string makeProjectWithNestedList(size_t depth) {
+    return makeStepFile("('IFC2X3')", "#1=IFCPROJECT('0YvctVUKr0kugbFTf53O9L',$,'Project',$,$,$,$," + makeNestedList(depth) + ",$);\n");
+}
+
+} // namespace
+
+TEST_F(utIFCImportExport, rejectsDeeplyNestedListInSchema) {
+    const std::string asset = makeStepFile(makeNestedList(100000), "");
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(nullptr, std::strstr(importer.GetErrorString(), "lists nested too deeply"));
+}
+
+TEST_F(utIFCImportExport, rejectsDeeplyNestedListInEntity) {
+    const std::string asset = makeProjectWithNestedList(100000);
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(nullptr, std::strstr(importer.GetErrorString(), "lists nested too deeply"));
+}
+
+TEST_F(utIFCImportExport, acceptsModeratelyNestedList) {
+    const std::string asset = makeProjectWithNestedList(200);
+
+    // The IFC converter still rejects this file, but only after the whole argument
+    // list, including the nested list, has been parsed.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_EQ(nullptr, std::strstr(importer.GetErrorString(), "lists nested too deeply"));
 }

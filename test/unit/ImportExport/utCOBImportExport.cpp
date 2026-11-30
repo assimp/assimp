@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "UnitTestPCH.h"
 
 #include <assimp/postprocess.h>
+#include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 #include <array>
 
@@ -186,4 +187,69 @@ TEST(utCOBImporter, unsupportedChunkAsciiLargeSizeNoSignedOverflow) {
 
     const aiScene *scene = importer.ReadFileFromMemory(data.data(), data.size(), 0, "cob");
     EXPECT_EQ(nullptr, scene);
+}
+
+namespace {
+
+// `Grou`/`PolH` chunk heads carrying file-supplied ids, followed by a single
+// textured triangle for the mesh chunk.
+std::string createCOBAsciiNodes(unsigned int groupId, unsigned int groupParentId) {
+    const std::string gid = std::to_string(groupId);
+    const std::string pid = std::to_string(groupParentId);
+    std::string data = "Caligari V00.01ALH               \n";
+    for (const char *name : { "GroupA", "GroupB" }) {
+        data += "Grou V0.01 Id " + gid + " Parent " + pid + " Size 100\n";
+        data += "Name ";
+        data += name;
+        data += "\n"
+                "Transform\n"
+                "1 0 0 0\n"
+                "0 1 0 0\n"
+                "0 0 1 0\n"
+                "0 0 0 1\n";
+    }
+    data += "PolH V0.08 Id 9 Parent " + gid + " Size 100\n";
+    data += "Name Shared\n"
+            "Transform\n"
+            "1 0 0 0\n"
+            "0 1 0 0\n"
+            "0 0 1 0\n"
+            "0 0 0 1\n"
+            "World Vertices 3\n"
+            "0 0 0\n"
+            "1 0 0\n"
+            "0 1 0\n"
+            "Texture Vertices 3\n"
+            "0 0\n"
+            "1 0\n"
+            "0 1\n"
+            "Faces 1\n"
+            "Face verts 3 flags 0 mat 0\n"
+            "<0,0> <1,1> <2,2>\n"
+            "DrawFlags 0\n"
+            "END  V1.00 Id 0 Parent 0 Size 0\n";
+    return data;
+}
+
+} // namespace
+
+TEST(utCOBImporter, importDuplicateChunkIdLinksMeshOnce) {
+    // Both `Grou` chunks carry the id the mesh chunk names as its parent.
+    const std::string data = createCOBAsciiNodes(5, 0);
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data.data(), data.size(), 0, "cob");
+    ASSERT_NE(nullptr, scene);
+    EXPECT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(1u, scene->mNumMaterials);
+}
+
+TEST(utCOBImporter, importSelfParentingChunkId) {
+    // Both `Grou` chunks name their own id as their parent id.
+    const std::string data = createCOBAsciiNodes(0, 0);
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data.data(), data.size(), 0, "cob");
+    ASSERT_NE(nullptr, scene);
+    EXPECT_EQ(1u, scene->mNumMeshes);
 }

@@ -62,6 +62,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <limits>
 #include <memory>
+#include <vector>
 
 namespace Assimp {
 
@@ -205,18 +206,28 @@ void COBImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
     }
     pScene->mNumLights = pScene->mNumCameras = 0;
 
-    // resolve parents by their IDs and build the output graph
+    // Resolve parents by their IDs and build the output graph. Chunk ids come
+    // straight from the file and are neither unique nor guaranteed to differ
+    // from the chunk's own parent id, so a node may only ever be linked to a
+    // single parent: BuildNodes() emits one mesh, material, light or camera per
+    // visit, and the arrays above are sized for one visit per node.
     std::unique_ptr<Node> root(new Group());
+    std::vector<bool> linked(scene.nodes.size(), false);
     for (size_t n = 0; n < scene.nodes.size(); ++n) {
         const Node &nn = *scene.nodes[n].get();
-        if (nn.parent_id == 0) {
+        if (nn.parent_id == 0 && !linked[n]) {
             root->temp_children.push_back(&nn);
+            linked[n] = true;
         }
 
-        for (size_t m = n; m < scene.nodes.size(); ++m) {
+        for (size_t m = n + 1; m < scene.nodes.size(); ++m) {
+            if (linked[m]) {
+                continue;
+            }
             const Node &mm = *scene.nodes[m].get();
             if (mm.parent_id == nn.id) {
                 nn.temp_children.push_back(&mm);
+                linked[m] = true;
             }
         }
     }

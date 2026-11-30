@@ -1379,3 +1379,58 @@ TEST_F(utglTF2ImportExport, importMalformedNodeScaleIsRejected) {
     EXPECT_FLOAT_EQ(1.0f, scaling.y);
     EXPECT_FLOAT_EQ(1.0f, scaling.z);
 }
+
+TEST_F(utglTF2ImportExport, importRejectsBufferViewOffsetThatWrapsAround) {
+    // byteOffset + byteLength wraps around to zero, so a check that adds them
+    // before comparing accepts a view that starts far outside the buffer. The
+    // image that uses it then copies from a pointer before the allocation.
+    if (sizeof(size_t) < 8) {
+        GTEST_SKIP() << "a wrapping byteOffset is not representable in a 32-bit size_t";
+    }
+    static const std::string model =
+            R"gltf({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],"accessors":[{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,1]},{"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":18446744073709551612,"byteLength":4},{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],"images":[{"bufferView":0,"mimeType":"image/png"}],"textures":[{"source":0}],"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"buffers":[{"byteLength":42,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA"}]})gltf";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(model.data(), model.size(), 0, "gltf");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("out of range")) << importer.GetErrorString();
+}
+
+TEST_F(utglTF2ImportExport, importRejectsBufferViewPastEndOfBuffer) {
+    // A view that starts inside the buffer but ends past it must be rejected
+    // too, with no overflow involved.
+    static const std::string model =
+            R"gltf({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],"accessors":[{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,1]},{"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":40,"byteLength":8},{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],"images":[{"bufferView":0,"mimeType":"image/png"}],"textures":[{"source":0}],"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"buffers":[{"byteLength":42,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA"}]})gltf";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(model.data(), model.size(), 0, "gltf");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("out of range")) << importer.GetErrorString();
+}
+
+TEST_F(utglTF2ImportExport, importRejectsAccessorOffsetThatWrapsAround) {
+    // The same wrapped offset is possible on an accessor, whose data is read
+    // when the mesh is imported.
+    if (sizeof(size_t) < 8) {
+        GTEST_SKIP() << "a wrapping byteOffset is not representable in a 32-bit size_t";
+    }
+    static const std::string model =
+            R"gltf({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"accessors":[{"bufferView":0,"byteOffset":18446744073709551612,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,1]},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":42},{"buffer":0,"byteOffset":36,"byteLength":6}],"buffers":[{"byteLength":42,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA"}]})gltf";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(model.data(), model.size(), 0, "gltf");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("out of range")) << importer.GetErrorString();
+}
+
+TEST_F(utglTF2ImportExport, importRejectsNegativeBufferViewOffset) {
+    // A present but negative offset is malformed. It must not silently fall
+    // back to the default of zero and select the start of the buffer.
+    static const std::string model =
+            R"gltf({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],"accessors":[{"bufferView":1,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,1]},{"bufferView":2,"componentType":5123,"count":3,"type":"SCALAR"}],"bufferViews":[{"buffer":0,"byteOffset":-8,"byteLength":4},{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],"images":[{"bufferView":0,"mimeType":"image/png"}],"textures":[{"source":0}],"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],"buffers":[{"byteLength":42,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA"}]})gltf";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(model.data(), model.size(), 0, "gltf");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("byteOffset")) << importer.GetErrorString();
+}

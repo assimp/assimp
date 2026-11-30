@@ -36,8 +36,8 @@ void BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj, const Mesh &mesh
         const std::vector<int> &outToSrcVert, ConversionData &conv_data);
 
 /**
- * MeshCache MDD -> aiAnimMesh frames + aiMeshAnim when filepath loads and
- * vertex count matches DNA mesh. PC2 / unloadable paths: leave (no invent).
+ * Deprecated no-op: Assimp does not decode MeshCache MDD/PC2.
+ * Host loads caches via BLEND_mesh_cache paths + mesh sidecar srcVert map.
  */
 void BlendAttachMeshCacheAnim(aiMesh *out, const Object &obj, const Mesh &mesh,
         ConversionData &conv_data, const std::vector<int> &outToSrcVert,

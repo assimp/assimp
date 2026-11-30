@@ -1,7 +1,7 @@
 /*
 Open Asset Import Library (assimp)
 ----------------------------------------------------------------------
-Typed BLEND animation emit (Object TRS, pose, morph, mesh-cache MDD).
+Typed BLEND animation emit (Object TRS, pose, morph). MeshCache MDD is Host-only.
 ----------------------------------------------------------------------
 */
 
@@ -14,7 +14,6 @@ Typed BLEND animation emit (Object TRS, pose, morph, mesh-cache MDD).
 #include <cmath>
 #include <cstring>
 #include <functional>
-#include <fstream>
 #include <map>
 #include <memory>
 #include <set>
@@ -843,80 +842,6 @@ const ArmatureModifierData *BlendFindArmatureModifier(const Object &obj) {
     return nullptr;
 }
 
-const MeshCacheModifierData *BlendFindMeshCacheModifier(const Object &obj) {
-    const SharedModifierData *cur = static_cast<const SharedModifierData *>(obj.modifiers.first.get());
-    for (; cur; cur = static_cast<const SharedModifierData *>(cur->modifier.next.get())) {
-        if (cur->dna_type != nullptr && std::strcmp(cur->dna_type, "MeshCacheModifierData") == 0) {
-            return static_cast<const MeshCacheModifierData *>(cur);
-        }
-    }
-    return nullptr;
-}
-
-std::string BlendResolveBlendRelativePath(const std::string &blendDir, const char *filepath) {
-    if (filepath == nullptr || filepath[0] == '\0') {
-        return {};
-    }
-    std::string p(filepath);
-    if (p.size() >= 2 && p[0] == '/' && p[1] == '/') {
-        p = p.substr(2);
-        if (!blendDir.empty()) {
-            return blendDir + "/" + p;
-        }
-        return p;
-    }
-    return p;
-}
-
-bool BlendReadMddFile(const std::string &path, unsigned expectVerts,
-        std::vector<float> &times, std::vector<std::vector<aiVector3D>> &frames) {
-    std::ifstream in(path.c_str(), std::ios::binary);
-    if (!in) {
-        return false;
-    }
-    auto rdBeU32 = [&](uint32_t &v) -> bool {
-        unsigned char b[4];
-        if (!in.read(reinterpret_cast<char *>(b), 4)) {
-            return false;
-        }
-        v = (uint32_t(b[0]) << 24) | (uint32_t(b[1]) << 16) | (uint32_t(b[2]) << 8) | uint32_t(b[3]);
-        return true;
-    };
-    auto rdBeF32 = [&](float &v) -> bool {
-        uint32_t u = 0;
-        if (!rdBeU32(u)) {
-            return false;
-        }
-        std::memcpy(&v, &u, sizeof v);
-        return true;
-    };
-    uint32_t nFrames = 0, nVerts = 0;
-    if (!rdBeU32(nFrames) || !rdBeU32(nVerts)) {
-        return false;
-    }
-    if (nVerts != expectVerts || nFrames == 0) {
-        return false;
-    }
-    times.resize(nFrames);
-    for (uint32_t i = 0; i < nFrames; ++i) {
-        if (!rdBeF32(times[i])) {
-            return false;
-        }
-    }
-    frames.resize(nFrames);
-    for (uint32_t f = 0; f < nFrames; ++f) {
-        frames[f].resize(nVerts);
-        for (uint32_t v = 0; v < nVerts; ++v) {
-            float x, y, z;
-            if (!rdBeF32(x) || !rdBeF32(y) || !rdBeF32(z)) {
-                return false;
-            }
-            frames[f][v] = aiVector3D(x, y, z);
-        }
-    }
-    return true;
-}
-
 bool BlendParseShapeKeyValuePath(const std::string &path, std::string &keyName) {
     // data.shape_keys.key_blocks["Name"].value  OR  key_blocks["Name"].value
     const char *markers[] = { "key_blocks[\"", "key_blocks['" };
@@ -1237,76 +1162,11 @@ void Assimp::Blender::BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj,
     conv_data.shapeKeyMeshes.push_back(std::move(ref));
 }
 
-void Assimp::Blender::BlendAttachMeshCacheAnim(aiMesh *out, const Object &obj, const Mesh &mesh,
-        ConversionData &conv_data, const std::vector<int> &outToSrcVert,
-        std::vector<aiAnimation *> &anims) {
-    if (out == nullptr || outToSrcVert.empty()) {
-        return;
-    }
-    const MeshCacheModifierData *mc = BlendFindMeshCacheModifier(obj);
-    if (mc == nullptr || mc->filepath[0] == '\0') {
-        return;
-    }
-    // Only MDD is mapped to typed aiMeshAnim here; PC2 left unresolved (no invent).
-    if (mc->type != MeshCacheModifierData::Type_MDD) {
-        return;
-    }
-    const std::string path = BlendResolveBlendRelativePath(conv_data.blendDirectory, mc->filepath);
-    if (path.empty()) {
-        return;
-    }
-    std::vector<float> times;
-    std::vector<std::vector<aiVector3D>> frames;
-    if (!BlendReadMddFile(path, static_cast<unsigned>(mesh.totvert), times, frames)) {
-        return;
-    }
-    if (times.size() != frames.size() || frames.empty()) {
-        return;
-    }
-
-    // Do not destroy existing shape-key targets; only emit MDD when no anim meshes yet.
-    // Host must keep outToSrcVert/meshSrcVertDna and build MDD frames itself in that case.
-    if (out->mNumAnimMeshes > 0) {
-        return;
-    }
-
-    out->mNumAnimMeshes = static_cast<unsigned int>(frames.size());
-    out->mAnimMeshes = new aiAnimMesh *[out->mNumAnimMeshes];
-    for (unsigned fi = 0; fi < out->mNumAnimMeshes; ++fi) {
-        aiAnimMesh *am = aiCreateAnimMesh(out);
-        for (unsigned vi = 0; vi < out->mNumVertices && vi < outToSrcVert.size(); ++vi) {
-            const int src = outToSrcVert[vi];
-            if (src < 0 || static_cast<size_t>(src) >= frames[fi].size()) {
-                continue;
-            }
-            am->mVertices[vi] = frames[fi][static_cast<size_t>(src)];
-        }
-        char nm[64];
-        std::snprintf(nm, sizeof nm, "MDD_%u", fi);
-        am->mName.Set(nm);
-        out->mAnimMeshes[fi] = am;
-    }
-
-    aiMeshAnim *ma = new aiMeshAnim();
-    ma->mName = out->mName;
-    ma->mNumKeys = out->mNumAnimMeshes;
-    ma->mKeys = new aiMeshKey[ma->mNumKeys];
-    double tmax = 0.0;
-    for (unsigned i = 0; i < ma->mNumKeys; ++i) {
-        // MDD times are seconds; convert to frames at 24 fps for tick consistency.
-        const double t = static_cast<double>(times[i]) * 24.0;
-        ma->mKeys[i].mTime = t;
-        ma->mKeys[i].mValue = i;
-        tmax = std::max(tmax, t);
-    }
-    aiAnimation *anim = new aiAnimation();
-    anim->mName.Set(std::string(out->mName.C_Str()) + "_MeshCache");
-    anim->mTicksPerSecond = 24.0;
-    anim->mDuration = tmax;
-    anim->mNumMeshChannels = 1;
-    anim->mMeshChannels = new aiMeshAnim *[1];
-    anim->mMeshChannels[0] = ma;
-    anims.push_back(anim);
+void Assimp::Blender::BlendAttachMeshCacheAnim(aiMesh * /*out*/, const Object & /*obj*/,
+        const Mesh & /*mesh*/, ConversionData & /*conv_data*/,
+        const std::vector<int> & /*outToSrcVert*/, std::vector<aiAnimation *> & /*anims*/) {
+    // Assimp does not decode MDD/PC2. Host: BLEND_mesh_cache.cachePath + mesh
+    // sidecar buffer srcVert (BLEND_srcVert) -> pos[i] = MDD[frame][srcVert[i]].
 }
 
 #endif // ASSIMP_BUILD_NO_BLEND_IMPORTER

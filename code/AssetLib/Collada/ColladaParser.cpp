@@ -633,8 +633,7 @@ void ColladaParser::ReadAssetInfo(XmlNode &node) {
                 try {
                     fast_atoreal_move(tUnitSizeString.data(), mUnitSize);
                 } catch (const DeadlyImportError& die) {
-                    std::string warning("Collada: Failed to parse meter parameter to real number. Exception:\n");
-                    warning.append(die.what());
+                    const std::string warning = std::string("Collada: Failed to parse meter parameter to real number. Exception:\n") + std::string(die.what());
                     ASSIMP_LOG_WARN(warning.data());
                 }
             }
@@ -662,32 +661,36 @@ void ColladaParser::ReadAssetInfo(XmlNode &node) {
 
 // ------------------------------------------------------------------------------------------------
 // Reads the animation clips
-void ColladaParser::ReadAnimationClipLibrary(XmlNode &node) {
+void ColladaParser::ReadAnimationClipLibrary(XmlNode &node /*NODE: library_animation_clips*/) {
     if (node.empty()) {
         return;
     }
-
-    std::string animName;
-    if (!XmlParser::getStdStrAttribute(node, "name", animName)) {
-        if (!XmlParser::getStdStrAttribute(node, "id", animName)) {
-            animName = std::string("animation_") + ai_to_string(mAnimationClipLibrary.size());
-        }
-    }
-
-    std::pair<std::string, std::vector<std::string>> clip;
-    clip.first = animName;
-
     for (XmlNode &currentNode : node.children()) {
-        const std::string &currentName = currentNode.name();
-        if (currentName == "instance_animation") {
-            std::string url;
-            readUrlAttribute(currentNode, url);
-            clip.second.push_back(url);
-        }
+        const std::string& currentNodeName = currentNode.name();
+        if (currentNodeName != "animation_clip") {
+            continue;
+		}
+		
+	    std::string animName;
+	    if (!XmlParser::getStdStrAttribute(currentNode, "name", animName) && !XmlParser::getStdStrAttribute(currentNode, "id", animName)) {
+            animName = std::string("animation_") + ai_to_string(mAnimationClipLibrary.size());
+	    }
 
-        if (clip.second.size() > 0) {
-            mAnimationClipLibrary.push_back(clip);
-        }
+	    std::pair<std::string, std::vector<std::string>> clip;
+	    clip.first = animName;
+
+	    for (XmlNode &instanceAnimation : currentNode.children()) {
+		    const std::string &currentName = instanceAnimation.name();
+		    if (currentName == "instance_animation") {
+			    std::string url;
+			    readUrlAttribute(instanceAnimation, url);
+			    clip.second.push_back(url);
+		    }	
+	    }
+
+	    if (clip.second.size() > 0) {
+		    mAnimationClipLibrary.push_back(clip);
+	    }
     }
 }
 
@@ -725,7 +728,7 @@ void ColladaParser::PostProcessRootAnimations() {
         auto *clip = new Animation();
         clip->mName = clipName;
 
-        temp.mSubAnims.push_back(clip);
+        temp.mSubAnims.push_back(std::unique_ptr<Animation>(clip));
 
         for (const std::string &animationID : it.second) {
             auto animation = mAnimationLibrary.find(animationID);
@@ -737,10 +740,7 @@ void ColladaParser::PostProcessRootAnimations() {
         }
     }
 
-    mAnims = temp;
-
-    // Ensure no double deletes.
-    temp.mSubAnims.clear();
+    mAnims = std::move(temp);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -790,7 +790,7 @@ void ColladaParser::ReadAnimation(XmlNode &node, Collada::Animation *pParent) {
             if (!anim) {
                 anim = new Animation;
                 anim->mName = animName;
-                pParent->mSubAnims.push_back(anim);
+                pParent->mSubAnims.push_back(std::unique_ptr<Animation>(anim));
             }
 
             // recurse into the sub-element
@@ -823,7 +823,7 @@ void ColladaParser::ReadAnimation(XmlNode &node, Collada::Animation *pParent) {
         if (nullptr == anim) {
             anim = new Animation;
             anim->mName = animName;
-            pParent->mSubAnims.push_back(anim);
+            pParent->mSubAnims.push_back(std::unique_ptr<Animation>(anim));
         }
 
         for (const auto &channel : channels) {
@@ -1822,7 +1822,7 @@ size_t ColladaParser::ReadPrimitives(XmlNode &node, Mesh &pMesh, std::vector<Inp
         const Accessor *acc = input.mResolved;
         if (!acc->mData) {
             acc->mData = &ResolveLibraryReference(mDataLibrary, acc->mSource);
-            const size_t dataSize = acc->mOffset + acc->mCount * acc->mStride;
+            const size_t dataSize = acc->RequiredSourceSize();
             if (dataSize > acc->mData->mValues.size()) {
                 throw DeadlyImportError("Not enough data for accessor");
             }
@@ -1850,7 +1850,7 @@ size_t ColladaParser::ReadPrimitives(XmlNode &node, Mesh &pMesh, std::vector<Inp
         const Accessor *acc = input.mResolved;
         if (!acc->mData) {
             acc->mData = &ResolveLibraryReference(mDataLibrary, acc->mSource);
-            const size_t dataSize = acc->mOffset + acc->mCount * acc->mStride;
+            const size_t dataSize = acc->RequiredSourceSize();
             if (dataSize > acc->mData->mValues.size()) {
                 throw DeadlyImportError("Not enough data for accessor");
             }

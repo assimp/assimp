@@ -163,7 +163,7 @@ AI_FORCE_INLINE bool SkipLine(const char_t *in, const char_t **out, const char_t
 
 // ---------------------------------------------------------------------------------
 /// @brief Will skip a line in-situ.
-/// @param in     The in/out buffer.
+/// @param inout  The in/out buffer.
 /// @param end    The end of the buffer.
 /// @return true if valid.
 template <class char_t>
@@ -187,8 +187,8 @@ AI_FORCE_INLINE bool SkipSpacesAndLineEnd(const char_t *in, const char_t **out, 
 
 // ---------------------------------------------------------------------------------
 /// @brief  Returns true, if the character is a space or a line end.
-/// @param  in  The character to test.
-/// @param  out The buffer with the skipped data.
+/// @param  inout The in/out buffer.
+/// @param  end   The end of the buffer.
 /// @return true if valid.
 template <class char_t>
 AI_FORCE_INLINE bool SkipSpacesAndLineEnd(const char_t **inout, const char_t *end) {
@@ -250,6 +250,28 @@ AI_FORCE_INLINE bool TokenMatch(char_t *&in, const char *token, unsigned int len
     return false;
 }
 // ---------------------------------------------------------------------------------
+/** @brief Only check part of the Token version of TokenMatch
+ *  @param in Input
+ *  @param token Token to check for
+ *  @param len Number of characters to check
+ *  @param real_len Real Number of characters in the Token
+ */
+template <class char_t>
+AI_FORCE_INLINE bool TokenMatchP(char_t*& in, const char* token, unsigned int len, unsigned int real_len)
+{
+    if (!::strncmp(token,in,len) && IsSpaceOrNewLine(in[real_len])) {
+        if (in[real_len] != '\0') {
+            in += real_len+1;
+        } else {
+            // If EOF after the token make sure we don't go past end of buffer
+            in += real_len;
+        }
+        return true;
+    }
+
+    return false;
+}
+// ---------------------------------------------------------------------------------
 /// @brief Case-ignoring version of TokenMatch
 /// @param in    Input
 /// @param token Token to check for
@@ -257,7 +279,12 @@ AI_FORCE_INLINE bool TokenMatch(char_t *&in, const char *token, unsigned int len
 /// @return true if token was found, false if not.
 AI_FORCE_INLINE bool TokenMatchI(const char *&in, const char *token, unsigned int len) {
     if (!ASSIMP_strincmp(token, in, len) && IsSpaceOrNewLine(in[len])) {
-        in += len + 1;
+        if (in[len] != '\0') {
+            in += len + 1;
+        } else {
+            // If EOF after the token make sure we don't go past end of buffer
+            in += len;
+        }
         return true;
     }
     return false;

@@ -45,7 +45,6 @@ namespace o3dgc
         //! Constructor.
                                 BinaryStream(unsigned long size = O3DGC_BINARY_STREAM_DEFAULT_SIZE)
                                 {
-                                    m_endianness = SystemEndianness();
                                     m_stream.Allocate(size);
                                 };
         //! Destructor.
@@ -237,7 +236,13 @@ namespace o3dgc
                                 }
         unsigned long           ReadUInt32Bin(unsigned long & position)  const
                                 {
-                                    assert(position < m_stream.GetSize() - 4);
+                                    if (position > m_stream.GetSize() ||
+                                        m_stream.GetSize() - position < 4)
+                                    {
+                                        m_corrupted = true;
+                                        position    = m_stream.GetSize();
+                                        return 0;
+                                    }
                                     unsigned long value = 0;
                                     if (m_endianness == O3DGC_BIG_ENDIAN)
                                     {
@@ -257,6 +262,11 @@ namespace o3dgc
                                 }
         unsigned char           ReadUChar8Bin(unsigned long & position) const
                                 {
+                                    if (position >= m_stream.GetSize())
+                                    {
+                                        m_corrupted = true;
+                                        return 0;
+                                    }
                                     return m_stream[position++];
                                 }
 
@@ -322,7 +332,13 @@ namespace o3dgc
                                 }
         unsigned long           ReadUInt32ASCII(unsigned long & position)  const
                                 {
-                                    assert(position < m_stream.GetSize() - O3DGC_BINARY_STREAM_NUM_SYMBOLS_UINT32);
+                                    if (position > m_stream.GetSize() ||
+                                        m_stream.GetSize() - position < O3DGC_BINARY_STREAM_NUM_SYMBOLS_UINT32)
+                                    {
+                                        m_corrupted = true;
+                                        position    = m_stream.GetSize();
+                                        return 0;
+                                    }
                                     unsigned long value = 0;
                                     unsigned long shift = 0;
                                     for(unsigned long i = 0; i < O3DGC_BINARY_STREAM_NUM_SYMBOLS_UINT32; ++i)
@@ -338,23 +354,36 @@ namespace o3dgc
                                 }
         unsigned long           ReadUIntASCII(unsigned long & position) const
                                 {
+                                    if (position >= m_stream.GetSize())
+                                    {
+                                        m_corrupted = true;
+                                        return 0;
+                                    }
                                     unsigned long value = m_stream[position++];
                                     if (value == O3DGC_BINARY_STREAM_MAX_SYMBOL0)
                                     {
                                         long x;
                                         unsigned long i = 0;
-                                        do
+                                        bool more = true;
+                                        while (more)
                                         {
+                                            if (position >= m_stream.GetSize() ||
+                                                    i >= sizeof(unsigned long) * 8)
+                                            {
+                                                m_corrupted = true;
+                                                break;
+                                            }
                                             x = m_stream[position++];
-                                            value += ( (x>>1) << i);
+                                            value += ( static_cast<unsigned long>(x >> 1) << i);
                                             i += O3DGC_BINARY_STREAM_BITS_PER_SYMBOL1;
-                                        } while (x & 1);
+                                            more = (x & 1) != 0;
+                                        }
                                     }
                                     return value;
                                 }
         unsigned char           ReadUCharASCII(unsigned long & position) const
                                 {
-                                    return m_stream[position++];
+                                    return ReadUChar8Bin(position);
                                 }
         O3DGCErrorCode          Save(const char * const fileName) 
                                 {
@@ -376,10 +405,12 @@ namespace o3dgc
                                     }
                                     fseek(fin, 0, SEEK_END);
                                     unsigned long size = ftell(fin);
-                                    m_stream.Allocate(size);
+                                    m_stream.Allocate(size + 4);
                                     rewind(fin);
                                     unsigned int nread = (unsigned int) fread((void *) m_stream.GetBuffer(), 1, size, fin);
+                                    memset(m_stream.GetBuffer() + size, 0, 4);
                                     m_stream.SetSize(size);
+                                    m_padding = 4;
                                     if (nread != size)
                                     {
                                         return O3DGC_ERROR_READ_FILE;
@@ -389,14 +420,27 @@ namespace o3dgc
                                 }
         O3DGCErrorCode          LoadFromBuffer(unsigned char * buffer, unsigned long bufferSize)
                                 {
-                                    m_stream.Allocate(bufferSize);
+                                    m_stream.Allocate(bufferSize + 4);
                                     memcpy(m_stream.GetBuffer(), buffer, bufferSize);
+                                    memset(m_stream.GetBuffer() + bufferSize, 0, 4);
                                     m_stream.SetSize(bufferSize);
+                                    m_corrupted = false;
+                                    m_padding   = 4;
                                     return O3DGC_OK;
+                                }
+        bool                    IsCorrupted() const
+                                {
+                                    return m_corrupted;
                                 }
         unsigned long           GetSize() const
                                 {
                                     return m_stream.GetSize();
+                                }
+        // Size including the zero padding that is kept after the data so that
+        // the arithmetic decoder can read its trailing bytes in bounds.
+        unsigned long           GetPaddedSize() const
+                                {
+                                    return m_stream.GetSize() + m_padding;
                                 }
     const unsigned char *       GetBuffer(unsigned long position) const
                                 {
@@ -425,7 +469,9 @@ namespace o3dgc
 
     private:
         Vector<unsigned char>   m_stream;
-        O3DGCEndianness         m_endianness;
+        O3DGCEndianness         m_endianness = SystemEndianness();
+        mutable bool            m_corrupted = false;
+        unsigned long           m_padding = 0;
     };
 
 }

@@ -89,6 +89,11 @@ namespace o3dgc
 
         ifs.SetNumFloatAttributes(bstream.ReadUInt32(m_iterator, m_streamType));
         ifs.SetNumIntAttributes  (bstream.ReadUInt32(m_iterator, m_streamType));
+        if (ifs.GetNumFloatAttributes() >= O3DGC_SC3DMC_MAX_NUM_FLOAT_ATTRIBUTES ||
+            ifs.GetNumIntAttributes()   >= O3DGC_SC3DMC_MAX_NUM_INT_ATTRIBUTES)
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
                               
         if (ifs.GetNCoord() > 0)
         {
@@ -98,7 +103,12 @@ namespace o3dgc
                 ifs.SetCoordMin(j, (Real) bstream.ReadFloat32(m_iterator, m_streamType));
                 ifs.SetCoordMax(j, (Real) bstream.ReadFloat32(m_iterator, m_streamType));
             }
-            m_params.SetCoordQuantBits( bstream.ReadUChar(m_iterator, m_streamType) );
+            const unsigned long coordQuantBits = bstream.ReadUChar(m_iterator, m_streamType);
+            if (coordQuantBits >= 32)
+            {
+                return O3DGC_ERROR_CORRUPTED_STREAM;
+            }
+            m_params.SetCoordQuantBits( coordQuantBits );
         }
         if (ifs.GetNNormal() > 0)
         {
@@ -109,7 +119,12 @@ namespace o3dgc
                 ifs.SetNormalMax(j, (Real) bstream.ReadFloat32(m_iterator, m_streamType));
             }
             ifs.SetNormalPerVertex(bstream.ReadUChar(m_iterator, m_streamType) == 1);
-            m_params.SetNormalQuantBits(bstream.ReadUChar(m_iterator, m_streamType));
+            const unsigned long normalQuantBits = bstream.ReadUChar(m_iterator, m_streamType);
+            if (normalQuantBits >= 32)
+            {
+                return O3DGC_ERROR_CORRUPTED_STREAM;
+            }
+            m_params.SetNormalQuantBits(normalQuantBits);
         }
 
         for(unsigned long a = 0; a < ifs.GetNumFloatAttributes(); ++a)
@@ -119,6 +134,10 @@ namespace o3dgc
             {
                 ifs.SetNFloatAttributeIndex(a, bstream.ReadUInt32(m_iterator, m_streamType));
                 unsigned char d = bstream.ReadUChar(m_iterator, m_streamType);
+                if (d >= O3DGC_SC3DMC_MAX_DIM_ATTRIBUTES)
+                {
+                    return O3DGC_ERROR_CORRUPTED_STREAM;
+                }
                 ifs.SetFloatAttributeDim(a, d);
                 for(unsigned char j = 0 ; j < d ; ++j)
                 {
@@ -127,7 +146,12 @@ namespace o3dgc
                 }
                 ifs.SetFloatAttributePerVertex(a, bstream.ReadUChar(m_iterator, m_streamType) == 1);
                 ifs.SetFloatAttributeType(a, (O3DGCIFSFloatAttributeType) bstream.ReadUChar(m_iterator, m_streamType));
-                m_params.SetFloatAttributeQuantBits(a, bstream.ReadUChar(m_iterator, m_streamType));
+                const unsigned long floatAttributeQuantBits = bstream.ReadUChar(m_iterator, m_streamType);
+                if (floatAttributeQuantBits >= 32)
+                {
+                    return O3DGC_ERROR_CORRUPTED_STREAM;
+                }
+                m_params.SetFloatAttributeQuantBits(a, floatAttributeQuantBits);
             }
         }
         for(unsigned long a = 0; a < ifs.GetNumIntAttributes(); ++a)
@@ -141,7 +165,7 @@ namespace o3dgc
                 ifs.SetIntAttributeType(a, (O3DGCIFSIntAttributeType) bstream.ReadUChar(m_iterator, m_streamType));
             }
         }    
-        return O3DGC_OK;
+        return bstream.IsCorrupted() ? O3DGC_ERROR_CORRUPTED_STREAM : O3DGC_OK;
     }
     template<class T>
 	O3DGCErrorCode SC3DMCDecoder<T>::DecodePayload(IndexedFaceSet<T> & ifs,
@@ -156,7 +180,11 @@ namespace o3dgc
         m_stats.m_streamSizeCoordIndex = m_iterator;
         Timer timer;
         timer.Tic();
-        m_triangleListDecoder.Decode(ifs.GetCoordIndex(), ifs.GetNCoordIndex(), ifs.GetNCoord(), bstream, m_iterator);
+        ret = m_triangleListDecoder.Decode(ifs.GetCoordIndex(), ifs.GetNCoordIndex(), ifs.GetNCoord(), bstream, m_iterator);
+        if (ret != O3DGC_OK)
+        {
+            return ret;
+        }
         timer.Toc();
         m_stats.m_timeCoordIndex       = timer.GetElapsedTime();
         m_stats.m_streamSizeCoordIndex = m_iterator - m_stats.m_streamSizeCoordIndex;
@@ -182,7 +210,7 @@ namespace o3dgc
         timer.Tic();
         if (ifs.GetNNormal() > 0)
         {
-            DecodeFloatArray(ifs.GetNormal(), ifs.GetNNormal(), 3, 3, ifs.GetNormalMin(), ifs.GetNormalMax(),
+            ret = DecodeFloatArray(ifs.GetNormal(), ifs.GetNNormal(), 3, 3, ifs.GetNormalMin(), ifs.GetNormalMax(),
                                 m_params.GetNormalQuantBits(), ifs, m_params.GetNormalPredMode(), bstream);
         }
         if (ret != O3DGC_OK)
@@ -198,9 +226,13 @@ namespace o3dgc
         {
             m_stats.m_streamSizeFloatAttribute[a] = m_iterator;
             timer.Tic();
-            DecodeFloatArray(ifs.GetFloatAttribute(a), ifs.GetNFloatAttribute(a), ifs.GetFloatAttributeDim(a), ifs.GetFloatAttributeDim(a), 
+            ret = DecodeFloatArray(ifs.GetFloatAttribute(a), ifs.GetNFloatAttribute(a), ifs.GetFloatAttributeDim(a), ifs.GetFloatAttributeDim(a), 
                                 ifs.GetFloatAttributeMin(a), ifs.GetFloatAttributeMax(a), 
                                 m_params.GetFloatAttributeQuantBits(a), ifs, m_params.GetFloatAttributePredMode(a), bstream);
+            if (ret != O3DGC_OK)
+            {
+                return ret;
+            }
             timer.Toc();
             m_stats.m_timeFloatAttribute[a]       = timer.GetElapsedTime();
             m_stats.m_streamSizeFloatAttribute[a] = m_iterator - m_stats.m_streamSizeFloatAttribute[a];
@@ -215,8 +247,12 @@ namespace o3dgc
         {
             m_stats.m_streamSizeIntAttribute[a] = m_iterator;
             timer.Tic();
-            DecodeIntArray(ifs.GetIntAttribute(a), ifs.GetNIntAttribute(a), ifs.GetIntAttributeDim(a), ifs.GetIntAttributeDim(a), 
+            ret = DecodeIntArray(ifs.GetIntAttribute(a), ifs.GetNIntAttribute(a), ifs.GetIntAttributeDim(a), ifs.GetIntAttributeDim(a), 
                            ifs, m_params.GetIntAttributePredMode(a), bstream);
+            if (ret != O3DGC_OK)
+            {
+                return ret;
+            }
             timer.Toc();
             m_stats.m_timeIntAttribute[a]       = timer.GetElapsedTime();
             m_stats.m_streamSizeIntAttribute[a] = m_iterator - m_stats.m_streamSizeIntAttribute[a];
@@ -227,14 +263,18 @@ namespace o3dgc
         }
 
         timer.Tic();
-        m_triangleListDecoder.Reorder();
+        ret = m_triangleListDecoder.Reorder();
+        if (ret != O3DGC_OK)
+        {
+            return ret;
+        }
         timer.Toc();
         m_stats.m_timeReorder       = timer.GetElapsedTime();
 
 #ifdef DEBUG_VERBOSE
         fclose(g_fileDebugSC3DMCDec);
 #endif //DEBUG_VERBOSE
-        return ret;
+        return bstream.IsCorrupted() ? O3DGC_ERROR_CORRUPTED_STREAM : ret;
     }
     template<class T>
     O3DGCErrorCode SC3DMCDecoder<T>::DecodeIntArray(long * const intArray, 
@@ -245,7 +285,10 @@ namespace o3dgc
                                                     O3DGCSC3DMCPredictionMode & predMode,
                                                     const BinaryStream & bstream)
     {
-        assert(dimIntArray <  O3DGC_SC3DMC_MAX_DIM_ATTRIBUTES);
+        if (dimIntArray >= O3DGC_SC3DMC_MAX_DIM_ATTRIBUTES || stride < dimIntArray)
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         long predResidual;
         SC3DMCPredictor m_neighbors  [O3DGC_SC3DMC_MAX_PREDICTION_NEIGHBORS];
         Arithmetic_Codec acd;
@@ -263,7 +306,19 @@ namespace o3dgc
         unsigned char mask                   = bstream.ReadUChar(m_iterator, m_streamType);
         O3DGCSC3DMCBinarization binarization = (O3DGCSC3DMCBinarization)((mask >> 4) & 7);
         predMode                             = (O3DGCSC3DMCPredictionMode)(mask & 7);
-        streamSize                          -= (m_iterator - start);
+        if (predMode > O3DGC_SC3DMC_SURF_NORMALS_PREDICTION ||
+            (predMode == O3DGC_SC3DMC_SURF_NORMALS_PREDICTION && stride < 3))
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
+        const unsigned long consumed        = m_iterator - start;
+        if (streamSize < consumed ||
+            m_iterator > bstream.GetSize() ||
+            streamSize - consumed > bstream.GetSize() - m_iterator)
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
+        streamSize                          -= consumed;
         unsigned long       iteratorPred     = m_iterator + streamSize;
         unsigned int        exp_k            = 0;
         unsigned int        M                = 0;
@@ -273,9 +328,18 @@ namespace o3dgc
             {
                 return O3DGC_ERROR_CORRUPTED_STREAM;
             }
+            const unsigned long acStart = m_iterator;
             bstream.GetBuffer(m_iterator, buffer);
             m_iterator += streamSize;
-            acd.set_buffer(streamSize, buffer);
+            // The encoder does not pad the block, so the decoder may need to
+            // read up to three bytes past it. Bound it by the rest of the
+            // stream, which is what the decoder used to read anyway.
+            const unsigned long acBufferSize = bstream.GetPaddedSize() - acStart;
+            if (acBufferSize < 4)
+            {
+                return O3DGC_ERROR_CORRUPTED_STREAM;
+            }
+            acd.set_buffer(static_cast<unsigned>(acBufferSize), buffer);
             acd.start_decoder();
             exp_k = acd.ExpGolombDecode(0, bModel0, bModel1);
             M     = acd.ExpGolombDecode(0, bModel0, bModel1);
@@ -287,6 +351,12 @@ namespace o3dgc
                 return O3DGC_ERROR_CORRUPTED_STREAM;
             }
             bstream.ReadUInt32(iteratorPred, m_streamType);        // predictors bitsream size
+        }
+        // The model has M+2 symbols and the exponential-Golomb decoder shifts
+        // by up to 31 bits.
+        if (acd.overrun() || exp_k >= 31 || M > 2046 || bstream.IsCorrupted())
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
         }
         Adaptive_Data_Model mModelValues(M+2);
 
@@ -413,6 +483,10 @@ namespace o3dgc
                 }
             }
         }
+        if (acd.overrun() || bstream.IsCorrupted())
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         m_iterator  = iteratorPred;
 #ifdef DEBUG_VERBOSE
         fflush(g_fileDebugSC3DMCDec);
@@ -506,7 +580,18 @@ namespace o3dgc
                                                    O3DGCSC3DMCPredictionMode & predMode,
                                                    const BinaryStream & bstream)
     {
-        assert(dimFloatArray <  O3DGC_SC3DMC_MAX_DIM_ATTRIBUTES);
+        // The prediction buffers are fixed-size, and the surface-normal
+        // prediction always writes three components per element.
+        if (dimFloatArray >= O3DGC_SC3DMC_MAX_DIM_ATTRIBUTES || stride < dimFloatArray)
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
+        // The vertex-to-triangle table holds one entry per coordinate. The
+        // normal and attribute counts come from the stream and may exceed it.
+        if (numFloatArray > ifs.GetNCoord())
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         long predResidual;
         SC3DMCPredictor m_neighbors  [O3DGC_SC3DMC_MAX_PREDICTION_NEIGHBORS];
         Arithmetic_Codec acd;
@@ -525,7 +610,22 @@ namespace o3dgc
         unsigned char mask                   = bstream.ReadUChar(m_iterator, m_streamType);
         O3DGCSC3DMCBinarization binarization = (O3DGCSC3DMCBinarization)((mask >> 4) & 7);
         predMode                             = (O3DGCSC3DMCPredictionMode)(mask & 7);
-        streamSize                          -= (m_iterator - start);
+        // Surface-normal prediction rebuilds the normals from the coordinate
+        // array, so it is only meaningful for the normal array itself.
+        if (predMode > O3DGC_SC3DMC_SURF_NORMALS_PREDICTION ||
+            (predMode == O3DGC_SC3DMC_SURF_NORMALS_PREDICTION &&
+             (stride < 3 || floatArray != ifs.GetNormal())))
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
+        const unsigned long consumed        = m_iterator - start;
+        if (streamSize < consumed ||
+            m_iterator > bstream.GetSize() ||
+            streamSize - consumed > bstream.GetSize() - m_iterator)
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
+        streamSize                          -= consumed;
         unsigned long       iteratorPred     = m_iterator + streamSize;
         unsigned int        exp_k            = 0;
         unsigned int        M                = 0;
@@ -535,9 +635,18 @@ namespace o3dgc
             {
                 return O3DGC_ERROR_CORRUPTED_STREAM;
             }
+            const unsigned long acStart = m_iterator;
             bstream.GetBuffer(m_iterator, buffer);
             m_iterator += streamSize;
-            acd.set_buffer(streamSize, buffer);
+            // The encoder does not pad the block, so the decoder may need to
+            // read up to three bytes past it. Bound it by the rest of the
+            // stream, which is what the decoder used to read anyway.
+            const unsigned long acBufferSize = bstream.GetPaddedSize() - acStart;
+            if (acBufferSize < 4)
+            {
+                return O3DGC_ERROR_CORRUPTED_STREAM;
+            }
+            acd.set_buffer(static_cast<unsigned>(acBufferSize), buffer);
             acd.start_decoder();
             exp_k = acd.ExpGolombDecode(0, bModel0, bModel1);
             M     = acd.ExpGolombDecode(0, bModel0, bModel1);
@@ -550,8 +659,20 @@ namespace o3dgc
             }
             bstream.ReadUInt32(iteratorPred, m_streamType);        // predictors bitsream size
         }
+        // The model has M+2 symbols and the exponential-Golomb decoder shifts
+        // by up to 31 bits.
+        if (acd.overrun() || exp_k >= 31 || M > 2046 || bstream.IsCorrupted())
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         Adaptive_Data_Model mModelValues(M+2);
 
+        if (m_quantFloatArraySize < size)
+        {
+            delete [] m_quantFloatArray;
+            m_quantFloatArraySize = size;
+            m_quantFloatArray     = new long [size];
+        }
 
         if (predMode == O3DGC_SC3DMC_SURF_NORMALS_PREDICTION)
         {
@@ -580,12 +701,6 @@ namespace o3dgc
         fprintf(g_fileDebugSC3DMCDec, "FloatArray (%i, %i)\n", numFloatArray, dimFloatArray);
 #endif //DEBUG_VERBOSE
 
-        if (m_quantFloatArraySize < size)
-        {
-            delete [] m_quantFloatArray;
-            m_quantFloatArraySize = size;
-            m_quantFloatArray     = new long [size];
-        }
         for (long v=0; v < nvert; ++v) 
         {
             nPred = 0;
@@ -769,6 +884,10 @@ namespace o3dgc
                 }
             }
         }
+        if (acd.overrun() || bstream.IsCorrupted())
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         m_iterator  = iteratorPred;
         if (predMode == O3DGC_SC3DMC_SURF_NORMALS_PREDICTION)
         {
@@ -835,7 +954,7 @@ namespace o3dgc
             r = maxFloatArray[d] - minFloatArray[d];
             if (r > 0.0f)
             {
-                idelta[d] = r/(float)((1 << nQBits) - 1);
+                idelta[d] = r/(float)((1ull << nQBits) - 1);
             }
             else 
             {

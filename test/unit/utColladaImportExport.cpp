@@ -308,6 +308,22 @@ TEST_F(utColladaImportExport, rejectsSkinWeightIndexOutOfRange) {
 }
 
 
+TEST_F(utColladaImportExport, importsSkinJointAccessorWithOffset) {
+    // the joint Name_array holds two names, but the accessor selects only the second one
+    // (count="1" offset="1"), so the skin has a single bone and a single bind matrix
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/skin_joint_accessor_offset.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(1u, mesh->mNumBones);
+    // the selected joint is the node with sid "Bone", which the loader names after its id
+    EXPECT_STREQ("Armature_Bone", mesh->mBones[0]->mName.C_Str());
+    EXPECT_EQ(mesh->mNumVertices, mesh->mBones[0]->mNumWeights);
+}
+
+
 TEST_F(utColladaImportExport, importConcavePolygon) {
     Importer importer;
 

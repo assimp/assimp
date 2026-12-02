@@ -772,15 +772,19 @@ aiMesh *ColladaLoader::CreateMesh(const ColladaParser &pParser, const Mesh *pSrc
             throw DeadlyImportError("Unsupported vertex_weight addressing scheme. ");
         }
 
-        // create containers to collect the weights for each bone
-        size_t numBones = jointNames.mStrings.size();
+        // create containers to collect the weights for each bone. The <v> joint indices address
+        // the objects of the joint name accessor, so its count is the number of bones; the backing
+        // array may legitimately hold more names than the accessor selects (e.g. a non-zero offset).
+        const size_t numBones = jointNamesAcc.mCount;
 
-        // a bone is created for every joint name, and each one reads its name plus the twelve
-        // values of its offset matrix. Controller sources skip the parser's accessor data-size
-        // validation, so check that both arrays cover the last joint before reading any of them.
-        if (numBones > 0 &&
-                (!IsAccessorIndexInRange(jointNamesAcc, jointNames.mStrings.size(), numBones - 1, 1) ||
-                        !IsAccessorIndexInRange(jointMatrixAcc, jointMatrices.mValues.size(), numBones - 1, 12))) {
+        // a bone is created for every joint, and each one reads its name plus the twelve values of
+        // its offset matrix. Controller sources skip the parser's accessor data-size validation, so
+        // check that both arrays cover the last joint before reading any of them. The name array
+        // size also bounds the count itself, which the range check alone would not for a stride of 0.
+        if (numBones > jointNames.mStrings.size() ||
+                (numBones > 0 &&
+                        (!IsAccessorIndexInRange(jointNamesAcc, jointNames.mStrings.size(), numBones - 1, 1) ||
+                                !IsAccessorIndexInRange(jointMatrixAcc, jointMatrices.mValues.size(), numBones - 1, 12)))) {
             throw DeadlyImportError("Collada: not enough joint data to resolve all bones of the skin");
         }
 

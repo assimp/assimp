@@ -74,7 +74,6 @@ TEST_F(utSIBImporter, importInvalidUVFace) {
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/SIB/invalid/InvalidUVFace.sib", aiProcess_ValidateDataStructure);
     EXPECT_EQ(nullptr, scene);
 }
-#endif
 
 TEST_F(utSIBImporter, UvPointCountExceedingFace) {
     // The face is built with a single point, but the UV ('FTVS') chunk claims the

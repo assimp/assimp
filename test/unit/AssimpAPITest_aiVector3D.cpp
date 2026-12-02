@@ -148,6 +148,7 @@ TEST_F(AssimpAPITest_aiVector3D, aiVector3CrossProductTest) {
 TEST_F(AssimpAPITest_aiVector3D, aiVector3NormalizeTest) {
     result_c = result_cpp = random_vec3();
     aiVector3Normalize(&result_c);
+    result_cpp.Normalize();
     EXPECT_TRUE(result_cpp.Equal(result_c, std::numeric_limits<ai_real>::min()));
 }
 

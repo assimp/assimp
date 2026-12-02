@@ -155,6 +155,7 @@ TEST_F(AssimpAPITest_aiVector3D, aiVector3NormalizeTest) {
 TEST_F(AssimpAPITest_aiVector3D, aiVector3NormalizeSafeTest) {
     result_c = result_cpp = random_vec3();
     aiVector3NormalizeSafe(&result_c);
+    result_cpp.NormalizeSafe();
     EXPECT_TRUE(result_cpp.Equal(result_c, std::numeric_limits<ai_real>::min()));
 }
 

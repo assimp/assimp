@@ -309,10 +309,7 @@ static void ReadUVs(SIBMesh *mesh, StreamReaderLE *stream) {
         }
 
         uint32_t pos = mesh->faceStart[faceIdx];
-        if (numPoints > mesh->idx[pos])
-            throw DeadlyImportError("SIB: UV point count exceeds face size.");
         uint32_t *idx = &mesh->idx[pos + 1];
-
         for (uint32_t n = 0; n < numPoints; n++, idx += N) {
             uint32_t id = idx[UV];
             mesh->uv[id].x = stream->GetF4();

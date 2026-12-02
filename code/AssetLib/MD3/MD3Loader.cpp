@@ -388,8 +388,7 @@ void MD3Importer::ValidateHeaderOffsets() {
 
 // ------------------------------------------------------------------------------------------------
 void MD3Importer::ValidateSurfaceHeaderOffsets(const MD3::Surface *pcSurf) {
-    // Calculate the relative offset of the surface. The previous surface's
-    // OFS_END is signed, so this one may start in front of the buffer.
+    // Calculate the relative offset of the surface
     const ptrdiff_t ofs = (const unsigned char *)pcSurf - this->mBuffer;
     if (ofs < 0 || static_cast<uint64_t>(ofs) + sizeof(MD3::Surface) > fileSize) {
         throw DeadlyImportError("Surface header is outside file bounds");
@@ -807,6 +806,16 @@ void MD3Importer::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
         }
     }
 
+    // Advance to the surface that follows pcSurf. OFS_END is signed, so check the
+    // resulting offset as an integer before forming a pointer from it.
+    auto nextSurface = [this](BE_NCONST MD3::Surface *pcSurf) -> BE_NCONST MD3::Surface * {
+        const int64_t ofs = int64_t((const unsigned char *)pcSurf - mBuffer) + pcSurf->OFS_END;
+        if (ofs < 0 || uint64_t(ofs) + sizeof(MD3::Surface) > fileSize) {
+            throw DeadlyImportError("Surface header is outside file bounds");
+        }
+        return (BE_NCONST MD3::Surface *)(mBuffer + ofs);
+    };
+
     // Read all surfaces from the file
     unsigned int iNum = pcHeader->NUM_SURFACES;
     unsigned int iNumMaterials = 0;
@@ -846,7 +855,9 @@ void MD3Importer::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
 
         // If the submesh is empty ignore it
         if (0 == pcSurfaces->NUM_VERTICES || 0 == pcSurfaces->NUM_TRIANGLES) {
-            pcSurfaces = (BE_NCONST MD3::Surface *)(((uint8_t *)pcSurfaces) + pcSurfaces->OFS_END);
+            if (iNum > 0) {
+                pcSurfaces = nextSurface(pcSurfaces);
+            }
             pScene->mNumMeshes--;
             continue;
         }
@@ -1011,7 +1022,9 @@ void MD3Importer::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
         }
 
         // Go to the next surface
-        pcSurfaces = (BE_NCONST MD3::Surface *)(((unsigned char *)pcSurfaces) + pcSurfaces->OFS_END);
+        if (iNum > 0) {
+            pcSurfaces = nextSurface(pcSurfaces);
+        }
     }
 
     // For debugging purposes: check whether we found matches for all entries in the skins file

@@ -117,7 +117,9 @@ public:
     std::vector<OpcPackageRelationshipPtr> mRelations;
 };
 
-static bool IsEmbeddedTexture( const std::string &filename ) {
+namespace {
+
+bool IsEmbeddedTexture( const std::string &filename ) {
     const std::string extension = BaseImporter::GetExtension(filename);
     if (extension == "jpg" || extension == "png" || extension == "jpeg") {
         std::string::size_type pos = filename.find("thumbnail");
@@ -129,8 +131,6 @@ static bool IsEmbeddedTexture( const std::string &filename ) {
 
     return false;
 }
-
-namespace {
 
 /// @brief Closes a stream taken from the archive on every exit path, exceptions included.
 struct ScopedArchiveStream {

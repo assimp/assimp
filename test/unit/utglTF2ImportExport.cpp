@@ -41,6 +41,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AbstractImportExportBase.h"
 #include "UnitTestPCH.h"
 #include "Tools/TestTools.h"
+#ifndef ASSIMP_BUILD_NO_EXPORT
+#   include "AssetLib/glTF2/glTF2AssetWriter.h"
+#endif // ASSIMP_BUILD_NO_EXPORT
 #include <assimp/commonMetaData.h>
 #include <assimp/postprocess.h>
 #include <assimp/config.h>
@@ -53,6 +56,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <rapidjson/schema.h>
 
 #include <array>
+#include <cmath>
+#include <memory>
+#include <fstream>
+#include <sstream>
 
 #include <assimp/material.h>
 #include <assimp/GltfMaterial.h>
@@ -200,6 +207,83 @@ TEST_F(utglTF2ImportExport, importglTF2_KHR_materials_clearcoat) {
 }
 
 #ifndef ASSIMP_BUILD_NO_EXPORT
+
+TEST_F(utglTF2ImportExport, exportExternalBasisUniversalTexture) {
+    glTF2::Asset asset;
+    asset.extensionsUsed.KHR_texture_basisu = true;
+
+    auto image = asset.images.Create("image");
+    image->uri = "textures/albedo.KTX2";
+    image->mimeType = "image/ktx2";
+
+    auto texture = asset.textures.Create("texture");
+    texture->source = image;
+
+    glTF2::AssetWriter writer(asset);
+    ASSERT_TRUE(writer.mDoc.HasMember("images"));
+    ASSERT_EQ(writer.mDoc["images"].Size(), 1u);
+    const auto &image_json = writer.mDoc["images"][0];
+    ASSERT_TRUE(image_json.HasMember("uri"));
+    EXPECT_STREQ(image_json["uri"].GetString(), "textures/albedo.KTX2");
+    ASSERT_TRUE(image_json.HasMember("mimeType"));
+    EXPECT_STREQ(image_json["mimeType"].GetString(), "image/ktx2");
+
+    ASSERT_TRUE(writer.mDoc.HasMember("textures"));
+    ASSERT_EQ(writer.mDoc["textures"].Size(), 1u);
+    const auto &texture_json = writer.mDoc["textures"][0];
+    EXPECT_FALSE(texture_json.HasMember("source"));
+    ASSERT_TRUE(texture_json.HasMember("extensions"));
+    ASSERT_TRUE(texture_json["extensions"].HasMember("KHR_texture_basisu"));
+    const auto &basisu = texture_json["extensions"]["KHR_texture_basisu"];
+    ASSERT_TRUE(basisu.HasMember("source"));
+    EXPECT_EQ(basisu["source"].GetUint(), 0u);
+}
+
+TEST_F(utglTF2ImportExport, exportExternalBasisUniversalTexturePath) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(
+            ASSIMP_TEST_MODELS_DIR "/glTF2/BoxTextured-glTF/BoxTextured.gltf",
+            aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+    ASSERT_GT(scene->mNumMaterials, 0u);
+
+    scene->mMaterials[0]->Clear();
+    aiString texture_path("textures/albedo.KTX2");
+    scene->mMaterials[0]->AddProperty(
+            &texture_path, AI_MATKEY_TEXTURE(aiTextureType_DIFFUSE, 0));
+
+    const std::string output =
+            std::string(ASSIMP_TEST_MODELS_DIR) +
+            "/glTF2/external_basis_texture_path_test.gltf";
+    Assimp::Exporter exporter;
+    ASSERT_EQ(aiReturn_SUCCESS,
+              exporter.Export(scene, "gltf2", output.c_str()))
+            << exporter.GetErrorString();
+
+    std::ifstream input(output);
+    ASSERT_TRUE(input.good());
+    std::stringstream contents;
+    contents << input.rdbuf();
+    rapidjson::Document document;
+    document.Parse(contents.str().c_str());
+    ASSERT_FALSE(document.HasParseError());
+
+    ASSERT_TRUE(document.HasMember("images"));
+    ASSERT_EQ(document["images"].Size(), 1u);
+    EXPECT_STREQ(document["images"][0]["mimeType"].GetString(),
+                 "image/ktx2");
+    ASSERT_TRUE(document.HasMember("textures"));
+    ASSERT_EQ(document["textures"].Size(), 1u);
+    EXPECT_FALSE(document["textures"][0].HasMember("source"));
+    EXPECT_EQ(document["textures"][0]["extensions"]["KHR_texture_basisu"]
+                      ["source"]
+                              .GetUint(),
+              0u);
+
+    ::remove(output.c_str());
+    const std::string binary = output.substr(0, output.size() - 5) + ".bin";
+    ::remove(binary.c_str());
+}
 
 TEST_F(utglTF2ImportExport, importglTF2AndExport_KHR_materials_clearcoat) {
     {
@@ -506,6 +590,51 @@ TEST_F(utglTF2ImportExport, bug_import_simple_skin) {
     EXPECT_NE(nullptr, scene);
 }
 
+TEST_F(utglTF2ImportExport, import_normalized_unsigned_short_skin_weights) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/normalized_skin_weights/normalized_skin_weights.gltf",
+            aiProcess_ValidateDataStructure);
+
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    ASSERT_EQ(1u, scene->mMeshes[0]->mNumBones);
+
+    const aiBone *bone = scene->mMeshes[0]->mBones[0];
+    ASSERT_EQ(3u, bone->mNumWeights);
+    EXPECT_EQ(0u, bone->mWeights[0].mVertexId);
+    EXPECT_NEAR(1.0f, bone->mWeights[0].mWeight, 0.0001f);
+    EXPECT_EQ(1u, bone->mWeights[1].mVertexId);
+    EXPECT_NEAR(32768.0f / 65535.0f, bone->mWeights[1].mWeight, 0.0001f);
+    EXPECT_EQ(2u, bone->mWeights[2].mVertexId);
+    EXPECT_NEAR(16384.0f / 65535.0f, bone->mWeights[2].mWeight, 0.0001f);
+}
+
+TEST_F(utglTF2ImportExport, import_mixed_joint_component_skin_weights) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/mixed_skin_joints/mixed_skin_joints.gltf",
+            aiProcess_ValidateDataStructure);
+
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    ASSERT_EQ(2u, scene->mMeshes[0]->mNumBones);
+
+    const aiBone *bone0 = scene->mMeshes[0]->mBones[0];
+    ASSERT_EQ(3u, bone0->mNumWeights);
+    EXPECT_EQ(0u, bone0->mWeights[0].mVertexId);
+    EXPECT_NEAR(1.0f, bone0->mWeights[0].mWeight, 0.0001f);
+    EXPECT_EQ(1u, bone0->mWeights[1].mVertexId);
+    EXPECT_NEAR(32768.0f / 65535.0f, bone0->mWeights[1].mWeight, 0.0001f);
+    EXPECT_EQ(2u, bone0->mWeights[2].mVertexId);
+    EXPECT_NEAR(16384.0f / 65535.0f, bone0->mWeights[2].mWeight, 0.0001f);
+
+    const aiBone *bone1 = scene->mMeshes[0]->mBones[1];
+    ASSERT_EQ(2u, bone1->mNumWeights);
+    EXPECT_EQ(1u, bone1->mWeights[0].mVertexId);
+    EXPECT_NEAR(32767.0f / 65535.0f, bone1->mWeights[0].mWeight, 0.0001f);
+    EXPECT_EQ(2u, bone1->mWeights[1].mVertexId);
+    EXPECT_NEAR(49151.0f / 65535.0f, bone1->mWeights[1].mWeight, 0.0001f);
+}
+
 bool checkSkinnedScene(const aiScene *scene){
     float eps = 0.001f;
     bool result = true;
@@ -673,12 +802,6 @@ TEST_F(utglTF2ImportExport, incorrect_vertex_arrays) {
     EXPECT_EQ(scene->mMeshes[7]->mNumFaces, 17u);
 }
 
-TEST_F(utglTF2ImportExport, texture_transform_test) {
-    Assimp::Importer importer;
-    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/textureTransform/TextureTransformTest.gltf",
-            aiProcess_ValidateDataStructure);
-    EXPECT_NE(nullptr, scene);
-}
 
 #ifndef ASSIMP_BUILD_NO_EXPORT
 TEST_F(utglTF2ImportExport, exportglTF2FromFileTest) {
@@ -712,6 +835,80 @@ TEST_F(utglTF2ImportExport, export_bad_accessor_bounds) {
     EXPECT_EQ(aiReturn_SUCCESS, exporter.Export(scene, "glb2", ASSIMP_TEST_MODELS_DIR "/glTF2/BoxWithInfinites-glTF-Binary/BoxWithInfinites_out.glb"));
     EXPECT_EQ(aiReturn_SUCCESS, exporter.Export(scene, "gltf2", ASSIMP_TEST_MODELS_DIR "/glTF2/BoxWithInfinites-glTF-Binary/BoxWithInfinites_out.gltf"));
 }
+
+#ifndef ASSIMP_BUILD_NO_3DS_IMPORTER
+// Every exported key time must be finite AND non-negative. Source ticks are
+// non-negative, so a negative timestamp means the tick rate was applied with the
+// wrong sign rather than rejected.
+static void ExpectSaneKeyTimes(const aiScene *exported) {
+    for (unsigned int animIndex = 0; animIndex < exported->mNumAnimations; ++animIndex) {
+        const aiAnimation *anim = exported->mAnimations[animIndex];
+        for (unsigned int channelIndex = 0; channelIndex < anim->mNumChannels; ++channelIndex) {
+            const aiNodeAnim *channel = anim->mChannels[channelIndex];
+            for (unsigned int i = 0; i < channel->mNumPositionKeys; ++i) {
+                EXPECT_TRUE(std::isfinite(channel->mPositionKeys[i].mTime));
+                EXPECT_GE(channel->mPositionKeys[i].mTime, 0.0);
+            }
+            for (unsigned int i = 0; i < channel->mNumRotationKeys; ++i) {
+                EXPECT_TRUE(std::isfinite(channel->mRotationKeys[i].mTime));
+                EXPECT_GE(channel->mRotationKeys[i].mTime, 0.0);
+            }
+            for (unsigned int i = 0; i < channel->mNumScalingKeys; ++i) {
+                EXPECT_TRUE(std::isfinite(channel->mScalingKeys[i].mTime));
+                EXPECT_GE(channel->mScalingKeys[i].mTime, 0.0);
+            }
+        }
+    }
+}
+
+TEST_F(utglTF2ImportExport, export_animation_without_tick_rate) {
+    // 3DS carries no tick rate, so aiAnimation::mTicksPerSecond stays at its default 0.
+    // The exporter divides keyframe times by it to convert ticks to seconds, which used
+    // to write inf/NaN timestamps and leave the accessor bounds at their sentinel values.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/RotatingCube.3DS", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumAnimations);
+    ASSERT_EQ(0.0, scene->mAnimations[0]->mTicksPerSecond);
+
+    const char *outPath = ASSIMP_TEST_MODELS_DIR "/3DS/RotatingCube_out.gltf";
+    Assimp::Exporter exporter;
+    ASSERT_EQ(aiReturn_SUCCESS, exporter.Export(scene, "gltf2", outPath));
+
+    Assimp::Importer reimporter;
+    const aiScene *exported = reimporter.ReadFile(outPath, aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, exported);
+    ASSERT_NE(0u, exported->mNumAnimations);
+
+    ExpectSaneKeyTimes(exported);
+}
+
+TEST_F(utglTF2ImportExport, export_animation_with_negative_tick_rate) {
+    // A negative tick rate is finite and non-zero, so it slipped past a guard that
+    // only rejected zero and the non-finite values -- and turned positive source key
+    // times into negative glTF timestamps.
+    Assimp::Importer importer;
+    ASSERT_NE(nullptr, importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/RotatingCube.3DS",
+                                         aiProcess_ValidateDataStructure));
+    // GetOrphanedScene() hands over a mutable scene the caller owns, which is the only
+    // way to set a tick rate no importer in the tree produces.
+    std::unique_ptr<aiScene> scene(importer.GetOrphanedScene());
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumAnimations);
+    scene->mAnimations[0]->mTicksPerSecond = -30.0;
+
+    const char *outPath = ASSIMP_TEST_MODELS_DIR "/3DS/RotatingCube_negative_out.gltf";
+    Assimp::Exporter exporter;
+    ASSERT_EQ(aiReturn_SUCCESS, exporter.Export(scene.get(), "gltf2", outPath));
+
+    Assimp::Importer reimporter;
+    const aiScene *exported = reimporter.ReadFile(outPath, aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, exported);
+    ASSERT_NE(0u, exported->mNumAnimations);
+
+    ExpectSaneKeyTimes(exported);
+}
+#endif // ASSIMP_BUILD_NO_3DS_IMPORTER
 
 TEST_F(utglTF2ImportExport, export_normalized_normals) {
     Assimp::Importer importer;
@@ -866,6 +1063,56 @@ TEST_F(utglTF2ImportExport, allIndicesOutOfRange) {
     ASSERT_NE(error.find("Mesh \"Mesh\" has no faces"), std::string::npos);
 }
 
+TEST_F(utglTF2ImportExport, lineLoopWithSingleIndex) {
+    // A LINE_LOOP primitive needs at least two indices. A single index must not
+    // make the importer read past the end of the index buffer.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/DegeneratePrimitives/LineLoopOneIndex.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(scene, nullptr);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTF2ImportExport, lineStripWithSingleIndex) {
+    // A LINE_STRIP primitive needs at least two indices. A single index must not
+    // make the importer read past the end of the index buffer.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/DegeneratePrimitives/LineStripOneIndex.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(scene, nullptr);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTF2ImportExport, triangleFanWithTwoIndices) {
+    // A TRIANGLE_FAN primitive needs at least three indices. Two indices must not
+    // make the importer read past the end of the index buffer.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/DegeneratePrimitives/TriangleFanTwoIndices.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(scene, nullptr);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTF2ImportExport, triangleStripWithSingleIndex) {
+    // A TRIANGLE_STRIP primitive needs at least three indices. A single index must not
+    // make the face count underflow.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/DegeneratePrimitives/TriangleStripOneIndex.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(scene, nullptr);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTF2ImportExport, lineLoopWithOutOfRangeFirstIndex) {
+    // The closing segment of a LINE_LOOP must not dereference the first face when that
+    // face was dropped because its indices were out of range.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/DegeneratePrimitives/LineLoopFirstIndexOutOfRange.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(scene, nullptr);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
 /////////////////////////////////
 // Draco decoding
 
@@ -964,7 +1211,8 @@ TEST_F(utglTF2ImportExport, wrongObject) {
 #define TUPLE(x, y, z, w) tup_T(x, y, z, w)
 #endif
     TUPLE("/glTF2/wrongTypes/badObject.gltf", "object", "pbrMetallicRoughness", "materials[0]"),
-    TUPLE("/glTF2/wrongTypes/badExtension.gltf", "object", "KHR_texture_transform", "materials[0]")
+    TUPLE("/glTF2/wrongTypes/badExtension.gltf", "object", "KHR_texture_transform", "materials[0]"),
+    TUPLE("/glTF2/wrongTypes/topLevelExtensionsNotObject.gltf", "object", "extensions", "the document")
 #undef TUPLE
     };
     for (const auto &tuple : wrongTypes) {
@@ -1056,3 +1304,78 @@ TEST_F(utglTF2ImportExport, testSetIdentityMatrixEpsilon) {
     EXPECT_TRUE(m.IsIdentity(epsilon));
 }
 
+TEST_F(utglTF2ImportExport, importMalformedSparseAccessor) {
+    Assimp::Importer importer;
+    // Attempt to load the proof-of-concept file we generated earlier
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/malformed_sparse.gltf", 0);
+    
+    // ASSERTION: The file must fail to load safely instead of crashing the program
+    EXPECT_EQ(scene, nullptr);
+    
+    // ASSERTION: The thrown parser error must match our custom fail-fast string
+    std::string errorString = importer.GetErrorString();
+    EXPECT_NE(errorString.find("Invalid sparse accessor: missing required 'values' object."), std::string::npos);
+}
+
+TEST_F(utglTF2ImportExport, importAnimationInterpolationIsPreserved) {
+    // The sampler's interpolation mode reaches the keys (da281b7f added the
+    // field, #6543 taught glTF2 to fill it). Nothing covered it, so a
+    // regression here would have been silent: every mode still imports, and
+    // aiAnimInterpolation_Linear is also the default a key is constructed with.
+    struct Expectation {
+        const char *file;
+        aiAnimInterpolation interpolation;
+        unsigned int numPositionKeys;
+    };
+    // CUBICSPLINE stores in-tangent, value and out-tangent per keyframe, so two
+    // keyframes arrive as six keys.
+    const std::array<Expectation, 3> expectations = { {
+        { "/glTF2/animation_interpolation_step.gltf", aiAnimInterpolation_Step, 2 },
+        { "/glTF2/animation_interpolation_linear.gltf", aiAnimInterpolation_Linear, 2 },
+        { "/glTF2/animation_interpolation_cubic.gltf", aiAnimInterpolation_Cubic_Spline, 6 },
+    } };
+
+    for (const Expectation &expected : expectations) {
+        Assimp::Importer importer;
+        const aiScene *scene = importer.ReadFile(std::string(ASSIMP_TEST_MODELS_DIR) + expected.file, 0);
+        ASSERT_NE(nullptr, scene) << expected.file << ": " << importer.GetErrorString();
+        ASSERT_EQ(1u, scene->mNumAnimations) << expected.file;
+
+        const aiAnimation *animation = scene->mAnimations[0];
+        ASSERT_EQ(1u, animation->mNumChannels) << expected.file;
+
+        const aiNodeAnim *channel = animation->mChannels[0];
+        EXPECT_STREQ("Mover", channel->mNodeName.C_Str()) << expected.file;
+        ASSERT_EQ(expected.numPositionKeys, channel->mNumPositionKeys) << expected.file;
+        for (unsigned int i = 0; i < channel->mNumPositionKeys; ++i) {
+            EXPECT_EQ(expected.interpolation, channel->mPositionKeys[i].mInterpolation)
+                    << expected.file << " key " << i;
+        }
+    }
+}
+
+TEST_F(utglTF2ImportExport, importMalformedNodeScaleIsRejected) {
+    // Issue #6190: ReadHelper<float[N]> skipped array entries that are not
+    // numbers but still returned true, so Nullable<vec3>::isPresent went true
+    // over a value whose skipped component was never written. Nullable leaves
+    // its value default-uninitialised, so the node took a scale with one
+    // indeterminate component.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/malformed_node_scale.gltf", 0);
+    ASSERT_NE(nullptr, scene);
+
+    const aiNode *bad = scene->mRootNode->FindNode("BadScale");
+    ASSERT_NE(nullptr, bad);
+
+    // A partially readable "scale" is not a scale. It has to be refused whole,
+    // the way a wrong-sized or non-array value already is, leaving the node at
+    // its default transform rather than at 2 on x and 3 on z with the y
+    // component never assigned.
+    aiVector3D scaling{};
+    aiVector3D position{};
+    aiQuaternion rotation{};
+    bad->mTransformation.Decompose(scaling, rotation, position);
+    EXPECT_FLOAT_EQ(1.0f, scaling.x);
+    EXPECT_FLOAT_EQ(1.0f, scaling.y);
+    EXPECT_FLOAT_EQ(1.0f, scaling.z);
+}

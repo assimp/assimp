@@ -54,7 +54,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
 #include <cassert>
-#include <cstdlib>
 #include <map>
 #include <memory>
 #include <vector>
@@ -158,21 +157,21 @@ private:
 } // namespace
 
 // ------------------------------------------------------------------------------------------------
-D3MFOpcPackage::D3MFOpcPackage(IOSystem *pIOHandler, const std::string &rFile) :
-        mRootStream(nullptr),
-        mRootPath(),
-        mZipArchive(nullptr) {
+D3MFOpcPackage::D3MFOpcPackage(IOSystem *pIOHandler, const std::string &rFile) {
     mZipArchive = new ZipArchiveIOSystem(pIOHandler, rFile);
+    if (!mZipArchive->isOpen()) {
+        delete mZipArchive;
+        mZipArchive = nullptr;
+        throw DeadlyImportError("Failed to open file ", rFile, ".");
+    }
 
-    // A constructor that throws never runs its destructor. Every throwing path below must free
-    // what the package already owns: the archive, the root stream, and the textures read so far.
-    try {
-        if (!mZipArchive->isOpen()) {
-            throw DeadlyImportError("Failed to open file ", rFile, ".");
-        }
-
-        std::vector<std::string> fileList;
-        mZipArchive->getFileList(fileList);
+    std::vector<std::string> fileList;
+    mZipArchive->getFileList(fileList);
+    for (auto &file : fileList) {
+        if (file == D3MF::XmlTag::ROOT_RELATIONSHIPS_ARCHIVE) {
+            if (!mZipArchive->Exists(file.c_str())) {
+                continue;
+            }
 
         for (auto &file : fileList) {
             if (file == D3MF::XmlTag::ROOT_RELATIONSHIPS_ARCHIVE) {
@@ -232,6 +231,10 @@ void D3MFOpcPackage::FreeResources() noexcept {
 
     delete mZipArchive;
     mZipArchive = nullptr;
+    if (mZipArchive != nullptr)  {
+        mZipArchive->Close(mRootStream);
+        delete mZipArchive;
+    }
 }
 
 IOStream *D3MFOpcPackage::RootStream() const {
@@ -251,6 +254,10 @@ std::string D3MFOpcPackage::NormalizePath(const std::string &path) {
 }
 
 IOStream *D3MFOpcPackage::OpenPart(const std::string &path) {
+    if (mZipArchive == nullptr) {
+        return nullptr;
+    }
+
     const std::string normalized = NormalizePath(path);
     if (normalized.empty() || !mZipArchive->Exists(normalized.c_str())) {
         return nullptr;
@@ -260,23 +267,16 @@ IOStream *D3MFOpcPackage::OpenPart(const std::string &path) {
 }
 
 void D3MFOpcPackage::CloseStream(IOStream *stream) {
-    if (nullptr != stream) {
+    if (stream != nullptr && mZipArchive != nullptr) {
         mZipArchive->Close(stream);
     }
 }
 
-const std::vector<std::unique_ptr<aiTexture>> &D3MFOpcPackage::GetEmbeddedTextures() const {
+const std::vector<aiTexture*> &D3MFOpcPackage::GetEmbeddedTextures() const {
     return mEmbeddedTextures;
 }
 
-std::vector<std::unique_ptr<aiTexture>> D3MFOpcPackage::TakeEmbeddedTextures() {
-    std::vector<std::unique_ptr<aiTexture>> textures;
-    textures.swap(mEmbeddedTextures);
-
-    return textures;
-}
-
-static const char *const ModelRef = "3D/3dmodel.model";
+static constexpr char ModelRef[] = "3D/3dmodel.model";
 
 bool D3MFOpcPackage::validate() {
     if (nullptr == mRootStream || nullptr == mZipArchive) {
@@ -306,12 +306,12 @@ std::string D3MFOpcPackage::ReadPackageRootRelationship(IOStream *stream) {
 }
 
 void D3MFOpcPackage::LoadEmbeddedTextures(IOStream *fileStream, const std::string &filename) {
-    if (nullptr == fileStream) {
+    if (fileStream == nullptr) {
         return;
     }
 
     const size_t size = fileStream->FileSize();
-    if (0 == size) {
+    if (size == 0) {
         return;
     }
 

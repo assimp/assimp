@@ -39,11 +39,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ----------------------------------------------------------------------
 */
 
-#ifndef D3MFOPCPACKAGE_H
-#define D3MFOPCPACKAGE_H
+#ifndef D3MFOPCPACKAGE_H_INC
+#define D3MFOPCPACKAGE_H_INC
 
 #include <assimp/IOSystem.hpp>
-#include <memory>
 #include <string>
 
 struct aiTexture;
@@ -62,20 +61,35 @@ struct OpcPackageRelationship {
 
 class D3MFOpcPackage {
 public:
+    /// @brief Constructor.
     D3MFOpcPackage( IOSystem* pIOHandler, const std::string& file );
+
+    /// @brief Destructor.
     ~D3MFOpcPackage();
+    
     // The package owns the archive through a raw pointer, so copying one would free it twice.
     D3MFOpcPackage(const D3MFOpcPackage &) = delete;
     D3MFOpcPackage &operator=(const D3MFOpcPackage &) = delete;
+    
+    // @brief The root stream getter.
+    // @return the root stream.
     IOStream* RootStream() const;
+
     /// @brief Absolute path of the root model part inside the container (production extension).
     const std::string &RootPath() const;
+
     /// @brief Open an arbitrary model part referenced via a production-extension path attribute.
     ///        The returned stream must be released with CloseStream(). Returns nullptr if missing.
     IOStream *OpenPart(const std::string &path);
+
+    /// @brief Close a stream opened with OpenPart().
+    /// @param stream The stream to close
     void CloseStream(IOStream *stream);
+
     /// @brief Strip leading slashes so an OPC absolute path matches the zip entry name.
     static std::string NormalizePath(const std::string &path);
+
+    /// @brief Validate the package.
     bool validate();
     const std::vector<std::unique_ptr<aiTexture>> &GetEmbeddedTextures() const;
     /// @brief Hand the embedded textures to the caller, who owns them from then on.
@@ -91,13 +105,13 @@ private:
     ///        the constructor's failure path, which the destructor does not cover.
     void FreeResources() noexcept;
 
-    IOStream* mRootStream;
-    std::string mRootPath;
-    ZipArchiveIOSystem *mZipArchive;
+    IOStream* mRootStream{nullptr};
+    std::string mRootPath{};
+    ZipArchiveIOSystem *mZipArchive{nullptr};
     std::vector<std::unique_ptr<aiTexture>> mEmbeddedTextures;
 };
 
 } // namespace D3MF
 } // namespace Assimp
 
-#endif // D3MFOPCPACKAGE_H
+#endif // D3MFOPCPACKAGE_H_INC

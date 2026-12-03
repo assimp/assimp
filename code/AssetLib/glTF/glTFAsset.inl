@@ -128,12 +128,20 @@ Ref<T> LazyDict<T>::Get(const char *id) {
         throw DeadlyImportError("GLTF: Object with id \"", id, "\" is not a JSON object");
     }
 
-    // create an instance of the given type
-    T *inst = new T();
+    if (mRecursiveReferenceCheck.find(id) != mRecursiveReferenceCheck.end()) {
+        throw DeadlyImportError("GLTF: Object with id \"", id, "\" in \"", mDictId, "\" has recursive reference to itself");
+    }
+    mRecursiveReferenceCheck.insert(id);
+
+    // Unique ptr prevents memory leak in case of Read throws an exception
+    auto inst = std::unique_ptr<T>(new T());
     inst->id = id;
     ReadMember(obj->value, "name", inst->name);
     inst->Read(obj->value, mAsset);
-    return Add(inst);
+
+    Ref<T> result = Add(inst.release());
+    mRecursiveReferenceCheck.erase(id);
+    return result;
 }
 
 template <class T>

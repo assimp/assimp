@@ -1,4 +1,3 @@
-/** Implementation of the BVH loader */
 /*
 ---------------------------------------------------------------------------
 Open Asset Import Library (assimp)
@@ -42,6 +41,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #ifndef ASSIMP_BUILD_NO_BVH_IMPORTER
 
+/** 
+ * Implementation of the BVH loader 
+ */
 #include "BVHLoader.h"
 #include <assimp/SkeletonMeshBuilder.h>
 #include <assimp/TinyFormatter.h>
@@ -193,9 +195,9 @@ aiNode *BVHLoader::ReadNode() {
         // node offset to parent node
         if (token == "OFFSET") {
             ReadNodeOffset(node);
-        else if (token == "CHANNELS")
+        } else if (token == "CHANNELS") {
             ReadNodeChannels(mNodes[internNodeIndex]);
-        else if (token == "JOINT") {
+        } else if (token == "JOINT") {
             // child node follows
             aiNode *child = ReadNode();
             child->mParent = node;

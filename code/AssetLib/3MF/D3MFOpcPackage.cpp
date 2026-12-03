@@ -131,6 +131,8 @@ static bool IsEmbeddedTexture( const std::string &filename ) {
 D3MFOpcPackage::D3MFOpcPackage(IOSystem *pIOHandler, const std::string &rFile) {
     mZipArchive = new ZipArchiveIOSystem(pIOHandler, rFile);
     if (!mZipArchive->isOpen()) {
+        delete mZipArchive;
+        mZipArchive = nullptr;
         throw DeadlyImportError("Failed to open file ", rFile, ".");
     }
 
@@ -201,7 +203,7 @@ std::string D3MFOpcPackage::NormalizePath(const std::string &path) {
 }
 
 IOStream *D3MFOpcPackage::OpenPart(const std::string &path) {
-    if (nullptr == mZipArchive) {
+    if (mZipArchive == nullptr) {
         return nullptr;
     }
 
@@ -214,16 +216,16 @@ IOStream *D3MFOpcPackage::OpenPart(const std::string &path) {
 }
 
 void D3MFOpcPackage::CloseStream(IOStream *stream) {
-    if (nullptr != stream) {
+    if (stream != nullptr && mZipArchive != nullptr) {
         mZipArchive->Close(stream);
     }
 }
 
-const std::vector<aiTexture *> &D3MFOpcPackage::GetEmbeddedTextures() const {
+const std::vector<aiTexture*> &D3MFOpcPackage::GetEmbeddedTextures() const {
     return mEmbeddedTextures;
 }
 
-static const char *const ModelRef = "3D/3dmodel.model";
+static constexpr char ModelRef[] = "3D/3dmodel.model";
 
 bool D3MFOpcPackage::validate() {
     if (nullptr == mRootStream || nullptr == mZipArchive) {
@@ -253,7 +255,7 @@ std::string D3MFOpcPackage::ReadPackageRootRelationship(IOStream *stream) {
 }
 
 void D3MFOpcPackage::LoadEmbeddedTextures(IOStream *fileStream, const std::string &filename) {
-    if (nullptr == fileStream) {
+    if (fileStream == nullptr) {
         return;
     }
 

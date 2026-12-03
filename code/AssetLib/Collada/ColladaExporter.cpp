@@ -57,7 +57,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/Exporter.hpp>
 #include <assimp/IOSystem.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <ctime>
+#include <limits>
 #include <memory>
 
 namespace Assimp {
@@ -190,6 +193,18 @@ void ColladaExporter::WriteFile() {
     mOutput << "<COLLADA xmlns=\"http://www.collada.org/2005/11/COLLADASchema\" version=\"1.4.1\">" << endstr;
     PushTag();
 
+    for (size_t a = 0; a < mScene->mNumAnimations; ++a) {
+        const aiAnimation *animation = mScene->mAnimations[a];
+        if (!animation) {
+            continue;
+        }
+        for (size_t c = 0; c < animation->mNumChannels; ++c) {
+            if (animation->mChannels[c]) {
+                mAnimationTargets.emplace(animation->mChannels[c]->mNodeName.C_Str(), std::string());
+            }
+        }
+    }
+
     WriteTextures();
     WriteHeader();
 
@@ -275,6 +290,10 @@ void ColladaExporter::WriteHeader() {
         mAdd_root_node = true;
     }
 
+    // A visual_scene cannot carry the transform targeted by an animated root.
+    if (mAnimationTargets.count(mScene->mRootNode->mName.C_Str())) {
+        mAdd_root_node = true;
+    }
     if (mAdd_root_node) {
         up_axis = "Y_UP";
         scale = 1.0;
@@ -1337,185 +1356,240 @@ void ColladaExporter::WriteSceneLibrary() {
     mOutput << startstr << "</library_visual_scenes>" << endstr;
 }
 // ------------------------------------------------------------------------------------------------
-void ColladaExporter::WriteAnimationLibrary(size_t pIndex) {
+namespace {
+
+static bool IsFinite(const aiVector3D &v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+static bool IsFinite(const aiQuaternion &q) {
+    return std::isfinite(q.w) && std::isfinite(q.x) && std::isfinite(q.y) && std::isfinite(q.z);
+}
+
+// A glTF spline key consists of its incoming tangent, value and outgoing tangent,
+// all at the same time. Other importers can also supply ordinary single keys.
+template <typename Key>
+class ColladaTrack {
+public:
+    using Value = decltype(Key::mValue);
+
+    ColladaTrack(const Key *keys, size_t count) : keys(keys), count(count) {}
+    bool Valid() const {
+        if (!keys || !count) {
+            return false;
+        }
+        for (size_t i = 0; i < count; ++i) {
+            if (!std::isfinite(keys[i].mTime) || !IsFinite(keys[i].mValue) || (i && keys[i].mTime < keys[i - 1].mTime)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    double NextTime() const {
+        return next < count ? keys[next].mTime : std::numeric_limits<double>::infinity();
+    }
+    bool Continuous() const {
+        return next && next < count && keys[value].mInterpolation != aiAnimInterpolation_Step;
+    }
+    bool StepsAt(double time) const {
+        return next && NextTime() == time && keys[value].mInterpolation == aiAnimInterpolation_Step;
+    }
+    Value Sample(double time, double ticksPerSecond) {
+        while (next < count && keys[next].mTime <= time) {
+            value = ValueIndex(next);
+            next = EndIndex(next);
+        }
+        if (!next) {
+            return keys[ValueIndex(0)].mValue;
+        }
+        const Key &left = keys[value];
+        if (next == count || time == left.mTime || left.mInterpolation == aiAnimInterpolation_Step) {
+            return left.mValue;
+        }
+        const size_t rightIndex = ValueIndex(next);
+        const Key &right = keys[rightIndex];
+        const double duration = right.mTime - left.mTime;
+        const ai_real u = static_cast<ai_real>((time - left.mTime) / duration);
+        if (value + 2 == next && rightIndex == next + 1) {
+            // glTF tangents are derivatives per second.
+            const ai_real seconds = static_cast<ai_real>(duration / ticksPerSecond);
+            return Hermite(left.mValue, keys[value + 1].mValue, right.mValue, keys[next].mValue, u, seconds);
+        }
+        Value result;
+        Interpolator<Value>()(result, left.mValue, right.mValue, u);
+        return result;
+    }
+
+private:
+    bool IsTriplet(size_t i) const {
+        return count - i >= 3 && keys[i].mInterpolation == aiAnimInterpolation_Cubic_Spline &&
+                keys[i].mTime == keys[i + 1].mTime && keys[i].mTime == keys[i + 2].mTime;
+    }
+    size_t ValueIndex(size_t i) const { return i + (IsTriplet(i) ? 1 : 0); }
+    size_t EndIndex(size_t i) const { return i + (IsTriplet(i) ? 3 : 1); }
+
+    static ai_real Hermite(ai_real a, ai_real da, ai_real b, ai_real db, ai_real u, ai_real seconds) {
+        const ai_real v = 1 - u;
+        return (1 + 2 * u) * v * v * a + u * v * v * seconds * da +
+                u * u * (3 - 2 * u) * b - u * u * v * seconds * db;
+    }
+    static aiVector3D Hermite(const aiVector3D &a, const aiVector3D &da, const aiVector3D &b,
+            const aiVector3D &db, ai_real u, ai_real seconds) {
+        return aiVector3D(Hermite(a.x, da.x, b.x, db.x, u, seconds), Hermite(a.y, da.y, b.y, db.y, u, seconds),
+                Hermite(a.z, da.z, b.z, db.z, u, seconds));
+    }
+    static aiQuaternion Hermite(const aiQuaternion &a, const aiQuaternion &da, const aiQuaternion &b,
+            const aiQuaternion &db, ai_real u, ai_real seconds) {
+        return aiQuaternion(Hermite(a.w, da.w, b.w, db.w, u, seconds), Hermite(a.x, da.x, b.x, db.x, u, seconds),
+                Hermite(a.y, da.y, b.y, db.y, u, seconds), Hermite(a.z, da.z, b.z, db.z, u, seconds)).Normalize();
+    }
+
+    const Key *keys;
+    size_t count, next = 0, value = 0;
+};
+
+} // namespace
+
+void ColladaExporter::WriteAnimationLibrary(size_t pIndex, bool &libraryOpen) {
     const aiAnimation *anim = mScene->mAnimations[pIndex];
-    if (anim == nullptr) {
+    if (!anim) {
         return;
     }
 
-    if (anim->mNumChannels == 0 && anim->mNumMeshChannels == 0 && anim->mNumMorphMeshChannels == 0) {
+    struct Channel {
+        std::string input, output, interpolation, sampler, target;
+    };
+    std::vector<Channel> channels;
+    const std::string animationId = GetObjectUniqueId(AiObjectType::Animation, pIndex);
+    const double ticksPerSecond = std::isfinite(anim->mTicksPerSecond) && anim->mTicksPerSecond > 0 ? anim->mTicksPerSecond : 1;
+
+    const auto reserveId = [&](const std::string &prefix, bool hasArray) {
+        std::string id = prefix;
+        for (size_t suffix = 1; mUniqueIds.count(id) || (hasArray && mUniqueIds.count(id + "-array")); ++suffix) {
+            id = prefix + "_" + ai_to_string(suffix);
+        }
+        mUniqueIds.insert(id);
+        if (hasArray) {
+            mUniqueIds.insert(id + "-array");
+        }
+        return id;
+    };
+
+    for (size_t a = 0; a < anim->mNumChannels; ++a) {
+        const aiNodeAnim *track = anim->mChannels[a];
+        // ScenePreprocessor supplies a single bind-pose key for missing components.
+        if (!track) {
+            continue;
+        }
+        const auto target = mAnimationTargets.find(track->mNodeName.C_Str());
+        if (target == mAnimationTargets.end() || target->second.empty()) {
+            continue;
+        }
+        ColladaTrack<aiVectorKey> position(track->mPositionKeys, track->mNumPositionKeys);
+        ColladaTrack<aiQuatKey> rotation(track->mRotationKeys, track->mNumRotationKeys);
+        ColladaTrack<aiVectorKey> scaling(track->mScalingKeys, track->mNumScalingKeys);
+        if (!position.Valid() || !rotation.Valid() || !scaling.Valid()) {
+            continue;
+        }
+        std::vector<ai_real> times, matrices;
+        std::vector<bool> steps;
+        double time = std::min({position.NextTime(), rotation.NextTime(), scaling.NextTime()});
+        while (std::isfinite(time)) {
+            const auto p = position.Sample(time, ticksPerSecond);
+            const auto r = rotation.Sample(time, ticksPerSecond);
+            const auto s = scaling.Sample(time, ticksPerSecond);
+            aiMatrix4x4 translate, scale;
+            aiMatrix4x4::Translation(p, translate);
+            aiMatrix4x4::Scaling(s, scale);
+            const aiMatrix4x4 matrix = translate * aiMatrix4x4(r.GetMatrix()) * scale;
+            for (unsigned int row = 0; row < 4; ++row) {
+                matrices.insert(matrices.end(), matrix[row], matrix[row] + 4);
+            }
+            const ai_real seconds = static_cast<ai_real>(time / ticksPerSecond);
+            times.push_back(seconds);
+            const bool continuous = position.Continuous() || rotation.Continuous() || scaling.Continuous();
+            const double next = std::min({position.NextTime(), rotation.NextTime(), scaling.NextTime()});
+            const bool stepAtNext = position.StepsAt(next) || rotation.StepsAt(next) || scaling.StepsAt(next);
+            steps.push_back(!continuous);
+            // A matrix has one interpolation mode. Hold a stepped component until the
+            // jump even when another component moves continuously over this interval.
+            if (continuous && std::isfinite(next) && stepAtNext) {
+                const ai_real before = std::nextafter(static_cast<ai_real>(next / ticksPerSecond), seconds);
+                const double candidate = before * ticksPerSecond;
+                if (before > seconds && candidate > time && candidate < next) {
+                    time = candidate;
+                    continue;
+                }
+                steps.back() = true;
+            }
+            time = next;
+        }
+
+        // Conversion to the output precision and matrix composition can overflow
+        // even when every input key is finite. Commit the whole channel together.
+        const auto finite = [](ai_real value) { return std::isfinite(value); };
+        if (times.empty() || !std::all_of(times.begin(), times.end(), finite) ||
+                !std::all_of(matrices.begin(), matrices.end(), finite)) {
+            continue;
+        }
+        if (channels.empty()) {
+            if (!libraryOpen) {
+                mOutput << startstr << "<library_animations>" << endstr;
+                PushTag();
+                libraryOpen = true;
+            }
+            mOutput << startstr << "<animation id=\"" << animationId << "\" name=\""
+                    << GetObjectName(AiObjectType::Animation, pIndex) << "\">" << endstr;
+            PushTag();
+        }
+        const std::string prefix = animationId + "-channel-" + ai_to_string(a);
+        Channel ch{reserveId(prefix + "-input", true), reserveId(prefix + "-output", true),
+                reserveId(prefix + "-interpolation", true), reserveId(prefix + "-sampler", false), target->second};
+        WriteFloatArray(ch.input, FloatType_Time, times.data(), times.size());
+        WriteFloatArray(ch.output, FloatType_Mat4x4, matrices.data(), times.size());
+        const std::string arrayId = ch.interpolation + "-array";
+        mOutput << startstr << "<source id=\"" << ch.interpolation << "\">" << endstr;
+        PushTag();
+        mOutput << startstr << "<Name_array id=\"" << arrayId << "\" count=\"" << steps.size() << "\">";
+        for (bool step : steps) {
+            mOutput << (step ? " STEP" : " LINEAR");
+        }
+        mOutput << "</Name_array>" << endstr;
+        mOutput << startstr << "<technique_common><accessor source=\"#" << arrayId << "\" count=\"" << steps.size()
+                << "\" stride=\"1\"><param name=\"INTERPOLATION\" type=\"name\"/></accessor></technique_common>" << endstr;
+        PopTag();
+        mOutput << startstr << "</source>" << endstr;
+        channels.push_back(std::move(ch));
+    }
+
+    if (channels.empty()) {
         return;
     }
-
-    const std::string animationNameEscaped = GetObjectName(AiObjectType::Animation, pIndex);
-    const std::string idstrEscaped = GetObjectUniqueId(AiObjectType::Animation, pIndex);
-
-    mOutput << startstr << "<animation id=\"" + idstrEscaped + "\" name=\"" + animationNameEscaped + "\">" << endstr;
-    PushTag();
-
-    std::string cur_node_idstr;
-    for (size_t a = 0; a < anim->mNumChannels; ++a) {
-        const aiNodeAnim *nodeAnim = anim->mChannels[a];
-        if (nodeAnim == nullptr) {
-            continue;
-        }
-
-        // sanity checks
-        if (nodeAnim->mNumPositionKeys != nodeAnim->mNumScalingKeys || nodeAnim->mNumPositionKeys != nodeAnim->mNumRotationKeys) {
-            continue;
-        }
-
-        {
-            cur_node_idstr.clear();
-            cur_node_idstr += nodeAnim->mNodeName.data;
-            cur_node_idstr += std::string("_matrix-input");
-
-            std::vector<ai_real> frames;
-            for (size_t i = 0; i < nodeAnim->mNumPositionKeys; ++i) {
-                frames.push_back(static_cast<ai_real>(nodeAnim->mPositionKeys[i].mTime));
-            }
-
-            WriteFloatArray(cur_node_idstr, FloatType_Time, (const ai_real *)frames.data(), frames.size());
-            frames.clear();
-        }
-
-        {
-            cur_node_idstr.clear();
-
-            cur_node_idstr += nodeAnim->mNodeName.data;
-            cur_node_idstr += std::string("_matrix-output");
-
-            std::vector<ai_real> keyframes;
-            keyframes.reserve(nodeAnim->mNumPositionKeys * 16);
-            for (size_t i = 0; i < nodeAnim->mNumPositionKeys; ++i) {
-                aiVector3D Scaling = nodeAnim->mScalingKeys[i].mValue;
-                aiMatrix4x4 ScalingM; // identity
-                ScalingM[0][0] = Scaling.x;
-                ScalingM[1][1] = Scaling.y;
-                ScalingM[2][2] = Scaling.z;
-
-                aiQuaternion RotationQ = nodeAnim->mRotationKeys[i].mValue;
-                aiMatrix4x4 s = aiMatrix4x4(RotationQ.GetMatrix());
-                aiMatrix4x4 RotationM(s.a1, s.a2, s.a3, 0, s.b1, s.b2, s.b3, 0, s.c1, s.c2, s.c3, 0, 0, 0, 0, 1);
-
-                aiVector3D Translation = nodeAnim->mPositionKeys[i].mValue;
-                aiMatrix4x4 TranslationM; // identity
-                TranslationM[0][3] = Translation.x;
-                TranslationM[1][3] = Translation.y;
-                TranslationM[2][3] = Translation.z;
-
-                // Combine the above transformations
-                aiMatrix4x4 mat = TranslationM * RotationM * ScalingM;
-
-                for (unsigned int j = 0; j < 4; ++j) {
-                    keyframes.insert(keyframes.end(), mat[j], mat[j] + 4);
-                }
-            }
-
-            WriteFloatArray(cur_node_idstr, FloatType_Mat4x4, (const ai_real *)keyframes.data(), keyframes.size() / 16);
-        }
-
-        {
-            std::vector<std::string> names;
-            for (size_t i = 0; i < nodeAnim->mNumPositionKeys; ++i) {
-                if (nodeAnim->mPreState == aiAnimBehaviour_DEFAULT || nodeAnim->mPreState == aiAnimBehaviour_LINEAR || nodeAnim->mPreState == aiAnimBehaviour_REPEAT) {
-                    names.emplace_back("LINEAR");
-                } else if (nodeAnim->mPostState == aiAnimBehaviour_CONSTANT) {
-                    names.emplace_back("STEP");
-                }
-            }
-
-            const std::string cur_node_idstr2 = nodeAnim->mNodeName.data + std::string("_matrix-interpolation");
-            std::string arrayId = XMLIDEncode(cur_node_idstr2) + "-array";
-
-            mOutput << startstr << "<source id=\"" << XMLIDEncode(cur_node_idstr2) << "\">" << endstr;
-            PushTag();
-
-            // source array
-            mOutput << startstr << "<Name_array id=\"" << arrayId << "\" count=\"" << names.size() << "\"> ";
-            for (size_t aa = 0; aa < names.size(); ++aa) {
-                mOutput << names[aa] << " ";
-            }
-            mOutput << "</Name_array>" << endstr;
-
-            mOutput << startstr << "<technique_common>" << endstr;
-            PushTag();
-
-            mOutput << startstr << "<accessor source=\"#" << arrayId << "\" count=\"" << names.size() << "\" stride=\"" << 1 << "\">" << endstr;
-            PushTag();
-
-            mOutput << startstr << "<param name=\"INTERPOLATION\" type=\"name\"></param>" << endstr;
-
-            PopTag();
-            mOutput << startstr << "</accessor>" << endstr;
-
-            PopTag();
-            mOutput << startstr << "</technique_common>" << endstr;
-
-            PopTag();
-            mOutput << startstr << "</source>" << endstr;
-        }
+    for (const auto &ch : channels) {
+        mOutput << startstr << "<sampler id=\"" << ch.sampler << "\">" << endstr;
+        PushTag();
+        mOutput << startstr << "<input semantic=\"INPUT\" source=\"#" << ch.input << "\"/>" << endstr;
+        mOutput << startstr << "<input semantic=\"OUTPUT\" source=\"#" << ch.output << "\"/>" << endstr;
+        mOutput << startstr << "<input semantic=\"INTERPOLATION\" source=\"#" << ch.interpolation << "\"/>" << endstr;
+        PopTag();
+        mOutput << startstr << "</sampler>" << endstr;
     }
-
-    for (size_t a = 0; a < anim->mNumChannels; ++a) {
-        const aiNodeAnim *nodeAnim = anim->mChannels[a];
-        if (nodeAnim == nullptr) {
-            continue;
-        }
-
-        {
-            // samplers
-            const std::string node_idstr = nodeAnim->mNodeName.data + std::string("_matrix-sampler");
-            mOutput << startstr << "<sampler id=\"" << XMLIDEncode(node_idstr) << "\">" << endstr;
-            PushTag();
-
-            mOutput << startstr << "<input semantic=\"INPUT\" source=\"#" << XMLIDEncode(nodeAnim->mNodeName.data + std::string("_matrix-input")) << "\"/>" << endstr;
-            mOutput << startstr << "<input semantic=\"OUTPUT\" source=\"#" << XMLIDEncode(nodeAnim->mNodeName.data + std::string("_matrix-output")) << "\"/>" << endstr;
-            mOutput << startstr << "<input semantic=\"INTERPOLATION\" source=\"#" << XMLIDEncode(nodeAnim->mNodeName.data + std::string("_matrix-interpolation")) << "\"/>" << endstr;
-
-            PopTag();
-            mOutput << startstr << "</sampler>" << endstr;
-        }
+    for (const auto &ch : channels) {
+        mOutput << startstr << "<channel source=\"#" << ch.sampler << "\" target=\"" << ch.target << "/matrix\"/>" << endstr;
     }
-
-    for (size_t a = 0; a < anim->mNumChannels; ++a) {
-        const aiNodeAnim *nodeAnim = anim->mChannels[a];
-        if (nodeAnim == nullptr) {
-            continue;
-        }
-
-        {
-            // channels
-            mOutput << startstr
-                    << "<channel source=\"#"
-                    << XMLIDEncode(nodeAnim->mNodeName.data + std::string("_matrix-sampler"))
-                    << "\" target=\""
-                    << XMLIDEncode(nodeAnim->mNodeName.data)
-                    << "/matrix\"/>"
-                    << endstr;
-        }
-    }
-
     PopTag();
     mOutput << startstr << "</animation>" << endstr;
 }
 
-// ------------------------------------------------------------------------------------------------
 void ColladaExporter::WriteAnimationsLibrary() {
-    if (mScene->mNumAnimations == 0) {
-        return;
-    }
-
-    mOutput << startstr << "<library_animations>" << endstr;
-    PushTag();
-
-    // start recursive write at the root node
+    bool libraryOpen = false;
     for (size_t a = 0; a < mScene->mNumAnimations; ++a) {
-        WriteAnimationLibrary(a);
+        WriteAnimationLibrary(a, libraryOpen);
     }
-
-    PopTag();
-    mOutput << startstr << "</library_animations>" << endstr;
+    if (libraryOpen) {
+        PopTag();
+        mOutput << startstr << "</library_animations>" << endstr;
+    }
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1538,6 +1612,16 @@ void ColladaExporter::WriteNode(const aiNode *pNode) {
     }
 
     const std::string node_id = GetNodeUniqueId(pNode);
+    auto target = mAnimationTargets.find(pNode->mName.C_Str());
+    if (target != mAnimationTargets.end()) {
+        if (target->second.empty()) {
+            target->second = node_id;
+        } else {
+            // aiNodeAnim identifies a node by name only. A repeated name cannot
+            // address one of these nodes unambiguously.
+            mAnimationTargets.erase(target);
+        }
+    }
     const std::string node_name = GetNodeName(pNode);
     mOutput << startstr << "<node ";
     if (is_skeleton_root) {

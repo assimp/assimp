@@ -48,6 +48,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/Importer.hpp>
 
 #include <array>
+#include <cmath>
 
 #ifndef ASSIMP_BUILD_NO_EXPORT
 
@@ -226,6 +227,83 @@ TEST_F(utColladaExport, testExportLight) {
 
     // Cleanup, delete the exported file
     EXPECT_EQ(0, std::remove(file));
+}
+
+// A node whose translation, rotation and scale tracks have different key counts (2, 3 and 4 here,
+// as glTF writers produce routinely), and a second clip on the same node. The exported file has to
+// carry every source its samplers name, and each clip its own, or it cannot be read back.
+TEST_F(utColladaExport, testExportAnimationWithUnequalTrackLengths) {
+    static const char gltf[] = R"({
+  "asset": {"version": "2.0"},
+  "scene": 0,
+  "scenes": [{"nodes": [0]}],
+  "nodes": [{"name": "Tri", "mesh": 0}],
+  "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+  "buffers": [{"byteLength": 192, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAAAAPwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAD0BDU/9AQ1PwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPgAAQD8AAIA/AACAPwAAgD8AAIA/AAAAQAAAgD8AAIA/AAAAQAAAAEAAAIA/AACAPwAAgD8AAIA/"}],
+  "bufferViews": [
+    {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+    {"buffer": 0, "byteOffset": 36, "byteLength": 8},
+    {"buffer": 0, "byteOffset": 44, "byteLength": 24},
+    {"buffer": 0, "byteOffset": 68, "byteLength": 12},
+    {"buffer": 0, "byteOffset": 80, "byteLength": 48},
+    {"buffer": 0, "byteOffset": 128, "byteLength": 16},
+    {"buffer": 0, "byteOffset": 144, "byteLength": 48}
+  ],
+  "accessors": [
+    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+    {"bufferView": 1, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0], "max": [1]},
+    {"bufferView": 2, "componentType": 5126, "count": 2, "type": "VEC3"},
+    {"bufferView": 3, "componentType": 5126, "count": 3, "type": "SCALAR", "min": [0], "max": [1]},
+    {"bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC4"},
+    {"bufferView": 5, "componentType": 5126, "count": 4, "type": "SCALAR", "min": [0], "max": [1]},
+    {"bufferView": 6, "componentType": 5126, "count": 4, "type": "VEC3"}
+  ],
+  "animations": [
+    {"name": "Move",
+     "samplers": [{"input": 1, "output": 2}, {"input": 3, "output": 4}, {"input": 5, "output": 6}],
+     "channels": [
+       {"sampler": 0, "target": {"node": 0, "path": "translation"}},
+       {"sampler": 1, "target": {"node": 0, "path": "rotation"}},
+       {"sampler": 2, "target": {"node": 0, "path": "scale"}}]},
+    {"name": "Slide",
+     "samplers": [{"input": 1, "output": 2}],
+     "channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}]}
+  ]
+})";
+
+    const aiScene *source = im->ReadFileFromMemory(gltf, sizeof(gltf) - 1, 0, "gltf");
+    ASSERT_NE(nullptr, source) << im->GetErrorString();
+    ASSERT_EQ(2u, source->mNumAnimations);
+
+    const aiExportDataBlob *blob = ex->ExportToBlob(source, "collada");
+    ASSERT_NE(nullptr, blob) << ex->GetErrorString();
+
+    Assimp::Importer reader;
+    const aiScene *read = reader.ReadFileFromMemory(blob->data, blob->size, 0, "dae");
+    ASSERT_NE(nullptr, read) << reader.GetErrorString();
+    ASSERT_EQ(2u, read->mNumAnimations);
+
+    const aiNodeAnim *move = nullptr;
+    for (unsigned int a = 0; a < read->mNumAnimations; ++a) {
+        const aiAnimation *animation = read->mAnimations[a];
+        ASSERT_EQ(1u, animation->mNumChannels);
+        if (animation->mChannels[0]->mNumPositionKeys > 2) {
+            move = animation->mChannels[0];
+        }
+    }
+    ASSERT_NE(nullptr, move);
+
+    // The union of the three tracks' key times: 0, 0.25, 0.5, 0.75 and 1 second.
+    ASSERT_EQ(5u, move->mNumPositionKeys);
+    ASSERT_EQ(5u, move->mNumScalingKeys);
+    const double ticks = move->mPositionKeys[4].mTime;
+    EXPECT_NEAR(0.5 * ticks, move->mPositionKeys[2].mTime, 1e-3 * ticks);
+
+    // At 0.5 s the translation is halfway and the rotation at its middle key.
+    EXPECT_NEAR(0.5f, move->mPositionKeys[2].mValue.x, 1e-4f);
+    EXPECT_NEAR(0.7071068f, std::abs(move->mRotationKeys[2].mValue.z), 1e-4f);
+    // At 0.75 s the scale is its third key.
+    EXPECT_NEAR(2.0f, move->mScalingKeys[3].mValue.y, 1e-4f);
 }
 
 #endif // ASSIMP_BUILD_NO_EXPORT

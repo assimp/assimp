@@ -39,18 +39,14 @@ namespace o3dgc
     {
     public:    
         //! Constructor.
-                                    CompressedTriangleFans(void)
-                                    {
-                                        m_streamType   = O3DGC_STREAM_TYPE_UNKOWN;
-                                        m_bufferAC     = 0;
-                                        m_sizeBufferAC = 0;
-                                    };
+                                    CompressedTriangleFans(void) = default;
         //! Destructor.
                                     ~CompressedTriangleFans(void) 
                                     {
                                         delete [] m_bufferAC;
                                     };
         O3DGCStreamType       GetStreamType() const { return m_streamType; }
+        bool                        IsCorrupted() const { return m_corrupted; }
         void                        SetStreamType(O3DGCStreamType streamType) { m_streamType = streamType; }
 
         O3DGCErrorCode              Allocate(long numVertices, long numTriangles)
@@ -72,7 +68,11 @@ namespace o3dgc
                                     }
         long                        ReadNumTFans(unsigned long & iterator) const
                                     {
-                                        assert(iterator < m_numTFANs.GetSize());
+                                        if (iterator >= m_numTFANs.GetSize())
+                                        {
+                                            m_corrupted = true;
+                                            return 0;
+                                        }
                                         return m_numTFANs[iterator++];
                                     }
         O3DGCErrorCode              PushDegree(long degree)
@@ -82,7 +82,11 @@ namespace o3dgc
                                     }
         long                        ReadDegree(unsigned long & iterator) const
                                     {
-                                        assert(iterator < m_degrees.GetSize());
+                                        if (iterator >= m_degrees.GetSize())
+                                        {
+                                            m_corrupted = true;
+                                            return 0;
+                                        }
                                         return m_degrees[iterator++];
                                     }
         O3DGCErrorCode              PushConfig(long config)
@@ -92,7 +96,11 @@ namespace o3dgc
                                     }
         long                        ReadConfig(unsigned long & iterator) const
                                     {
-                                        assert(iterator < m_configs.GetSize());
+                                        if (iterator >= m_configs.GetSize())
+                                        {
+                                            m_corrupted = true;
+                                            return 0;
+                                        }
                                         return m_configs[iterator++];
                                     }
         O3DGCErrorCode              PushOperation(long op)
@@ -102,7 +110,11 @@ namespace o3dgc
                                     }
         long                        ReadOperation(unsigned long & iterator) const
                                     {
-                                        assert(iterator < m_operations.GetSize());
+                                        if (iterator >= m_operations.GetSize())
+                                        {
+                                            m_corrupted = true;
+                                            return 0;
+                                        }
                                         return m_operations[iterator++];
                                     }
         O3DGCErrorCode              PushIndex(long index)
@@ -112,7 +124,11 @@ namespace o3dgc
                                     }
         long                        ReadIndex(unsigned long & iterator) const
                                     {
-                                        assert(iterator < m_indices.GetSize());
+                                        if (iterator >= m_indices.GetSize())
+                                        {
+                                            m_corrupted = true;
+                                            return 0;
+                                        }
                                         return m_indices[iterator++];
                                     }
         O3DGCErrorCode              PushTriangleIndex(long index)
@@ -122,7 +138,11 @@ namespace o3dgc
                                     }
         long                        ReadTriangleIndex(unsigned long & iterator) const
                                     {
-                                        assert(iterator < m_trianglesOrder.GetSize());
+                                        if (iterator >= m_trianglesOrder.GetSize())
+                                        {
+                                            m_corrupted = true;
+                                            return 0;
+                                        }
                                         return UIntToInt(m_trianglesOrder[iterator++]);
                                     }
         O3DGCErrorCode              Clear()
@@ -132,6 +152,8 @@ namespace o3dgc
                                         m_configs.Clear();
                                         m_operations.Clear();
                                         m_indices.Clear();
+                                        m_trianglesOrder.Clear();
+                                        m_corrupted = false;
                                         return O3DGC_OK;
                                     }
         O3DGCErrorCode              Save(BinaryStream & bstream,
@@ -158,9 +180,10 @@ namespace o3dgc
         Vector<long>                m_operations;
         Vector<long>                m_indices;
         Vector<long>                m_trianglesOrder;
-        unsigned char *             m_bufferAC;
-        unsigned long               m_sizeBufferAC;
-        O3DGCStreamType       m_streamType;
+        unsigned char *             m_bufferAC = nullptr;
+        unsigned long               m_sizeBufferAC = 0;
+        O3DGCStreamType       m_streamType = O3DGC_STREAM_TYPE_UNKOWN;
+        mutable bool                m_corrupted = false;
     };
 
     //! 

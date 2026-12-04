@@ -46,6 +46,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
+#include <string>
+
 using namespace Assimp;
 
 class utXImporterExporter : public AbstractImportExportBase {
@@ -85,6 +87,26 @@ TEST_F(utXImporterExporter, frame_name_longer_than_aistring) {
     ASSERT_NE(nullptr, scene);
     ASSERT_NE(nullptr, scene->mRootNode);
     EXPECT_EQ(static_cast<ai_uint32>(AI_MAXLEN - 1), scene->mRootNode->mName.length);
+}
+
+TEST_F(utXImporterExporter, importShorterFileAfterLongerOne) {
+    static const std::string head =
+            "xof 0303txt 0032\n"
+            "Material {\n 1;1;1;1;;\n 1;\n 1;1;1;;\n 1;1;1;;\n TextureFilename {";
+    // The longer file has a comment right where the shorter one ends.
+    const std::string longFile = head + "// comment\n  \"tex.png\";\n }\n}\nFrame root {\n}\n";
+    // The shorter file ends with a single slash, so the texture name is missing.
+    const std::string shortFile = head + "/";
+
+    Assimp::Importer fresh;
+    EXPECT_EQ(nullptr, fresh.ReadFileFromMemory(shortFile.data(), shortFile.size(), 0, "x"));
+    const std::string expectedError = fresh.GetErrorString();
+    ASSERT_FALSE(expectedError.empty());
+
+    Assimp::Importer importer;
+    ASSERT_NE(nullptr, importer.ReadFileFromMemory(longFile.data(), longFile.size(), 0, "x")) << importer.GetErrorString();
+    EXPECT_EQ(nullptr, importer.ReadFileFromMemory(shortFile.data(), shortFile.size(), 0, "x"));
+    EXPECT_EQ(expectedError, importer.GetErrorString());
 }
 
 TEST(utXImporter, importAnimTest) {

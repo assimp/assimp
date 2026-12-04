@@ -128,6 +128,10 @@ public:
 
 private:
     // ------------------------------------------------------------------------------------------------
+    // delete the meshes, materials, animations, lights, cameras and textures not yet handed to the scene
+    void DeleteConverted();
+
+    // ------------------------------------------------------------------------------------------------
     // find scene root and trigger recursive scene conversion
     void ConvertRootNode();
 

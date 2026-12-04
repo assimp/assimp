@@ -139,6 +139,16 @@ FBXConverter::FBXConverter(aiScene *out, const Document &doc, bool removeEmptyBo
         doc(doc),
         mRemoveEmptyBones(removeEmptyBones) {
 
+    // the destructor does not run if conversion throws, so free what has been converted so far
+    struct ReleaseOnThrow {
+        FBXConverter &converter;
+        bool armed = true;
+        ~ReleaseOnThrow() {
+            if (armed) {
+                converter.DeleteConverted();
+            }
+        }
+    } releaseOnThrow{ *this };
 
     // animations need to be converted first since this will
     // populate the node_anim_chain_bits map, which is needed
@@ -192,15 +202,26 @@ FBXConverter::FBXConverter(aiScene *out, const Document &doc, bool removeEmptyBo
         if (!doc.Settings().ignoreUpDirection)
             correctRootTransform(mSceneOut);
     }
+    releaseOnThrow.armed = false;
 }
 
 FBXConverter::~FBXConverter() {
+    DeleteConverted();
+}
+
+void FBXConverter::DeleteConverted() {
     std::for_each(mMeshes.begin(), mMeshes.end(), Util::delete_fun<aiMesh>());
     std::for_each(materials.begin(), materials.end(), Util::delete_fun<aiMaterial>());
     std::for_each(animations.begin(), animations.end(), Util::delete_fun<aiAnimation>());
     std::for_each(lights.begin(), lights.end(), Util::delete_fun<aiLight>());
     std::for_each(cameras.begin(), cameras.end(), Util::delete_fun<aiCamera>());
     std::for_each(textures.begin(), textures.end(), Util::delete_fun<aiTexture>());
+    mMeshes.clear();
+    materials.clear();
+    animations.clear();
+    lights.clear();
+    cameras.clear();
+    textures.clear();
 }
 
 void FBXConverter::ConvertRootNode() {
@@ -3489,22 +3510,20 @@ FBXConverter::KeyFrameListList FBXConverter::GetRotationKeyframeList(const std::
                 for (size_t n = 1; n < count; n++) {
                     while (std::abs(vc - vp) >= 180.0f) {
                         double step = std::floor(double(tc - tp) / std::abs(vc - vp) * 179.0f);
-                        if (!(step >= 1.0)) {
-                            break; // no room between the keys for another, or a value that is not finite
+                        // stop if there is no room between the keys for another, a value is not finite, or the new
+                        // key falls outside the time window (something broke)
+                        const bool room = step >= 1.0;
+                        const int64_t tnew = room ? tp + int64_t(step) : tp;
+                        if (!room || tnew < adj_start || tnew > adj_stop) {
+                            break;
                         }
                         if (Keys->size() >= count + maxAddedKeys) {
                             throw DeadlyImportError("FBX: rotation curve needs more than ", maxAddedKeys,
                                     " interpolated keys");
                         }
-                        int64_t tnew = tp + int64_t(step);
                         float vnew = vp + (vc - vp) * float(step / (tc - tp));
-                        if (tnew >= adj_start && tnew <= adj_stop) {
-                            Keys->push_back(tnew);
-                            Values->push_back(vnew);
-                        } else {
-                            // Something broke
-                            break;
-                        }
+                        Keys->push_back(tnew);
+                        Values->push_back(vnew);
                         tp = tnew;
                         vp = vnew;
                     }

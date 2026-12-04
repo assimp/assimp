@@ -139,6 +139,16 @@ FBXConverter::FBXConverter(aiScene *out, const Document &doc, bool removeEmptyBo
         doc(doc),
         mRemoveEmptyBones(removeEmptyBones) {
 
+    // the destructor does not run if conversion throws, so free what has been converted so far
+    struct ReleaseOnThrow {
+        FBXConverter &converter;
+        bool armed = true;
+        ~ReleaseOnThrow() {
+            if (armed) {
+                converter.DeleteConverted();
+            }
+        }
+    } releaseOnThrow{ *this };
 
     // animations need to be converted first since this will
     // populate the node_anim_chain_bits map, which is needed
@@ -192,15 +202,26 @@ FBXConverter::FBXConverter(aiScene *out, const Document &doc, bool removeEmptyBo
         if (!doc.Settings().ignoreUpDirection)
             correctRootTransform(mSceneOut);
     }
+    releaseOnThrow.armed = false;
 }
 
 FBXConverter::~FBXConverter() {
+    DeleteConverted();
+}
+
+void FBXConverter::DeleteConverted() {
     std::for_each(mMeshes.begin(), mMeshes.end(), Util::delete_fun<aiMesh>());
     std::for_each(materials.begin(), materials.end(), Util::delete_fun<aiMaterial>());
     std::for_each(animations.begin(), animations.end(), Util::delete_fun<aiAnimation>());
     std::for_each(lights.begin(), lights.end(), Util::delete_fun<aiLight>());
     std::for_each(cameras.begin(), cameras.end(), Util::delete_fun<aiCamera>());
     std::for_each(textures.begin(), textures.end(), Util::delete_fun<aiTexture>());
+    mMeshes.clear();
+    materials.clear();
+    animations.clear();
+    lights.clear();
+    cameras.clear();
+    textures.clear();
 }
 
 void FBXConverter::ConvertRootNode() {
@@ -2761,13 +2782,16 @@ void FBXConverter::ConvertAnimationStack(const AnimationStack &st) {
         }
         if (morphAnimDatas.size()) {
             unsigned int numMorphMeshChannels = static_cast<unsigned int>(morphAnimDatas.size());
-            anim->mMorphMeshChannels = new aiMeshMorphAnim *[numMorphMeshChannels];
+            // nullptr in the slots not yet filled, and each channel stored as soon as it exists, so that the animation
+            // can be deleted if a malformed key throws part way through
+            anim->mMorphMeshChannels = new aiMeshMorphAnim *[numMorphMeshChannels]();
             anim->mNumMorphMeshChannels = numMorphMeshChannels;
             unsigned int i = 0;
             for (const auto &morphAnimIt : morphAnimDatas) {
                 morphAnimData *animData = morphAnimIt.second;
                 unsigned int numKeys = static_cast<unsigned int>(animData->size());
                 aiMeshMorphAnim *meshMorphAnim = new aiMeshMorphAnim();
+                anim->mMorphMeshChannels[i++] = meshMorphAnim;
                 meshMorphAnim->mName.Set(morphAnimIt.first);
                 meshMorphAnim->mNumKeys = numKeys;
                 meshMorphAnim->mKeys = new aiMeshMorphKey[numKeys];
@@ -2785,7 +2809,6 @@ void FBXConverter::ConvertAnimationStack(const AnimationStack &st) {
                     }
                     j++;
                 }
-                anim->mMorphMeshChannels[i++] = meshMorphAnim;
             }
         }
     } else {
@@ -3483,18 +3506,35 @@ FBXConverter::KeyFrameListList FBXConverter::GetRotationKeyframeList(const std::
             if (count > 1) {
                 int64_t tc = curve->GetKeys().at(1);
                 float vc = curve->GetValues().at(1);
+                // keys added to split large rotations, limited per curve and across the import: an angle of 1e30
+                // degrees, a step that rounds to nothing, or many curves that each add a lot would otherwise add keys
+                // until memory runs out
+                const size_t maxAddedKeys = size_t(1) << 20;
+                const size_t maxAddedKeysInImport = size_t(1) << 24;
+                size_t addedKeys = 0;
                 for (size_t n = 1; n < count; n++) {
                     while (std::abs(vc - vp) >= 180.0f) {
                         double step = std::floor(double(tc - tp) / std::abs(vc - vp) * 179.0f);
-                        int64_t tnew = tp + int64_t(step);
-                        float vnew = vp + (vc - vp) * float(step / (tc - tp));
-                        if (tnew >= adj_start && tnew <= adj_stop) {
-                            Keys->push_back(tnew);
-                            Values->push_back(vnew);
-                        } else {
-                            // Something broke
+                        // stop if there is no room between the keys for another, a value is not finite, or the new
+                        // key falls outside the time window (something broke)
+                        const bool room = step >= 1.0;
+                        const int64_t tnew = room ? tp + int64_t(step) : tp;
+                        if (!room || tnew < adj_start || tnew > adj_stop) {
                             break;
                         }
+                        if (addedKeys >= maxAddedKeys) {
+                            throw DeadlyImportError("FBX: rotation curve needs more than ", maxAddedKeys,
+                                    " interpolated keys");
+                        }
+                        if (mAddedRotationKeys >= maxAddedKeysInImport) {
+                            throw DeadlyImportError("FBX: rotation curves need more than ", maxAddedKeysInImport,
+                                    " interpolated keys");
+                        }
+                        float vnew = vp + (vc - vp) * float(step / (tc - tp));
+                        Keys->push_back(tnew);
+                        Values->push_back(vnew);
+                        ++addedKeys;
+                        ++mAddedRotationKeys;
                         tp = tnew;
                         vp = vnew;
                     }

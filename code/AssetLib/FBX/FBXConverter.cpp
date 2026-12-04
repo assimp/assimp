@@ -3506,9 +3506,12 @@ FBXConverter::KeyFrameListList FBXConverter::GetRotationKeyframeList(const std::
             if (count > 1) {
                 int64_t tc = curve->GetKeys().at(1);
                 float vc = curve->GetValues().at(1);
-                // keys added to split large rotations, at most this many per curve: an angle of 1e30 degrees, or a
-                // step that rounds to nothing, would otherwise add keys until memory runs out
+                // keys added to split large rotations, limited per curve and across the import: an angle of 1e30
+                // degrees, a step that rounds to nothing, or many curves that each add a lot would otherwise add keys
+                // until memory runs out
                 const size_t maxAddedKeys = size_t(1) << 20;
+                const size_t maxAddedKeysInImport = size_t(1) << 24;
+                size_t addedKeys = 0;
                 for (size_t n = 1; n < count; n++) {
                     while (std::abs(vc - vp) >= 180.0f) {
                         double step = std::floor(double(tc - tp) / std::abs(vc - vp) * 179.0f);
@@ -3519,13 +3522,19 @@ FBXConverter::KeyFrameListList FBXConverter::GetRotationKeyframeList(const std::
                         if (!room || tnew < adj_start || tnew > adj_stop) {
                             break;
                         }
-                        if (Keys->size() >= count + maxAddedKeys) {
+                        if (addedKeys >= maxAddedKeys) {
                             throw DeadlyImportError("FBX: rotation curve needs more than ", maxAddedKeys,
+                                    " interpolated keys");
+                        }
+                        if (mAddedRotationKeys >= maxAddedKeysInImport) {
+                            throw DeadlyImportError("FBX: rotation curves need more than ", maxAddedKeysInImport,
                                     " interpolated keys");
                         }
                         float vnew = vp + (vc - vp) * float(step / (tc - tp));
                         Keys->push_back(tnew);
                         Values->push_back(vnew);
+                        ++addedKeys;
+                        ++mAddedRotationKeys;
                         tp = tnew;
                         vp = vnew;
                     }

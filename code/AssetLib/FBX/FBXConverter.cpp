@@ -3483,9 +3483,19 @@ FBXConverter::KeyFrameListList FBXConverter::GetRotationKeyframeList(const std::
             if (count > 1) {
                 int64_t tc = curve->GetKeys().at(1);
                 float vc = curve->GetValues().at(1);
+                // keys added to split large rotations, at most this many per curve: an angle of 1e30 degrees, or a
+                // step that rounds to nothing, would otherwise add keys until memory runs out
+                const size_t maxAddedKeys = size_t(1) << 20;
                 for (size_t n = 1; n < count; n++) {
                     while (std::abs(vc - vp) >= 180.0f) {
                         double step = std::floor(double(tc - tp) / std::abs(vc - vp) * 179.0f);
+                        if (!(step >= 1.0)) {
+                            break; // no room between the keys for another, or a value that is not finite
+                        }
+                        if (Keys->size() >= count + maxAddedKeys) {
+                            throw DeadlyImportError("FBX: rotation curve needs more than ", maxAddedKeys,
+                                    " interpolated keys");
+                        }
                         int64_t tnew = tp + int64_t(step);
                         float vnew = vp + (vc - vp) * float(step / (tc - tp));
                         if (tnew >= adj_start && tnew <= adj_stop) {

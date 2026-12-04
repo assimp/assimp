@@ -107,4 +107,27 @@ bool ParseDataURI(const char *const_uri, size_t uriLen, DataURI &out) {
     return true;
 }
 
+bool IsLocalRelativeURI(const char *uri) {
+    if (nullptr == uri || uri[0] == '\0') {
+        return false;
+    }
+    const std::string path(uri);
+    if (path[0] == '/' || path[0] == '\\') {
+        return false; // absolute, or a UNC path
+    }
+    const size_t colon = path.find(':');
+    if (colon != std::string::npos && path.find_first_of("/\\") > colon) {
+        return false; // a scheme such as file:, or a drive letter
+    }
+    size_t start = 0;
+    while (start <= path.size()) {
+        const size_t end = std::min(path.find_first_of("/\\", start), path.size());
+        if (path.compare(start, end - start, "..") == 0) {
+            return false;
+        }
+        start = end + 1;
+    }
+    return true;
+}
+
 } // namespace glTFCommon::Uti

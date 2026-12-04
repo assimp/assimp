@@ -69,7 +69,6 @@ bool ParseDataURI(const char *const_uri, size_t uriLen, DataURI &out) {
         }
         // find the parts first, and change the string only once they are known to fit
         size_t parts[5] = { 0, 0, 0, 0, 0 };
-        std::vector<size_t> separators;
         size_t i = 5, j;
         if (i < uriLen && uri[i] != ';' && uri[i] != ',') { // has media type?
             parts[1] = i;
@@ -78,7 +77,7 @@ bool ParseDataURI(const char *const_uri, size_t uriLen, DataURI &out) {
             }
         }
         while (i < uriLen && uri[i] == ';') {
-            separators.push_back(i++);
+            ++i;
             for (j = i; i < uriLen && uri[i] != ';' && uri[i] != ','; ++i) {
                 // nothing to do!
             }
@@ -89,9 +88,9 @@ bool ParseDataURI(const char *const_uri, size_t uriLen, DataURI &out) {
                 parts[3] = j;
             }
         }
+        const size_t headerEnd = i; // the ',' that ends the header, or the end of the URI
         if (i < uriLen) {
-            separators.push_back(i++);
-            parts[4] = i;
+            parts[4] = i + 1;
         } else {
             parts[1] = parts[2] = parts[3] = 0;
             parts[4] = 5;
@@ -101,8 +100,14 @@ bool ParseDataURI(const char *const_uri, size_t uriLen, DataURI &out) {
                 return false;
             }
         }
-        for (size_t s : separators) {
-            uri[s] = '\0';
+        // every ';' before the end of the header separates its parts: none can be within a part
+        for (size_t s = 5; s < headerEnd; ++s) {
+            if (uri[s] == ';') {
+                uri[s] = '\0';
+            }
+        }
+        if (headerEnd < uriLen) {
+            uri[headerEnd] = '\0';
         }
         uri[0] = 0x10;
         for (int k = 1; k <= 4; ++k) {

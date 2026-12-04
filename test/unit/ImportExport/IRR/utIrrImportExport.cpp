@@ -44,6 +44,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
+#include <cstring>
+
 using namespace Assimp;
 
 class utIrrImportExport : public AbstractImportExportBase {
@@ -268,4 +270,42 @@ TEST_F(utIrrImportExport, importSkyboxUTF16) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_NONBSD_DIR "/IRR/skybox_UTF16LE.xml", aiProcess_ValidateDataStructure);
     ASSERT_NE(nullptr, scene);
+}
+
+TEST_F(utIrrImportExport, importSeveralFilesWithOneImporter) {
+    static const char camera[] =
+            "<?xml version=\"1.0\"?>\n<irr_scene>\n<node type=\"camera\">\n<attributes>\n"
+            "<string name=\"Name\" value=\"cam\" />\n<float name=\"Fovy\" value=\"1.2\" />\n"
+            "<float name=\"Aspect\" value=\"1.5\" />\n</attributes>\n</node>\n</irr_scene>\n";
+    static const char light[] =
+            "<?xml version=\"1.0\"?>\n<irr_scene>\n<node type=\"light\">\n<attributes>\n"
+            "<string name=\"Name\" value=\"lamp\" />\n<enum name=\"LightType\" value=\"Point\" />\n"
+            "</attributes>\n</node>\n</irr_scene>\n";
+    static const char empty[] =
+            "<?xml version=\"1.0\"?>\n<irr_scene>\n<node type=\"empty\">\n<attributes>\n"
+            "<string name=\"Name\" value=\"dummy\" />\n</attributes>\n</node>\n</irr_scene>\n";
+    struct Expected {
+        const char *file;
+        unsigned int numCameras;
+        unsigned int numLights;
+    };
+    static const Expected files[] = {
+        { camera, 1, 0 }, { camera, 1, 0 }, { empty, 0, 0 }, { light, 0, 1 }, { light, 0, 1 }, { camera, 1, 0 }
+    };
+
+    Assimp::Importer importer;
+    for (const Expected &expected : files) {
+        const aiScene *scene = importer.ReadFileFromMemory(expected.file, strlen(expected.file), 0, "irr");
+        ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+        ASSERT_EQ(expected.numCameras, scene->mNumCameras);
+        ASSERT_EQ(expected.numLights, scene->mNumLights);
+        if (expected.numCameras != 0) {
+            EXPECT_STREQ("cam", scene->mCameras[0]->mName.C_Str());
+            EXPECT_FLOAT_EQ(1.5f, scene->mCameras[0]->mAspect);
+        }
+        if (expected.numLights != 0) {
+            EXPECT_STREQ("lamp", scene->mLights[0]->mName.C_Str());
+            EXPECT_EQ(aiLightSource_POINT, scene->mLights[0]->mType);
+        }
+    }
 }

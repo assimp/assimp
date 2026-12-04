@@ -795,7 +795,11 @@ namespace Assimp {
                             GetProperty(instElement->alProperties, iProperty).avList.begin();
 
                     for (unsigned int a = 0; a < iNum; ++a, ++p) {
-                        mGeneratedMesh->mFaces[pos].mIndices[a] = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
+                        const unsigned int index = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
+                        if (index >= mGeneratedMesh->mNumVertices) {
+                            throw DeadlyImportError("Invalid .ply file: Face vertex index out of range");
+                        }
+                        mGeneratedMesh->mFaces[pos].mIndices[a] = index;
                     }
                 }
 
@@ -859,7 +863,10 @@ namespace Assimp {
                 flip = false;
                 continue;
             }
-            
+            if (p < 0 || static_cast<unsigned int>(p) >= mGeneratedMesh->mNumVertices) {
+                throw DeadlyImportError("Invalid .ply file: Triangle strip vertex index out of range");
+            }
+
             if (-1 == aiTable[0]) {
                 aiTable[0] = p;
                 continue;

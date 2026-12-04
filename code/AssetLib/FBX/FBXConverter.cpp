@@ -2782,13 +2782,16 @@ void FBXConverter::ConvertAnimationStack(const AnimationStack &st) {
         }
         if (morphAnimDatas.size()) {
             unsigned int numMorphMeshChannels = static_cast<unsigned int>(morphAnimDatas.size());
-            anim->mMorphMeshChannels = new aiMeshMorphAnim *[numMorphMeshChannels];
+            // nullptr in the slots not yet filled, and each channel stored as soon as it exists, so that the animation
+            // can be deleted if a malformed key throws part way through
+            anim->mMorphMeshChannels = new aiMeshMorphAnim *[numMorphMeshChannels]();
             anim->mNumMorphMeshChannels = numMorphMeshChannels;
             unsigned int i = 0;
             for (const auto &morphAnimIt : morphAnimDatas) {
                 morphAnimData *animData = morphAnimIt.second;
                 unsigned int numKeys = static_cast<unsigned int>(animData->size());
                 aiMeshMorphAnim *meshMorphAnim = new aiMeshMorphAnim();
+                anim->mMorphMeshChannels[i++] = meshMorphAnim;
                 meshMorphAnim->mName.Set(morphAnimIt.first);
                 meshMorphAnim->mNumKeys = numKeys;
                 meshMorphAnim->mKeys = new aiMeshMorphKey[numKeys];
@@ -2806,7 +2809,6 @@ void FBXConverter::ConvertAnimationStack(const AnimationStack &st) {
                     }
                     j++;
                 }
-                anim->mMorphMeshChannels[i++] = meshMorphAnim;
             }
         }
     } else {

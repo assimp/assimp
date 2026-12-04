@@ -1379,3 +1379,20 @@ TEST_F(utglTF2ImportExport, importMalformedNodeScaleIsRejected) {
     EXPECT_FLOAT_EQ(1.0f, scaling.y);
     EXPECT_FLOAT_EQ(1.0f, scaling.z);
 }
+
+#ifndef ASSIMP_BUILD_NO_EXPORT
+// OSS-Fuzz 5750173184360448: importing with the realtime-quality preset can
+// produce tangents and bitangents on a mesh that has no normals. The glTF2
+// exporter computed the tangent handedness from the normal and dereferenced
+// the missing array.
+TEST_F(utglTF2ImportExport, exportMeshWithTangentsButNoNormals) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/FBX/tangents_without_normals.fbx",
+            aiProcessPreset_TargetRealtime_Quality | aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+
+    Assimp::Exporter exporter;
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "gltf2");
+    ASSERT_NE(nullptr, blob);
+}
+#endif // ASSIMP_BUILD_NO_EXPORT

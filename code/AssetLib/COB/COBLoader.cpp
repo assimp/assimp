@@ -210,7 +210,10 @@ void COBImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
     // straight from the file and are neither unique nor guaranteed to differ
     // from the chunk's own parent id, so a node may only ever be linked to a
     // single parent: BuildNodes() emits one mesh, material, light or camera per
-    // visit, and the arrays above are sized for one visit per node.
+    // visit, and the arrays above are sized for one visit per node. A parent id
+    // of 0 means the chunk hangs off the world, so those nodes are reserved for
+    // root attachment and never matched as a child of another chunk - a chunk
+    // that carries id 0 itself must not claim them.
     std::unique_ptr<Node> root(new Group());
     std::vector<bool> linked(scene.nodes.size(), false);
     for (size_t n = 0; n < scene.nodes.size(); ++n) {
@@ -225,7 +228,7 @@ void COBImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
                 continue;
             }
             const Node &mm = *scene.nodes[m].get();
-            if (mm.parent_id == nn.id) {
+            if (mm.parent_id != 0 && mm.parent_id == nn.id) {
                 nn.temp_children.push_back(&mm);
                 linked[m] = true;
             }

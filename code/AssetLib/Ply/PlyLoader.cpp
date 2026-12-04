@@ -189,6 +189,10 @@ namespace Assimp {
     // ------------------------------------------------------------------------------------------------
     // Imports the given file into the given scene structure.
     void PLYImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler) {
+        // a file rejected part way through leaves its mesh behind, which the next file read would build on
+        delete mGeneratedMesh;
+        mGeneratedMesh = nullptr;
+
         const std::string mode = "rb";
         std::unique_ptr<IOStream> fileStream(pIOHandler->Open(pFile, mode));
         if (!fileStream) {

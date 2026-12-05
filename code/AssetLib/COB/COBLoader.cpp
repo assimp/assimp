@@ -213,7 +213,10 @@ void COBImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
     // visit, and the arrays above are sized for one visit per node. A parent id
     // of 0 means the chunk hangs off the world, so those nodes are reserved for
     // root attachment and never matched as a child of another chunk - a chunk
-    // that carries id 0 itself must not claim them.
+    // that carries id 0 itself must not claim them. Only a node that reaches
+    // the root may claim children, otherwise an unreachable chunk can take a
+    // child away from a later chunk that carries the same id and does reach the
+    // root, and the child is then never visited at all.
     std::unique_ptr<Node> root(new Group());
     std::vector<bool> linked(scene.nodes.size(), false);
     for (size_t n = 0; n < scene.nodes.size(); ++n) {
@@ -221,6 +224,12 @@ void COBImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
         if (nn.parent_id == 0 && !linked[n]) {
             root->temp_children.push_back(&nn);
             linked[n] = true;
+        }
+
+        // The search below only ever runs forward, so a parent always has a
+        // lower index than the children it claims and linked[n] is final here.
+        if (!linked[n]) {
+            continue;
         }
 
         for (size_t m = n + 1; m < scene.nodes.size(); ++m) {

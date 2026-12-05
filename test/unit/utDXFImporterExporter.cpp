@@ -73,6 +73,26 @@ TEST_F(utDXFImporterExporter, issue2229) {
     EXPECT_NE(nullptr, scene);
 }
 
+
+TEST_F(utDXFImporterExporter, issue7142NestedInsertDoesNotSkipFollowingLines) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(
+            ASSIMP_TEST_MODELS_DIR "/DXF/issue_7142_nested_insert.dxf",
+            aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+
+    const aiMesh *mesh = scene->mMeshes[0];
+    EXPECT_EQ(static_cast<unsigned int>(aiPrimitiveType_LINE), mesh->mPrimitiveTypes);
+    ASSERT_EQ(4u, mesh->mNumVertices);
+    ASSERT_EQ(2u, mesh->mNumFaces);
+
+    EXPECT_EQ(aiVector3D(0.f, 0.f, 0.f), mesh->mVertices[0]);
+    EXPECT_EQ(aiVector3D(10.f, 0.f, 0.f), mesh->mVertices[1]);
+    EXPECT_EQ(aiVector3D(0.f, 5.f, 0.f), mesh->mVertices[2]);
+    EXPECT_EQ(aiVector3D(10.f, 5.f, 0.f), mesh->mVertices[3]);
+}
+
 TEST_F(utDXFImporterExporter, importPointEntities) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/DXF/points.dxf", aiProcess_ValidateDataStructure);

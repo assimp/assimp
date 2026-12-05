@@ -711,8 +711,14 @@ void DXFImporter::ParseBlock(DXF::LineReader& reader, DXF::FileData& output) {
     // push a new block onto the stack.
     output.blocks.emplace_back();
     DXF::Block& block = output.blocks.back();
+    bool readingBlockHeader = true;
 
     while( !reader.End() && !reader.Is(0,"ENDBLK")) {
+     if (reader.Is(0)) {
+         readingBlockHeader = false;
+     }
+
+     if (readingBlockHeader) {
 
         switch(reader.GroupCode()) {
             case GroupCode_Name:
@@ -728,6 +734,7 @@ void DXFImporter::ParseBlock(DXF::LineReader& reader, DXF::FileData& output) {
             case GroupCode_ZComp:
                 block.base.z = reader.ValueAsFloat();
                 break;
+           }
         }
 
         if (reader.Is(0,"POLYLINE")) {
@@ -738,8 +745,11 @@ void DXFImporter::ParseBlock(DXF::LineReader& reader, DXF::FileData& output) {
         // XXX is this a valid case?
         if (reader.Is(0,"INSERT")) {
             ASSIMP_LOG_WARN("DXF: INSERT within a BLOCK not currently supported; skipping");
-            for( ;!reader.End() && !reader.Is(0,"ENDBLK"); ++reader);
-            break;
+            ++reader;
+            while (!reader.End() && !reader.Is(0)) {
+                ++reader;
+            }
+            continue;
         }
 
         else if (reader.Is(0,"3DFACE") || reader.Is(0,"LINE") || reader.Is(0,"3DLINE")) {

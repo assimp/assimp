@@ -2162,12 +2162,54 @@ AcDbEntity
 AcDbBlockReference
   2
 IN
+ 66
+1
  10
 50.0
  20
 0.0
  30
 0.0
+  0
+ATTRIB
+  5
+41
+330
+33
+100
+AcDbEntity
+  8
+0
+100
+AcDbText
+ 10
+0.0
+ 20
+0.0
+ 30
+0.0
+ 40
+2.5
+  1
+attribute value
+100
+AcDbAttribute
+  2
+TAG
+ 70
+0
+  0
+SEQEND
+  5
+42
+330
+33
+100
+AcDbEntity
+  8
+0
+100
+AcDbSequenceEnd
   0
 CIRCLE
   5

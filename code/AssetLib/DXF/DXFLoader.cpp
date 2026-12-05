@@ -738,8 +738,11 @@ void DXFImporter::ParseBlock(DXF::LineReader& reader, DXF::FileData& output) {
         // XXX is this a valid case?
         if (reader.Is(0,"INSERT")) {
             ASSIMP_LOG_WARN("DXF: INSERT within a BLOCK not currently supported; skipping");
-            for( ;!reader.End() && !reader.Is(0,"ENDBLK"); ++reader);
-            break;
+            ++reader;
+            while (!reader.End() && !reader.Is(0)) {
+                ++reader;
+            }
+            continue;
         }
 
         else if (reader.Is(0,"3DFACE") || reader.Is(0,"LINE") || reader.Is(0,"3DLINE")) {

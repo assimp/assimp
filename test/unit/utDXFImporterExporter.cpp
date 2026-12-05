@@ -84,8 +84,13 @@ TEST_F(utDXFImporterExporter, issue7142NestedInsertDoesNotSkipFollowingLines) {
 
     const aiMesh *mesh = scene->mMeshes[0];
     EXPECT_EQ(static_cast<unsigned int>(aiPrimitiveType_LINE), mesh->mPrimitiveTypes);
-    EXPECT_EQ(4u, mesh->mNumVertices);
-    EXPECT_EQ(2u, mesh->mNumFaces);
+    ASSERT_EQ(4u, mesh->mNumVertices);
+    ASSERT_EQ(2u, mesh->mNumFaces);
+
+    EXPECT_EQ(aiVector3D(0.f, 0.f, 0.f), mesh->mVertices[0]);
+    EXPECT_EQ(aiVector3D(10.f, 0.f, 0.f), mesh->mVertices[1]);
+    EXPECT_EQ(aiVector3D(0.f, 5.f, 0.f), mesh->mVertices[2]);
+    EXPECT_EQ(aiVector3D(10.f, 5.f, 0.f), mesh->mVertices[3]);
 }
 
 TEST_F(utDXFImporterExporter, importPointEntities) {

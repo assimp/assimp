@@ -99,6 +99,21 @@ static ai_real ReadFloat(const Accessor &pAccessor, const Data &pData, size_t pI
 }
 
 // ------------------------------------------------------------------------------------------------
+// Tells whether reading pNumValues values for object pIndex through the given accessor stays
+// inside a data array of pDataSize elements. The accessor offset and stride come from the file,
+// so the arithmetic is kept overflow-safe.
+static bool IsAccessorIndexInRange(const Accessor &pAccessor, size_t pDataSize, size_t pIndex, size_t pNumValues) {
+    if (pNumValues > pDataSize || pAccessor.mOffset > pDataSize - pNumValues) {
+        return false;
+    }
+    if (pAccessor.mStride == 0) {
+        return true;
+    }
+
+    return pIndex <= (pDataSize - pAccessor.mOffset - pNumValues) / pAccessor.mStride;
+}
+
+// ------------------------------------------------------------------------------------------------
 // Constructor to be privately used by Importer
 ColladaLoader::ColladaLoader() :
         noSkeletonMesh(false),
@@ -760,8 +775,22 @@ aiMesh *ColladaLoader::CreateMesh(const ColladaParser &pParser, const Mesh *pSrc
             throw DeadlyImportError("Unsupported vertex_weight addressing scheme. ");
         }
 
-        // create containers to collect the weights for each bone
-        size_t numBones = jointNames.mStrings.size();
+        // create containers to collect the weights for each bone. The <v> joint indices address
+        // the objects of the joint name accessor, so its count is the number of bones; the backing
+        // array may legitimately hold more names than the accessor selects (e.g. a non-zero offset).
+        const size_t numBones = jointNamesAcc.mCount;
+
+        // a bone is created for every joint, and each one reads its name plus the twelve values of
+        // its offset matrix. Controller sources skip the parser's accessor data-size validation, so
+        // check that both arrays cover the last joint before reading any of them. The name array
+        // size also bounds the count itself, which the range check alone would not for a stride of 0.
+        if (numBones > jointNames.mStrings.size() ||
+                (numBones > 0 &&
+                        (!IsAccessorIndexInRange(jointNamesAcc, jointNames.mStrings.size(), numBones - 1, 1) ||
+                                !IsAccessorIndexInRange(jointMatrixAcc, jointMatrices.mValues.size(), numBones - 1, 12)))) {
+            throw DeadlyImportError("Collada: not enough joint data to resolve all bones of the skin");
+        }
+
         std::vector<std::vector<aiVertexWeight>> dstBones(numBones);
 
         // build a temporary array of pointers to the start of each vertex's weights
@@ -780,6 +809,11 @@ aiMesh *ColladaLoader::CreateMesh(const ColladaParser &pParser, const Mesh *pSrc
             // which position index was responsible for this vertex? that's also the index by which
             // the controller assigns the vertex weights
             size_t orgIndex = pSrcMesh->mFacePosIndices[a];
+            // the position index indexes the per-vertex weight lists, so it must stay inside the
+            // controller's <vcount> list (both file-controlled and independent of each other)
+            if (orgIndex >= pSrcController->mWeightCounts.size()) {
+                throw DeadlyImportError("Collada: vertex index out of range while resolving skin weights");
+            }
             // find the vertex weights for this vertex
             auto iit = weightStartPerVertex[orgIndex];
             size_t pairCount = pSrcController->mWeightCounts[orgIndex];
@@ -787,8 +821,17 @@ aiMesh *ColladaLoader::CreateMesh(const ColladaParser &pParser, const Mesh *pSrc
             for (size_t b = 0; b < pairCount; ++b, ++iit) {
                 const size_t jointIndex = iit->first;
                 const size_t vertexIndex = iit->second;
+                // both indices come straight from the <v> list and address the joint and weight
+                // sources, so bound them before use
+                if (jointIndex >= numBones) {
+                    throw DeadlyImportError("Collada: joint index out of range while resolving skin weights");
+                }
                 ai_real weight = 1.0f;
                 if (!weights.mValues.empty()) {
+                    if (vertexIndex >= weightsAcc.mCount ||
+                            !IsAccessorIndexInRange(weightsAcc, weights.mValues.size(), vertexIndex, 1)) {
+                        throw DeadlyImportError("Collada: weight index out of range while resolving skin weights");
+                    }
                     weight = ReadFloat(weightsAcc, weights, vertexIndex, 0);
                 }
 

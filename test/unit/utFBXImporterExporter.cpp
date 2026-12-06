@@ -548,3 +548,13 @@ TEST_F(utFBXImporterExporter, importPolygonVertexIndexIntMin) {
     ASSERT_NE(nullptr, scene);
     EXPECT_EQ(0u, scene->mNumMeshes);
 }
+
+// OSS-Fuzz 5194405060608000: a cluster may reference a vertex that is not part
+// of the mesh. ToOutputVertexIndex returns nullptr for it, which used to hit an
+// assert and then dereference the pointer in release builds.
+TEST_F(utFBXImporterExporter, importOutOfRangeSkinWeight) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/FBX/outofrange_skin_weight.fbx",
+            aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+}

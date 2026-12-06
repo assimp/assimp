@@ -1379,3 +1379,19 @@ TEST_F(utglTF2ImportExport, importMalformedNodeScaleIsRejected) {
     EXPECT_FLOAT_EQ(1.0f, scaling.y);
     EXPECT_FLOAT_EQ(1.0f, scaling.z);
 }
+
+#ifndef ASSIMP_BUILD_NO_EXPORT
+// OSS-Fuzz 4819373593001984: a scene may reference no nodes while an
+// animation still targets one of them. The exporter created a channel whose
+// target node does not exist and dereferenced an empty Ref.
+TEST_F(utglTF2ImportExport, exportAnimationTargetingNodeOutsideScene) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/animation_without_scene_nodes.gltf", 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumAnimations);
+
+    Assimp::Exporter exporter;
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "gltf2");
+    ASSERT_NE(nullptr, blob);
+}
+#endif // ASSIMP_BUILD_NO_EXPORT

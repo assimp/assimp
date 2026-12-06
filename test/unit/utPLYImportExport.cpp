@@ -356,3 +356,62 @@ TEST_F(utPLYImportExport, uintVertexColorsAreNormalizedToUnitRange) {
     EXPECT_NEAR(0.5f, c.g, 1e-5f);
     EXPECT_NEAR(0.0f, c.b, 1e-5f);
 }
+
+#ifndef ASSIMP_BUILD_NO_EXPORT
+
+TEST_F(utPLYImportExport, exportClampsOutOfRangeVertexColors) {
+    // A channel outside 0 to 1, which some importers produce, used to be
+    // converted to int or unsigned char unchecked. That is undefined behavior,
+    // and the ASCII writer wrote values a uchar cannot hold.
+    static const std::string obj =
+            "v 0 0 0 2 -1 0.5\n"
+            "v 1 0 0 1e10 0 0\n"
+            "v 0 1 0 0 0 0\n"
+            "f 1 2 3\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(obj.data(), obj.size(), 0, "obj");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    ASSERT_TRUE(scene->mMeshes[0]->HasVertexColors(0));
+
+    Assimp::Exporter exporter;
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "ply");
+    ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+
+    const std::string ply(static_cast<const char *>(blob->data), blob->size);
+    EXPECT_NE(std::string::npos, ply.find("0 0 0 255 0 127 255"));
+    EXPECT_EQ(std::string::npos, ply.find("510"));
+    EXPECT_EQ(std::string::npos, ply.find("-255"));
+}
+
+TEST_F(utPLYImportExport, exportBinaryClampsOutOfRangeVertexColors) {
+    static const std::string obj =
+            "v 0 0 0 2 -1 0.5\n"
+            "v 1 0 0 1e10 0 0\n"
+            "v 0 1 0 0 0 0\n"
+            "f 1 2 3\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(obj.data(), obj.size(), 0, "obj");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+
+    Assimp::Exporter exporter;
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "plyb");
+    ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+
+    const std::string ply(static_cast<const char *>(blob->data), blob->size);
+    const std::string endHeader = "end_header\n";
+    const size_t headerEnd = ply.find(endHeader);
+    ASSERT_NE(std::string::npos, headerEnd);
+
+    // Every vertex starts with three floats, followed by the RGBA bytes.
+    const size_t vertexOffset = headerEnd + endHeader.size();
+    ASSERT_GE(ply.size(), vertexOffset + 12 + 4);
+    EXPECT_EQ(255, static_cast<unsigned char>(ply[vertexOffset + 12]));
+    EXPECT_EQ(0, static_cast<unsigned char>(ply[vertexOffset + 13]));
+    EXPECT_EQ(127, static_cast<unsigned char>(ply[vertexOffset + 14]));
+    EXPECT_EQ(255, static_cast<unsigned char>(ply[vertexOffset + 15]));
+}
+
+#endif // ASSIMP_BUILD_NO_EXPORT

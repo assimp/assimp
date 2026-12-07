@@ -123,8 +123,7 @@ public:
 
             // automatically skip over {} meta blocks (these are for application use
             // and currently not relevant for Assimp).
-            if (value.length() && value[0] == '{') {
-
+            if (groupcode == 102 && value.length() && value[0] == '{') {
                 size_t cnt = 0;
                 for(;splitter->length() && splitter->at(0) != '}'; splitter++, cnt++);
 

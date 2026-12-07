@@ -110,3 +110,18 @@ TEST_F(utDXFImporterExporter, importRifle) {
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_NONBSD_DIR "/DXF/rifle.dxf", aiProcess_ValidateDataStructure);
     EXPECT_NE(nullptr, scene);
 }
+TEST_F(utDXFImporterExporter, importTextWithLeadingBrace) {
+    Assimp::Importer importer;
+
+    const aiScene *scene = importer.ReadFile(
+        ASSIMP_TEST_MODELS_DIR "/DXF/brace_text.dxf",
+        aiProcess_ValidateDataStructure);
+
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+
+    const aiMesh *mesh = scene->mMeshes[0];
+
+    EXPECT_EQ(2u, mesh->mNumVertices);
+    EXPECT_EQ(2u, mesh->mNumFaces);
+}

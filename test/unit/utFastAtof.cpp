@@ -214,4 +214,23 @@ TEST_F(FastAtofTest, LongIntegerPart) {
         CheckLongIntegerPart<float>(c.str, c.expected);
         CheckLongIntegerPart<double>(c.str, c.expected);
     }
+
+    // The exponent is applied before deciding whether the value overflows.
+    CheckLongIntegerPart<float>("1000000000000000000000000000000000000000e-1", 1e38);
+    CheckLongIntegerPart<float>("1000000000000000000000000000000000000000.5e-1", 1e38);
+
+    // printf("%f") of the largest double reads back as that value, not as infinity.
+    char buffer[400];
+    ai_snprintf(buffer, sizeof(buffer), "%f", std::numeric_limits<double>::max());
+    double value = 0;
+    Assimp::fast_atoreal_move<double>(buffer, value);
+    EXPECT_EQ(std::numeric_limits<double>::max(), value);
+    ai_snprintf(buffer, sizeof(buffer), "-%f", std::numeric_limits<double>::max());
+    Assimp::fast_atoreal_move<double>(buffer, value);
+    EXPECT_EQ(-std::numeric_limits<double>::max(), value);
+
+    // Values above the largest Real are still infinite.
+    float tooLarge = 0;
+    Assimp::fast_atoreal_move<float>("400000000000000000000000000000000000000", tooLarge);
+    EXPECT_TRUE(std::isinf(tooLarge));
 }

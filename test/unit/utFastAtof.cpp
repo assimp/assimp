@@ -219,6 +219,17 @@ TEST_F(FastAtofTest, LongIntegerPart) {
     CheckLongIntegerPart<float>("1000000000000000000000000000000000000000e-1", 1e38);
     CheckLongIntegerPart<float>("1000000000000000000000000000000000000000.5e-1", 1e38);
 
+    // Long digit runs and large exponents cancel out before the exponent is limited.
+    for (const int zeros : { 99999, 100000, 100001, 100002 }) {
+        const std::string str = "1" + std::string(zeros, '0') + "e-" + std::to_string(zeros);
+        float f = 0;
+        double d = 0;
+        EXPECT_EQ(str.c_str() + str.size(), Assimp::fast_atoreal_move<float>(str.c_str(), f)) << zeros;
+        EXPECT_EQ(str.c_str() + str.size(), Assimp::fast_atoreal_move<double>(str.c_str(), d)) << zeros;
+        EXPECT_EQ(1.0f, f) << zeros;
+        EXPECT_EQ(1.0, d) << zeros;
+    }
+
     // printf("%f") of the largest double reads back as that value, not as infinity.
     char buffer[400];
     ai_snprintf(buffer, sizeof(buffer), "%f", std::numeric_limits<double>::max());

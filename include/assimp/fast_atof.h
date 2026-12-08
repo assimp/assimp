@@ -379,9 +379,12 @@ inline const char* fast_atoreal_move(const char* c, Real& out, bool check_comma 
         const uint64_t expDigits = strtoul10_64<ExceptionType>(c, &c);
         if (longIntPart) {
             // Apply the exponent before rounding, so e.g. 1 followed by 39 zeros and e-1
-            // stays finite as a float.
-            const int exp10 = expDigits > 100000 ? 100000 : static_cast<int>(expDigits);
-            skippedDigits += einv ? -exp10 : exp10;
+            // stays finite as a float. Combine it with the skipped digits first and limit
+            // the sum afterwards, so long digit runs and large exponents cancel out.
+            const int64_t exp10 = expDigits > 1000000000000ull ? 1000000000000ll : static_cast<int64_t>(expDigits);
+            int64_t scale = static_cast<int64_t>(skippedDigits) + (einv ? -exp10 : exp10);
+            scale = scale > 100000 ? 100000 : (scale < -100000 ? -100000 : scale);
+            skippedDigits = static_cast<int>(scale);
         } else {
             Real exp = static_cast<Real>(expDigits);
             if (einv) {

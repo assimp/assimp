@@ -85,7 +85,7 @@ inline unsigned int strtoul10( const char* in, const char** out=0) {
 // Convert a string in octal format to a number
 // ------------------------------------------------------------------------------------
 inline unsigned int strtoul8( const char* in, const char** out=0) {
-    unsigned int value( 0 );
+    unsigned int value{ 0 };
     for ( ;; ) {
         if ( *in < '0' || *in > '7' ) {
             break;
@@ -128,7 +128,7 @@ inline unsigned int strtoul16( const char* in, const char** out=0) {
 // Return value is UINT_MAX if the input character is not a hex digit.
 // ------------------------------------------------------------------------------------
 inline unsigned int HexDigitToDecimal(char in) {
-    unsigned int out( UINT_MAX );
+    unsigned int out{ UINT_MAX };
     if ( in >= '0' && in <= '9' ) {
         out = in - '0';
     } else if ( in >= 'a' && in <= 'f' ) {
@@ -187,8 +187,8 @@ inline unsigned int strtoul_cppstyle( const char* in, const char** out=0) {
 // ------------------------------------------------------------------------------------
 template<typename ExceptionType = DeadlyImportError>
 inline uint64_t strtoul10_64( const char* in, const char** out=0, unsigned int* max_inout=0) {
-    unsigned int cur = 0;
-    uint64_t value = 0;
+    unsigned int cur{ 0 };
+    uint64_t value{ 0 };
 
     if ( *in < '0' || *in > '9' ) {
         // The string is known to be bad, so don't risk printing the whole thing.
@@ -253,11 +253,11 @@ inline int64_t strtol10_64(const char* in, const char** out = 0, unsigned int* m
 }
 
 // Number of relevant decimals for floating-point parsing.
-#define AI_FAST_ATOF_RELAVANT_DECIMALS 15
+static constexpr unsigned int AI_FAST_ATOF_RELAVANT_DECIMALS = 15;
 
 // Number of integer digits fast_atoreal_move reads as an integer.
 // Every 19 digit decimal number fits into an uint64_t.
-#define AI_FAST_ATOF_MAX_INT_DIGITS 19
+static constexpr unsigned int AI_FAST_ATOF_MAX_INT_DIGITS = 19;
 
 // ------------------------------------------------------------------------------------
 // Returns mantissa * 10^exponent, correctly rounded. Used only for integer parts longer
@@ -265,7 +265,7 @@ inline int64_t strtol10_64(const char* in, const char** out = 0, unsigned int* m
 // doesn't matter.
 template<typename Real>
 inline Real fast_atof_scale(uint64_t mantissa, int exponent) {
-    char buffer[48];
+    char buffer[48]{0};
     ai_snprintf(buffer, sizeof(buffer), "%llue%d", static_cast<unsigned long long>(mantissa), exponent);
     const double value = std::strtod(buffer, nullptr);
     return value > static_cast<double>(std::numeric_limits<Real>::max()) ?

@@ -22,6 +22,7 @@
 #endif
 
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <stdint.h>
 #include <assimp/defs.h>
@@ -84,7 +85,7 @@ inline unsigned int strtoul10( const char* in, const char** out=0) {
 // Convert a string in octal format to a number
 // ------------------------------------------------------------------------------------
 inline unsigned int strtoul8( const char* in, const char** out=0) {
-    unsigned int value( 0 );
+    unsigned int value{ 0 };
     for ( ;; ) {
         if ( *in < '0' || *in > '7' ) {
             break;
@@ -127,7 +128,7 @@ inline unsigned int strtoul16( const char* in, const char** out=0) {
 // Return value is UINT_MAX if the input character is not a hex digit.
 // ------------------------------------------------------------------------------------
 inline unsigned int HexDigitToDecimal(char in) {
-    unsigned int out( UINT_MAX );
+    unsigned int out{ UINT_MAX };
     if ( in >= '0' && in <= '9' ) {
         out = in - '0';
     } else if ( in >= 'a' && in <= 'f' ) {
@@ -186,8 +187,8 @@ inline unsigned int strtoul_cppstyle( const char* in, const char** out=0) {
 // ------------------------------------------------------------------------------------
 template<typename ExceptionType = DeadlyImportError>
 inline uint64_t strtoul10_64( const char* in, const char** out=0, unsigned int* max_inout=0) {
-    unsigned int cur = 0;
-    uint64_t value = 0;
+    unsigned int cur{ 0 };
+    uint64_t value{ 0 };
 
     if ( *in < '0' || *in > '9' ) {
         // The string is known to be bad, so don't risk printing the whole thing.
@@ -252,7 +253,25 @@ inline int64_t strtol10_64(const char* in, const char** out = 0, unsigned int* m
 }
 
 // Number of relevant decimals for floating-point parsing.
-#define AI_FAST_ATOF_RELAVANT_DECIMALS 15
+static constexpr unsigned int AI_FAST_ATOF_RELAVANT_DECIMALS = 15;
+
+// Number of integer digits fast_atoreal_move reads as an integer.
+// Every 19 digit decimal number fits into an uint64_t.
+static constexpr unsigned int AI_FAST_ATOF_MAX_INT_DIGITS = 19;
+
+// ------------------------------------------------------------------------------------
+// Returns mantissa * 10^exponent, correctly rounded. Used only for integer parts longer
+// than AI_FAST_ATOF_MAX_INT_DIGITS. The string has no decimal point, so the locale
+// doesn't matter.
+template<typename Real>
+inline Real fast_atof_scale(uint64_t mantissa, int exponent) {
+    char buffer[48]{0};
+    ai_snprintf(buffer, sizeof(buffer), "%llue%d", static_cast<unsigned long long>(mantissa), exponent);
+    const double value = std::strtod(buffer, nullptr);
+    return value > static_cast<double>(std::numeric_limits<Real>::max()) ?
+                   std::numeric_limits<Real>::infinity() :
+                   static_cast<Real>(value);
+}
 
 // ------------------------------------------------------------------------------------
 //! Provides a fast function for converting a string into a float,
@@ -294,11 +313,36 @@ inline const char* fast_atoreal_move(const char* c, Real& out, bool check_comma 
                                     "or decimal point followed by digit.");
     }
 
+    // Integer parts longer than AI_FAST_ATOF_MAX_INT_DIGITS: the digits read, and the power
+    // of ten they are scaled by.
+    uint64_t intPart = 0;
+    int skippedDigits = 0;
+    bool longIntPart = false;
+
     if (*c != '.' && (! check_comma || c[0] != ',')) {
-        f = static_cast<Real>( strtoul10_64<ExceptionType> ( c, &c) );
+        // Leading zeros carry no value, skip them so they don't use up the digits read below.
+        while (c[0] == '0' && c[1] >= '0' && c[1] <= '9') {
+            ++c;
+        }
+
+        // Read at most AI_FAST_ATOF_MAX_INT_DIGITS digits as an integer and scale by the
+        // digits behind them, so long integer parts (e.g. printf("%f") of a large value)
+        // don't overflow.
+        const char *intStart = c;
+        unsigned int intDigits = AI_FAST_ATOF_MAX_INT_DIGITS;
+        intPart = strtoul10_64<ExceptionType>(c, &c, &intDigits);
+        skippedDigits = static_cast<int>(c - intStart) - AI_FAST_ATOF_MAX_INT_DIGITS;
+        longIntPart = skippedDigits > 0;
+        f = static_cast<Real>(intPart);
     }
 
-    if ((*c == '.' || (check_comma && c[0] == ',')) && c[1] >= '0' && c[1] <= '9') {
+    if (longIntPart && (*c == '.' || (check_comma && c[0] == ',')) && c[1] >= '0' && c[1] <= '9') {
+        // The integer part already has more significant digits than Real can hold.
+        ++c;
+        while (*c >= '0' && *c <= '9') {
+            ++c;
+        }
+    } else if ((*c == '.' || (check_comma && c[0] == ',')) && c[1] >= '0' && c[1] <= '9') {
         ++c;
 
         // NOTE: The original implementation is highly inaccurate here. The precision of a single
@@ -332,11 +376,26 @@ inline const char* fast_atoreal_move(const char* c, Real& out, bool check_comma 
         // The reason float constants are used here is that we've seen cases where compilers
         // would perform such casts on compile-time constants at runtime, which would be
         // bad considering how frequently fast_atoreal_move<float> is called in Assimp.
-        Real exp = static_cast<Real>( strtoul10_64<ExceptionType>(c, &c) );
-        if (einv) {
-            exp = -exp;
+        const uint64_t expDigits = strtoul10_64<ExceptionType>(c, &c);
+        if (longIntPart) {
+            // Apply the exponent before rounding, so e.g. 1 followed by 39 zeros and e-1
+            // stays finite as a float. Combine it with the skipped digits first and limit
+            // the sum afterwards, so long digit runs and large exponents cancel out.
+            const int64_t exp10 = expDigits > 1000000000000ull ? 1000000000000ll : static_cast<int64_t>(expDigits);
+            int64_t scale = static_cast<int64_t>(skippedDigits) + (einv ? -exp10 : exp10);
+            scale = scale > 100000 ? 100000 : (scale < -100000 ? -100000 : scale);
+            skippedDigits = static_cast<int>(scale);
+        } else {
+            Real exp = static_cast<Real>(expDigits);
+            if (einv) {
+                exp = -exp;
+            }
+            f *= std::pow(static_cast<Real>(10.0), exp);
         }
-        f *= std::pow(static_cast<Real>(10.0), exp);
+    }
+
+    if (longIntPart) {
+        f = fast_atof_scale<Real>(intPart, skippedDigits);
     }
 
     if (inv) {

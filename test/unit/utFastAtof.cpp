@@ -187,3 +187,31 @@ TEST_F(FastAtofTest, FastAtof)
 {
     RunTest<ai_real>(FastAtofWrapper());
 }
+
+template <typename Real>
+static void CheckLongIntegerPart(const char *str, double expected) {
+    Real value = 0;
+    const char *end = Assimp::fast_atoreal_move<Real>(str, value);
+    EXPECT_NEAR(expected, static_cast<double>(value), std::abs(expected) * 1e-6) << str;
+    EXPECT_EQ(str + strlen(str), end) << str;
+}
+
+TEST_F(FastAtofTest, LongIntegerPart) {
+    // Integer parts with more digits than fit into 64 bits, as written by printf("%f").
+    const struct {
+        const char *str;
+        double expected;
+    } cases[] = {
+        { "30000000000000000000", 3e19 },
+        { "100000000000000000000.000000", 1e20 },
+        { "-77654089151094779000000000000.000000", -7.7654089151094779e28 },
+        { "123456789012345678901234567890e-10", 1.2345678901234568e19 },
+        { "340282346638528859811704183484516925440.000000", 3.4028234663852886e38 },
+        { "00000000000000000000000000001.5", 1.5 },
+        { "9999999999999999999", 9999999999999999999.0 },
+    };
+    for (const auto &c : cases) {
+        CheckLongIntegerPart<float>(c.str, c.expected);
+        CheckLongIntegerPart<double>(c.str, c.expected);
+    }
+}

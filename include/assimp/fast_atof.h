@@ -254,6 +254,10 @@ inline int64_t strtol10_64(const char* in, const char** out = 0, unsigned int* m
 // Number of relevant decimals for floating-point parsing.
 #define AI_FAST_ATOF_RELAVANT_DECIMALS 15
 
+// Number of integer digits fast_atoreal_move reads as an integer.
+// Every 19 digit decimal number fits into an uint64_t.
+#define AI_FAST_ATOF_MAX_INT_DIGITS 19
+
 // ------------------------------------------------------------------------------------
 //! Provides a fast function for converting a string into a float,
 //! about 6 times faster than atof in win32.
@@ -295,7 +299,26 @@ inline const char* fast_atoreal_move(const char* c, Real& out, bool check_comma 
     }
 
     if (*c != '.' && (! check_comma || c[0] != ',')) {
-        f = static_cast<Real>( strtoul10_64<ExceptionType> ( c, &c) );
+        // Leading zeros carry no value, skip them so they don't use up the digits read below.
+        while (c[0] == '0' && c[1] >= '0' && c[1] <= '9') {
+            ++c;
+        }
+
+        // Read at most AI_FAST_ATOF_MAX_INT_DIGITS digits as an integer and scale by the
+        // digits behind them, so long integer parts (e.g. printf("%f") of a large value)
+        // don't overflow.
+        const char *intStart = c;
+        unsigned int intDigits = AI_FAST_ATOF_MAX_INT_DIGITS;
+        const uint64_t intPart = strtoul10_64<ExceptionType>(c, &c, &intDigits);
+        const int skippedDigits = static_cast<int>(c - intStart) - AI_FAST_ATOF_MAX_INT_DIGITS;
+        if (skippedDigits > 0) {
+            const double scaled = static_cast<double>(intPart) * std::pow(10.0, skippedDigits);
+            f = scaled > static_cast<double>(std::numeric_limits<Real>::max()) ?
+                        std::numeric_limits<Real>::infinity() :
+                        static_cast<Real>(scaled);
+        } else {
+            f = static_cast<Real>(intPart);
+        }
     }
 
     if ((*c == '.' || (check_comma && c[0] == ',')) && c[1] >= '0' && c[1] <= '9') {

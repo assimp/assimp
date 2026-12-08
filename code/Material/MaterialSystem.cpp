@@ -247,6 +247,19 @@ aiReturn aiGetMaterialIntegerArray(const aiMaterial *pMat,
             *pMax = iWrite;
         }
     }
+    // data is given in doubles convert to int
+    else if (aiPTI_Double == prop->mType) {
+        iWrite = prop->mDataLength / sizeof(double);
+        if (pMax) {
+            iWrite = std::min(*pMax, iWrite);
+        }
+        for (unsigned int a = 0; a < iWrite; ++a) {
+            pOut[a] = static_cast<int>(reinterpret_cast<double *>(prop->mData)[a]);
+        }
+        if (pMax) {
+            *pMax = iWrite;
+        }
+    }
     // it is a string ... no way to read something out of this
     else {
         if (pMax) {

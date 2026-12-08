@@ -235,6 +235,28 @@ TEST_F(MaterialSystemTest, testSingleFloatGetterStopsAtOneValue) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// aiGetMaterialIntegerArray has no aiPTI_Double branch, so a double property used to fall
+// into the string fallback. With the one-element cap that fallback no longer reaches its
+// separator check, so it would report AI_SUCCESS with a value parsed out of the raw double
+// bytes. The reader converts doubles like it converts floats instead.
+TEST_F(MaterialSystemTest, testSingleIntGetterReadsDoubleProperty) {
+    double many[16];
+    for (double &v : many) {
+        v = 7.0;
+    }
+    this->pcMat->AddProperty(many, 16, "multiDouble");
+
+    const int sentinel = 0x5A5A5A5A;
+    int out[16];
+    for (int &v : out) {
+        v = sentinel;
+    }
+    EXPECT_EQ(AI_SUCCESS, aiGetMaterialInteger(this->pcMat, "multiDouble", 0, 0, out));
+    EXPECT_EQ(7, out[0]);
+    EXPECT_EQ(sentinel, out[1]); // one past the single value must be untouched
+}
+
+// ------------------------------------------------------------------------------------------------
 TEST_F(MaterialSystemTest, testStringProperty) {
     aiString s;
     s.Set("Hello, this is a small test");

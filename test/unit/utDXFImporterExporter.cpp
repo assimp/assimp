@@ -110,3 +110,24 @@ TEST_F(utDXFImporterExporter, importRifle) {
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_NONBSD_DIR "/DXF/rifle.dxf", aiProcess_ValidateDataStructure);
     EXPECT_NE(nullptr, scene);
 }
+
+TEST_F(utDXFImporterExporter, scaleBlockAroundItsBasePoint) {
+    constexpr char dxf[] =
+            "0\nSECTION\n2\nBLOCKS\n"
+            "0\nBLOCK\n2\nsegment\n10\n10\n20\n20\n30\n2\n"
+            "0\nLINE\n8\n0\n10\n10\n20\n20\n30\n2\n11\n12\n21\n23\n31\n4\n"
+            "0\nENDBLK\n0\nENDSEC\n"
+            "0\nSECTION\n2\nENTITIES\n"
+            "0\nINSERT\n2\nsegment\n10\n5\n20\n6\n30\n7\n41\n-2\n42\n3\n43\n4\n"
+            "0\nENDSEC\n0\nEOF\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(dxf, sizeof(dxf) - 1, aiProcess_ValidateDataStructure, "dxf");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(2u, mesh->mNumVertices);
+    // The base maps to the insertion point; only the displacement is scaled.
+    EXPECT_EQ(aiVector3D(5, 6, 7), mesh->mVertices[0]);
+    EXPECT_EQ(aiVector3D(1, 15, 15), mesh->mVertices[1]);
+}

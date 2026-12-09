@@ -1691,6 +1691,12 @@ void ColladaParser::ReadIndexData(XmlNode &node, Mesh &pMesh) {
         }
     }
 
+    // A <polylist> that declares primitives but supplies no <p> data would
+    // otherwise reach the debug assertion below (or commit an empty submesh).
+    if (primType == Prim_Polylist && numPrimitives > 0 && actualPrimitives == 0) {
+        throw DeadlyImportError("No primitive data found for <polylist>.");
+    }
+
 #ifdef ASSIMP_BUILD_DEBUG
     if (primType != Prim_TriFans && primType != Prim_TriStrips && primType != Prim_LineStrip &&
             primType != Prim_Lines) { // this is ONLY to workaround a bug in SketchUp 15.3.331 where it writes the wrong 'count' when it writes out the 'lines'.
@@ -1796,6 +1802,13 @@ size_t ColladaParser::ReadPrimitives(XmlNode &node, Mesh &pMesh, std::vector<Inp
         }
     }
 
+    // A <polylist> that declares primitives needs index values in <p>. A
+    // <vcount> of zero sums to an expected count of zero and would otherwise
+    // commit a face with no vertices.
+    if (pPrimType == Prim_Polylist && pNumPrimitives > 0 && indices.empty()) {
+        throw DeadlyImportError("No primitive data found for <polylist>.");
+    }
+
     // complain if the index count doesn't fit
     if (expectedPointCount > 0 && indices.size() != expectedPointCount * numOffsets) {
         if (pPrimType == Prim_Lines) {
@@ -1871,6 +1884,12 @@ size_t ColladaParser::ReadPrimitives(XmlNode &node, Mesh &pMesh, std::vector<Inp
     if (pPrimType == Prim_LineStrip) {
         size_t numberOfVertices = indices.size() / numOffsets;
         numPrimitives = numberOfVertices - 1;
+    }
+
+    // Every <polylist> primitive takes its number of points from <vcount>, so
+    // the element has to provide one entry per declared primitive.
+    if (pPrimType == Prim_Polylist && pVCount.size() < numPrimitives) {
+        throw DeadlyImportError("Expected at least ", numPrimitives, " values in <vcount>, but found ", pVCount.size(), ".");
     }
 
     pMesh.mFaceSize.reserve(numPrimitives);

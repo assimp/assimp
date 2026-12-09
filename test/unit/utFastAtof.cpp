@@ -267,3 +267,35 @@ TEST_F(FastAtofTest, Strtoul10_64Overflow) {
     EXPECT_EQ(0, Assimp::strtol10_64("-30000000000000000000 x", &end));
     EXPECT_STREQ(" x", end);
 }
+
+TEST_F(FastAtofTest, ExponentOverflow) {
+    // Exponents too large for 64 bits still overflow or underflow.
+    for (const char *str : { "1e30000000000000000000", "1e18446744073709551616", "1.5E+99999999999999999999",
+                             "1000000000000000000000e30000000000000000000" }) {
+        float f = 0;
+        double d = 0;
+        Assimp::fast_atoreal_move<float>(str, f);
+        Assimp::fast_atoreal_move<double>(str, d);
+        EXPECT_TRUE(std::isinf(f)) << str;
+        EXPECT_TRUE(std::isinf(d)) << str;
+    }
+    for (const char *str : { "1e-30000000000000000000", "1e-18446744073709551616", "1.5E-99999999999999999999",
+                             "1000000000000000000000e-30000000000000000000" }) {
+        float f = 1;
+        double d = 1;
+        Assimp::fast_atoreal_move<float>(str, f);
+        Assimp::fast_atoreal_move<double>(str, d);
+        EXPECT_EQ(0.0f, f) << str;
+        EXPECT_EQ(0.0, d) << str;
+    }
+
+    // Long runs of zeros are not an overflow.
+    float f = 0;
+    Assimp::fast_atoreal_move<float>("1e0", f);
+    EXPECT_EQ(1.0f, f);
+    Assimp::fast_atoreal_move<float>("1e-000000000000000000000000", f);
+    EXPECT_EQ(1.0f, f);
+    double d = 0;
+    Assimp::fast_atoreal_move<double>("1e00000000000000000000002", d);
+    EXPECT_EQ(100.0, d);
+}

@@ -382,7 +382,17 @@ inline const char* fast_atoreal_move(const char* c, Real& out, bool check_comma 
         // The reason float constants are used here is that we've seen cases where compilers
         // would perform such casts on compile-time constants at runtime, which would be
         // bad considering how frequently fast_atoreal_move<float> is called in Assimp.
-        const uint64_t expDigits = strtoul10_64<ExceptionType>(c, &c);
+        const char *expStart = c;
+        uint64_t expDigits = strtoul10_64<ExceptionType>(c, &c);
+        if (expDigits == 0) {
+            // strtoul10_64 returns 0 on overflow, but a huge exponent must still overflow or underflow.
+            for (const char *d = expStart; d != c; ++d) {
+                if (*d != '0') {
+                    expDigits = std::numeric_limits<uint64_t>::max();
+                    break;
+                }
+            }
+        }
         if (longIntPart) {
             // Apply the exponent before rounding, so e.g. 1 followed by 39 zeros and e-1
             // stays finite as a float. Combine it with the skipped digits first and limit

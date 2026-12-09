@@ -289,6 +289,19 @@ TEST_F(FastAtofTest, ExponentOverflow) {
         EXPECT_EQ(0.0, d) << str;
     }
 
+    // A zero mantissa stays zero, keeping its sign.
+    for (const char *str : { "0e18446744073709551616", "-0e30000000000000000000", "0.0e-30000000000000000000",
+                             "0e400", "-0.000e+400" }) {
+        float f = 1;
+        double d = 1;
+        Assimp::fast_atoreal_move<float>(str, f);
+        Assimp::fast_atoreal_move<double>(str, d);
+        EXPECT_EQ(0.0f, f) << str;
+        EXPECT_EQ(0.0, d) << str;
+        EXPECT_EQ(str[0] == '-', std::signbit(f)) << str;
+        EXPECT_EQ(str[0] == '-', std::signbit(d)) << str;
+    }
+
     // Long runs of zeros are not an overflow.
     float f = 0;
     Assimp::fast_atoreal_move<float>("1e0", f);

@@ -401,7 +401,8 @@ inline const char* fast_atoreal_move(const char* c, Real& out, bool check_comma 
             int64_t scale = static_cast<int64_t>(skippedDigits) + (einv ? -exp10 : exp10);
             scale = scale > 100000 ? 100000 : (scale < -100000 ? -100000 : scale);
             skippedDigits = static_cast<int>(scale);
-        } else {
+        } else if (f != static_cast<Real>(0.0)) {
+            // Skip zero: 0 times an infinite power would be NaN.
             Real exp = static_cast<Real>(expDigits);
             if (einv) {
                 exp = -exp;

@@ -712,22 +712,30 @@ void DXFImporter::ParseBlock(DXF::LineReader& reader, DXF::FileData& output) {
     output.blocks.emplace_back();
     DXF::Block& block = output.blocks.back();
 
+    bool readingBlockHeader = true;
+
     while( !reader.End() && !reader.Is(0,"ENDBLK")) {
 
-        switch(reader.GroupCode()) {
-            case GroupCode_Name:
-                block.name = reader.Value();
-                break;
+        if (reader.Is(0)) {
+            readingBlockHeader = false;
+        }
 
-            case GroupCode_XComp:
-                block.base.x = reader.ValueAsFloat();
-                break;
-            case GroupCode_YComp:
-                block.base.y = reader.ValueAsFloat();
-                break;
-            case GroupCode_ZComp:
-                block.base.z = reader.ValueAsFloat();
-                break;
+        if (readingBlockHeader) {
+            switch(reader.GroupCode()) {
+                case GroupCode_Name:
+                    block.name = reader.Value();
+                    break;
+
+                case GroupCode_XComp:
+                    block.base.x = reader.ValueAsFloat();
+                    break;
+                case GroupCode_YComp:
+                    block.base.y = reader.ValueAsFloat();
+                    break;
+                case GroupCode_ZComp:
+                    block.base.z = reader.ValueAsFloat();
+                    break;
+            }
         }
 
         if (reader.Is(0,"POLYLINE")) {
@@ -738,8 +746,12 @@ void DXFImporter::ParseBlock(DXF::LineReader& reader, DXF::FileData& output) {
         // XXX is this a valid case?
         if (reader.Is(0,"INSERT")) {
             ASSIMP_LOG_WARN("DXF: INSERT within a BLOCK not currently supported; skipping");
-            for( ;!reader.End() && !reader.Is(0,"ENDBLK"); ++reader);
-            break;
+
+            ++reader;
+            while (!reader.End() && !reader.Is(0)) {
+                ++reader;
+            }
+            continue;
         }
 
         else if (reader.Is(0,"3DFACE") || reader.Is(0,"LINE") || reader.Is(0,"3DLINE")) {

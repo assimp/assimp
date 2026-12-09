@@ -44,6 +44,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <assimp/postprocess.h>
 #include <assimp/Importer.hpp>
+#include <assimp/material.h>
+#include <assimp/scene.h>
 
 using namespace Assimp;
 
@@ -181,4 +183,18 @@ TEST_F(ut3DSImportExport, importPyramob) {
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_NONBSD_DIR "/3DS/pyramob.3DS", aiProcess_ValidateDataStructure);
 
     EXPECT_NE(nullptr, scene);
+}
+
+// An out-of-range shading mode must not be stored in the enum (oss-fuzz
+// 519360618). Such a material keeps the default Gouraud shading.
+TEST_F(ut3DSImportExport, importCubeWithInvalidShadingMode) {
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/invalid_shading.3ds", aiProcess_ValidateDataStructure);
+
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMaterials);
+
+    int shading = aiShadingMode_NoShading;
+    EXPECT_EQ(aiReturn_SUCCESS, scene->mMaterials[0]->Get(AI_MATKEY_SHADING_MODEL, shading));
+    EXPECT_EQ(aiShadingMode_Gouraud, shading);
 }

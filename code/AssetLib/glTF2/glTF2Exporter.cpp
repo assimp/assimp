@@ -1747,8 +1747,9 @@ void glTF2Exporter::ExportAnimations() {
         if (anim->mName.length > 0) {
             nameAnim = anim->mName.C_Str();
         }
-        Ref<Animation> animRef = mAsset->animations.Create(nameAnim);
-        animRef->name = nameAnim;
+        // The animation is only created once a channel can actually be
+        // written: an animation without any channels is not valid glTF.
+        Ref<Animation> animRef;
 
         for (unsigned int channelIndex = 0; channelIndex < anim->mNumChannels; ++channelIndex) {
             const aiNodeAnim *nodeChannel = anim->mChannels[channelIndex];
@@ -1757,6 +1758,18 @@ void glTF2Exporter::ExportAnimations() {
             name = mAsset->FindUniqueID(name, "animation");
 
             Ref<Node> animNode = mAsset->nodes.Get(nodeChannel->mNodeName.C_Str());
+            if (!animNode) {
+                // The channel may name a node that is not part of the exported
+                // hierarchy (for example because its name was empty or a
+                // duplicate). A glTF channel needs a target node, so skip it.
+                ASSIMP_LOG_WARN("glTF2: animation channel targets unknown node \"", nodeChannel->mNodeName.C_Str(), "\"; skipping");
+                continue;
+            }
+
+            if (!animRef) {
+                animRef = mAsset->animations.Create(nameAnim);
+                animRef->name = nameAnim;
+            }
 
             if (nodeChannel->mNumPositionKeys > 0) {
                 Animation::Sampler translationSampler;

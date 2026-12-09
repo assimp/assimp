@@ -2060,10 +2060,11 @@ void ColladaParser::ExtractDataObjectFromChannel(const InputChannel &pInput, siz
                         pMesh.mPositions.size() - pMesh.mColors[pInput.mIndex].size() - 1, aiColor4D(0, 0, 0, 1));
 
             aiColor4D result(0, 0, 0, 1);
-            // obj, mSubOffset and the color have 4 components; a crafted <accessor> may
-            // report a larger size, which would read past obj/mSubOffset here.
+            // obj already holds the components in order: the sub-offsets were applied
+            // when it was filled above. Index it by component, since mSubOffset stores a
+            // <param> position that can point past the four entries obj actually has.
             for (size_t i = 0; i < pInput.mResolved->mSize && i < 4; ++i) {
-                result[static_cast<unsigned int>(i)] = obj[pInput.mResolved->mSubOffset[i]];
+                result[static_cast<unsigned int>(i)] = obj[i];
             }
             pMesh.mColors[pInput.mIndex].push_back(result);
         } else {

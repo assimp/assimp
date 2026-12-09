@@ -245,3 +245,25 @@ TEST_F(FastAtofTest, LongIntegerPart) {
     Assimp::fast_atoreal_move<float>("400000000000000000000000000000000000000", tooLarge);
     EXPECT_TRUE(std::isinf(tooLarge));
 }
+
+TEST_F(FastAtofTest, Strtoul10_64Overflow) {
+    const char *end = nullptr;
+
+    // The largest value still fits.
+    const char *maxStr = "18446744073709551615 x";
+    EXPECT_EQ(std::numeric_limits<uint64_t>::max(), Assimp::strtoul10_64(maxStr, &end));
+    EXPECT_EQ(maxStr + 20, end);
+
+    // Anything larger overflows to 0, and the whole number is still consumed.
+    for (const char *str : { "18446744073709551616 x", "18446744073709551625 x", "20000000000000000000 x",
+                             "30000000000000000000 x", "99999999999999999999 x", "184467440737095516150 x",
+                             "300000000000000000000000000000 x" }) {
+        end = nullptr;
+        EXPECT_EQ(0u, Assimp::strtoul10_64(str, &end)) << str;
+        EXPECT_EQ(strchr(str, ' '), end) << str;
+    }
+
+    end = nullptr;
+    EXPECT_EQ(0, Assimp::strtol10_64("-30000000000000000000 x", &end));
+    EXPECT_STREQ(" x", end);
+}

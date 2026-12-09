@@ -200,15 +200,21 @@ inline uint64_t strtoul10_64( const char* in, const char** out=0, unsigned int* 
             break;
         }
 
-        const uint64_t new_value = ( value * (uint64_t) 10 ) + ( (uint64_t) ( *in - '0' ) );
+        const uint64_t digit = static_cast<uint64_t>( *in - '0' );
 
         // numeric overflow, we rely on you
-        if ( new_value < value ) {
+        if ( value > ( std::numeric_limits<uint64_t>::max() - digit ) / 10 ) {
             ASSIMP_LOG_WARN( "Converting the string \"", in, "\" into a value resulted in overflow." );
+            if ( out ) { /* skip to end */
+                while ( *in >= '0' && *in <= '9' ) {
+                    ++in;
+                }
+                *out = in;
+            }
             return 0;
         }
 
-        value = new_value;
+        value = ( value * 10 ) + digit;
 
         ++in;
         ++cur;

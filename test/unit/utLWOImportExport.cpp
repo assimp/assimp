@@ -406,3 +406,12 @@ TEST_F(utLWOImportExport, importLWOBFaceIndexBeforePoints) {
 
     EXPECT_NE(nullptr, scene);
 }
+
+// OSS-Fuzz 498470159: a file may end after a chunk header that announces a
+// FORM. A FORM header is four bytes longer, so reading it used to run past
+// the end of the file.
+TEST_F(utLWOImportExport, importTruncatedForm) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/LWO/truncated_form.lwo", aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+}

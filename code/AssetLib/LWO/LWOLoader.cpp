@@ -1503,6 +1503,11 @@ void LWOImporter::LoadLWO2File() {
 
         int bufOffset = 0;
         if( head.type == AI_IFF_FOURCC_FORM ) { // not chunk, it's a form
+            // A FORM header also stores the form type, so it needs four more
+            // bytes than a chunk header.
+            if (end - mFileBuffer < 4) {
+                throw DeadlyImportError("LWO: Truncated FORM header");
+            }
             mFileBuffer -= 8;
             head = IFF::LoadForm(mFileBuffer);
             bufOffset = 4;

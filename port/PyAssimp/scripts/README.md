@@ -9,5 +9,5 @@ pyassimp examples
 
 Requirements for the 3D viewers:
 
-- `pyopengl` (on Ubuntu/Debian, `sudo apt-get install python-opengl`)
-- `pygame` (on Ubuntu/Debian, `sudo apt-get install python-pygame`)
+- `pyopengl` (on Ubuntu/Debian, `sudo apt-get install python-opengl`; on openSUSE, `sudo zypper install python3-opengl`)
+- `pygame` (on Ubuntu/Debian, `sudo apt-get install python-pygame`; on openSUSE, `sudo zypper install python3-pygame`)

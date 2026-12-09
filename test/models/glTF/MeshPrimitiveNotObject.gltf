@@ -1,0 +1,16 @@
+{
+  "asset": { "version": "1.0" },
+  "meshes": {
+    "mesh0": {
+      "name": "mesh0",
+      "primitives": [ -0.5 ]
+    }
+  },
+  "nodes": {
+    "node0": { "meshes": [ "mesh0" ] }
+  },
+  "scenes": {
+    "scene0": { "nodes": [ "node0" ] }
+  },
+  "scene": "scene0"
+}

@@ -47,6 +47,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/commonMetaData.h>
 #include <assimp/scene.h>
 
+#include <fstream>
+#include <iterator>
+
 using namespace Assimp;
 
 class utglTFImportExport : public AbstractImportExportBase {
@@ -120,4 +123,19 @@ TEST_F(utglTFImportExport, self_referencing_node) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/RecursiveNodes/SelfReference.gltf", aiProcess_ValidateDataStructure);
     EXPECT_EQ(nullptr, scene);
+}
+
+// OSS-Fuzz 4791524188815360: a mesh primitive that is not a JSON object
+// reached rapidjson's FindMember assertion (UBSan: null-pointer reference
+// binding) instead of being ignored.
+TEST_F(utglTFImportExport, mesh_primitive_not_an_object) {
+    std::ifstream file(ASSIMP_TEST_MODELS_DIR "/glTF/MeshPrimitiveNotObject.gltf", std::ios::binary);
+    ASSERT_TRUE(file.good());
+    const std::string data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data.data(), data.size(), 0, "gltf");
+    ASSERT_NE(nullptr, scene);
+    // The mesh has no valid primitive left, so nothing is added to the scene.
+    EXPECT_EQ(0u, scene->mNumMeshes);
 }

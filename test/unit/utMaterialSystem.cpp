@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "Material/MaterialSystem.h"
 #include <assimp/scene.h>
 #include <cstdint>
+#include <limits>
 #include <string>
 
 using namespace ::std;
@@ -254,6 +255,24 @@ TEST_F(MaterialSystemTest, testSingleIntGetterReadsDoubleProperty) {
     EXPECT_EQ(AI_SUCCESS, aiGetMaterialInteger(this->pcMat, "multiDouble", 0, 0, out));
     EXPECT_EQ(7, out[0]);
     EXPECT_EQ(sentinel, out[1]); // one past the single value must be untouched
+}
+
+// ------------------------------------------------------------------------------------------------
+// AddProperty takes any double, so the double branch can be handed a value with no
+// representable int conversion. Casting it is undefined behaviour, so the reader fails
+// instead and leaves pOut alone.
+TEST_F(MaterialSystemTest, testSingleIntGetterRejectsOutOfRangeDouble) {
+    const double tooLarge = 1e100;
+    this->pcMat->AddProperty(&tooLarge, 1, "hugeDouble");
+    const double notANumber = std::numeric_limits<double>::quiet_NaN();
+    this->pcMat->AddProperty(&notANumber, 1, "nanDouble");
+
+    const int sentinel = 0x5A5A5A5A;
+    int out = sentinel;
+    EXPECT_EQ(AI_FAILURE, aiGetMaterialInteger(this->pcMat, "hugeDouble", 0, 0, &out));
+    EXPECT_EQ(sentinel, out);
+    EXPECT_EQ(AI_FAILURE, aiGetMaterialInteger(this->pcMat, "nanDouble", 0, 0, &out));
+    EXPECT_EQ(sentinel, out);
 }
 
 // ------------------------------------------------------------------------------------------------

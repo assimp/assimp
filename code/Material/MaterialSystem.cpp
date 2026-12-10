@@ -53,6 +53,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/MathFunctions.h>
 #include <memory>
 #include <cstring>
+#include <limits>
 
 using namespace Assimp;
 
@@ -254,7 +255,15 @@ aiReturn aiGetMaterialIntegerArray(const aiMaterial *pMat,
             iWrite = std::min(*pMax, iWrite);
         }
         for (unsigned int a = 0; a < iWrite; ++a) {
-            pOut[a] = static_cast<int>(reinterpret_cast<double *>(prop->mData)[a]);
+            const double value = reinterpret_cast<double *>(prop->mData)[a];
+            // NaN and anything outside the integer range has no representable conversion
+            if (!(value >= static_cast<double>(std::numeric_limits<int>::min()) &&
+                        value <= static_cast<double>(std::numeric_limits<int>::max()))) {
+                ASSIMP_LOG_ERROR("Material property ", pKey,
+                                 " holds a double that does not fit into an integer.");
+                return AI_FAILURE;
+            }
+            pOut[a] = static_cast<int>(value);
         }
         if (pMax) {
             *pMax = iWrite;

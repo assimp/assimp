@@ -58,6 +58,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <map>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 
 struct aiNode;
 
@@ -117,9 +118,13 @@ private:
             materials_linear.clear();
             meshes.clear();
             materials.clear();
+            empty_meshes.clear();
         }
 
         std::unordered_multimap<unsigned int, aiMesh *> meshes;
+        /// ids of <mesh> definitions that hold no primitive, so a <meshref>
+        /// to them resolves to no output mesh instead of an unknown id.
+        std::unordered_set<unsigned int> empty_meshes;
         std::unordered_map<unsigned int, aiMaterial *> materials;
 
         std::vector<aiMesh *> meshes_linear;

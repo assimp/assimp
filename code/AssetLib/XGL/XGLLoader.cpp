@@ -264,6 +264,11 @@ aiNode *XGLImporter::ReadObject(XmlNode &node, TempScope &scope) {
 
 				auto it = scope.meshes.find(id), end = scope.meshes.end();
 				if (it == end) {
+					// a <mesh> definition without primitives produces no output mesh,
+					// so a reference to it contributes nothing. Unknown ids stay an error.
+					if (scope.empty_meshes.find(id) != scope.empty_meshes.end()) {
+						continue;
+					}
 					ThrowException("<meshref> index out of range");
 				}
 
@@ -438,15 +443,13 @@ inline static unsigned int generateMeshId(unsigned int meshId, bool nor, bool uv
 // ------------------------------------------------------------------------------------------------
 bool XGLImporter::ReadMesh(XmlNode &node, TempScope &scope) {
 	TempMesh t;
-	uint32_t matId = 99999;
-	bool mesh_created = false;
 	std::unordered_map<unsigned int, TempMaterialMesh> bymat;
 	const unsigned int mesh_id = ReadIDAttr(node);
 	for (XmlNode &child : node.children()) {
 		const std::string &s = ai_stdStrToLower(child.name());
 
 		if (s == "mat") {
-			matId = ReadMaterial(child, scope);
+			ReadMaterial(child, scope);
 		} else if (s == "p") {
 			pugi::xml_attribute attr = child.attribute("ID");
 			if (attr.empty()) {
@@ -500,7 +503,6 @@ bool XGLImporter::ReadMesh(XmlNode &node, TempScope &scope) {
 			// Generate the temp mesh
 			TempMaterialMesh &mesh = bymat[currentMeshId];
 			mesh.matid = meshId;
-			mesh_created = true;
 
 			for (unsigned int i = 0; i < vcount; ++i) {
 				mesh.positions.push_back(tempFace[i].pos);
@@ -518,9 +520,10 @@ bool XGLImporter::ReadMesh(XmlNode &node, TempScope &scope) {
 		}
 	}
 
-	if (!mesh_created) {
-		TempMaterialMesh &mesh = bymat[mesh_id];
-		mesh.matid = matId;
+	// a <mesh> without any primitive yields no output mesh at all. Remember the
+	// definition so that a later <meshref> to it is not reported as unknown.
+	if (bymat.empty() && mesh_id != ErrorId) {
+		scope.empty_meshes.insert(mesh_id);
 	}
 
 	// finally extract output meshes and add them to the scope

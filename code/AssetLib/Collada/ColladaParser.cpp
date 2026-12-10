@@ -2059,11 +2059,23 @@ void ColladaParser::ExtractDataObjectFromChannel(const InputChannel &pInput, siz
                 pMesh.mColors[pInput.mIndex].insert(pMesh.mColors[pInput.mIndex].end(),
                         pMesh.mPositions.size() - pMesh.mColors[pInput.mIndex].size() - 1, aiColor4D(0, 0, 0, 1));
 
+            // An accessor that names no A param leaves mSubOffset[3] at zero, so obj[3]
+            // aliases the first value in the object instead of an alpha. Keep the
+            // default alpha in that case rather than copying an unrelated value.
+            bool hasAlpha = false;
+            for (const std::string &param : acc.mParams) {
+                if (param == "A") {
+                    hasAlpha = true;
+                    break;
+                }
+            }
+
             aiColor4D result(0, 0, 0, 1);
             // obj already holds the components in order: the sub-offsets were applied
             // when it was filled above. Index it by component, since mSubOffset stores a
             // <param> position that can point past the four entries obj actually has.
-            for (size_t i = 0; i < pInput.mResolved->mSize && i < 4; ++i) {
+            const size_t numComponents = hasAlpha ? 4 : 3;
+            for (size_t i = 0; i < acc.mSize && i < numComponents; ++i) {
                 result[static_cast<unsigned int>(i)] = obj[i];
             }
             pMesh.mColors[pInput.mIndex].push_back(result);

@@ -838,3 +838,46 @@ TEST_F(utColladaImportExport, colorAccessorBgraOrder) {
     EXPECT_EQ(aiColor4D(0, 1, 0, 1), mesh->mColors[0][1]);
     EXPECT_EQ(aiColor4D(0, 0, 1, 1), mesh->mColors[0][2]);
 }
+
+// Without an A param the alpha sub-offset stays at zero, so copying four components
+// unconditionally pulled an unrelated value into alpha and made the mesh transparent.
+static constexpr char kColorAccessorNoAlphaParam[] = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA version="1.4.1">
+  <library_geometries>
+    <geometry id="g" name="g">
+      <mesh>
+        <source id="pos">
+          <float_array id="pos-a" count="9">0 0 0 1 0 0 0 1 0</float_array>
+          <technique_common><accessor source="#pos-a" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common>
+        </source>
+        <source id="col">
+          <float_array id="col-a" count="15">0 0 1 0 0 0 0 0 1 0 0 0 0 0 1</float_array>
+          <technique_common><accessor source="#col-a" count="3" stride="5"><param name="E" type="float"/><param name="F" type="float"/><param name="R" type="float"/><param name="G" type="float"/><param name="B" type="float"/></accessor></technique_common>
+        </source>
+        <vertices id="v"><input semantic="POSITION" source="#pos"/></vertices>
+        <triangles count="1">
+          <input semantic="VERTEX" source="#v" offset="0"/>
+          <input semantic="COLOR" source="#col" offset="1" set="0"/>
+          <p>0 0 1 1 2 2</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="s"><node id="n" name="n"><instance_geometry url="#g"/></node></visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>)";
+
+TEST_F(utColladaImportExport, colorAccessorWithoutAlphaParam) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kColorAccessorNoAlphaParam, sizeof(kColorAccessorNoAlphaParam), 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(3u, mesh->mNumVertices);
+    ASSERT_TRUE(mesh->HasVertexColors(0));
+    EXPECT_EQ(aiColor4D(1, 0, 0, 1), mesh->mColors[0][0]);
+    EXPECT_EQ(aiColor4D(0, 1, 0, 1), mesh->mColors[0][1]);
+    EXPECT_EQ(aiColor4D(0, 0, 1, 1), mesh->mColors[0][2]);
+}

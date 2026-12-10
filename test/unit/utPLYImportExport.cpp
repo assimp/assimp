@@ -356,3 +356,167 @@ TEST_F(utPLYImportExport, uintVertexColorsAreNormalizedToUnitRange) {
     EXPECT_NEAR(0.5f, c.g, 1e-5f);
     EXPECT_NEAR(0.0f, c.b, 1e-5f);
 }
+
+// Issue #7160: Unbounded NumOccur in non-vertex/face/tristrip elements must not pre-allocate ~96 GB
+TEST_F(utPLYImportExport, rejectHugeEdgeElementCountAscii) {
+    static const char data[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element edge 4294967295\n"
+            "property float x\n"
+            "end_header\n"
+            "1";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "ply");
+    EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utPLYImportExport, rejectHugeEdgeElementCountBinary) {
+    static const char header[] =
+            "ply\n"
+            "format binary_little_endian 1.0\n"
+            "element edge 4294967295\n"
+            "property float x\n"
+            "end_header\n";
+    std::string data(header, sizeof(header) - 1);
+    const unsigned char payload[4] = { 0x00, 0x00, 0x80, 0x3f };
+    data.append(reinterpret_cast<const char *>(payload), sizeof(payload));
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data.data(), data.size(), 0, "ply");
+    EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utPLYImportExport, rejectHugeMaterialElementCountAscii) {
+    static const char data[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 1\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element material 4294967295\n"
+            "property uchar diffuse_red\n"
+            "end_header\n"
+            "0.0 0.0 0.0\n"
+            "255\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "ply");
+    EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utPLYImportExport, rejectHugeMaterialElementCountBinary) {
+    static const char header[] =
+            "ply\n"
+            "format binary_little_endian 1.0\n"
+            "element vertex 1\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element material 4294967295\n"
+            "property uchar diffuse_red\n"
+            "end_header\n";
+    std::string data(header, sizeof(header) - 1);
+    const unsigned char payload[13] = { 0 }; // 1 vertex (12 bytes) + 1 material (1 byte)
+    data.append(reinterpret_cast<const char *>(payload), sizeof(payload));
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data.data(), data.size(), 0, "ply");
+    EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utPLYImportExport, rejectHugeEdgeAfterValidMeshAscii) {
+    static const char data[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 1\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element edge 4294967295\n"
+            "property float x\n"
+            "end_header\n"
+            "0.0 0.0 0.0\n"
+            "1\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "ply");
+    EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utPLYImportExport, rejectEmptyPropertyMaterialBinary) {
+    static const char data[] =
+            "ply\n"
+            "format binary_little_endian 1.0\n"
+            "element vertex 1\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element material 4294967295\n"
+            "end_header\n"
+            "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "ply");
+    EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utPLYImportExport, handleHugeEmptyPropertyElementBinary) {
+    static const char data[] =
+            "ply\n"
+            "format binary_little_endian 1.0\n"
+            "element vertex 1\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element edge 4294967295\n"
+            "end_header\n"
+            "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "ply");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(1u, scene->mMeshes[0]->mNumVertices);
+}
+
+TEST_F(utPLYImportExport, importValidEdgeAndMaterialElements) {
+    static const char data[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 3\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element edge 1\n"
+            "property int vertex1\n"
+            "property int vertex2\n"
+            "element material 1\n"
+            "property uchar diffuse_red\n"
+            "property uchar diffuse_green\n"
+            "property uchar diffuse_blue\n"
+            "element face 1\n"
+            "property list uchar int vertex_indices\n"
+            "end_header\n"
+            "0.0 0.0 0.0\n"
+            "1.0 0.0 0.0\n"
+            "0.0 1.0 0.0\n"
+            "0 1\n"
+            "255 0 0\n"
+            "3 0 1 2";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "ply");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(3u, scene->mMeshes[0]->mNumVertices);
+    EXPECT_EQ(1u, scene->mMeshes[0]->mNumFaces);
+    ASSERT_EQ(1u, scene->mNumMaterials);
+    aiColor4D diffuse;
+    ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->Get(AI_MATKEY_COLOR_DIFFUSE, diffuse));
+    EXPECT_NEAR(1.0f, diffuse.r, 1e-5f);
+    EXPECT_NEAR(0.0f, diffuse.g, 1e-5f);
+    EXPECT_NEAR(0.0f, diffuse.b, 1e-5f);
+}

@@ -523,6 +523,10 @@ bool areClose(IfcVector3 pt1,IfcVector3 pt2) {
 void ProcessExtrudedArea(const Schema_2x3::IfcExtrudedAreaSolid& solid, const TempMesh& curve,
     const IfcVector3& extrusionDir, TempMesh& result, ConversionData &conv, bool collect_openings)
 {
+    if (curve.mVerts.empty()) {
+        return;
+    }
+
     // Outline: 'curve' is now a list of vertex points forming the underlying profile, extrude along the given axis,
     // forming new triangles.
     const bool has_area = solid.SweptArea->ProfileType == "AREA" && curve.mVerts.size() > 2;
@@ -577,17 +581,25 @@ void ProcessExtrudedArea(const Schema_2x3::IfcExtrudedAreaSolid& solid, const Te
 
         nors.reserve(conv.apply_openings->size());
         for(TempOpening& t : *conv.apply_openings) {
+            if (!t.profileMesh) {
+                nors.emplace_back();
+                continue;
+            }
             TempMesh &bounds = *t.profileMesh;
 
-            if( bounds.mVerts.size() <= 2 ) {
+            if( bounds.mVerts.size() <= 2 || bounds.mVertcnt.empty() || bounds.mVertcnt[0] < 3 || bounds.mVertcnt[0] > bounds.mVerts.size() ) {
                 nors.emplace_back();
                 continue;
             }
             auto nor = ((bounds.mVerts[2] - bounds.mVerts[0]) ^ (bounds.mVerts[1] - bounds.mVerts[0])).Normalize();
-            auto vI0 = bounds.mVertcnt[0];
-            for(size_t faceI = 0; faceI < bounds.mVertcnt.size(); faceI++)
+            size_t vI0 = bounds.mVertcnt[0];
+            for(size_t faceI = 1; faceI < bounds.mVertcnt.size(); faceI++)
             {
-                if(bounds.mVertcnt[faceI] >= 3) {
+                const size_t faceVerts = bounds.mVertcnt[faceI];
+                if (vI0 >= bounds.mVerts.size() || faceVerts > bounds.mVerts.size() - vI0) {
+                    break;
+                }
+                if(faceVerts >= 3) {
                     // do a check that this is at least parallel to the base plane
                     auto nor2 = ((bounds.mVerts[vI0 + 2] - bounds.mVerts[vI0]) ^ (bounds.mVerts[vI0 + 1] - bounds.mVerts[vI0])).Normalize();
                     if(!areClose(nor,nor2)) {
@@ -596,6 +608,7 @@ void ProcessExtrudedArea(const Schema_2x3::IfcExtrudedAreaSolid& solid, const Te
                         IFCImporter::LogWarn(msg.str().c_str());
                     }
                 }
+                vI0 += faceVerts;
             }
             nors.push_back(nor);
         }

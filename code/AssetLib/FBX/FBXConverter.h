@@ -128,6 +128,10 @@ public:
 
 private:
     // ------------------------------------------------------------------------------------------------
+    // delete the meshes, materials, animations, lights, cameras and textures not yet handed to the scene
+    void DeleteConverted();
+
+    // ------------------------------------------------------------------------------------------------
     // find scene root and trigger recursive scene conversion
     void ConvertRootNode();
 
@@ -460,6 +464,9 @@ private:
     std::map<const std::string, aiBone *> bone_map;
 
     double anim_fps;
+
+    // keys that GetRotationKeyframeList has added to split large rotations, for its limit
+    size_t mAddedRotationKeys = 0;
 
     std::vector<aiSkeleton *> mSkeletons;
     aiScene* const mSceneOut;

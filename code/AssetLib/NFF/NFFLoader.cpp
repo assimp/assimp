@@ -562,6 +562,14 @@ void NFFImporter::InternReadFile(const std::string &file, aiScene *pScene, IOSys
 
                     // fill the mesh with data
                     if (!tempIdx.empty()) {
+                        // The first polygon color of an object may show up after some of
+                        // its faces have already been added, leaving those vertices
+                        // without a color entry. Pad them so the per-vertex arrays stay
+                        // in step with the vertex list.
+                        if (hasColor && mesh->colors.size() < mesh->vertices.size()) {
+                            mesh->colors.resize(mesh->vertices.size(), aiColor4D(1.f, 1.f, 1.f, 1.f));
+                        }
+
                         mesh->faces.push_back((unsigned int)tempIdx.size());
                         for (std::vector<unsigned int>::const_iterator it = tempIdx.begin(), end = tempIdx.end();
                                 it != end; ++it) {

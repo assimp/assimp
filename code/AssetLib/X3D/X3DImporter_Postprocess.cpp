@@ -194,6 +194,9 @@ void X3DImporter::Postprocess_BuildMaterial(const X3DNodeElementBase &pNodeEleme
         } // if((*el_it)->Type == X3DElemType::ENET_Material)
         else if ((*el_it)->Type == X3DElemType::ENET_ImageTexture) {
             X3DNodeElementImageTexture &tnetex = *((X3DNodeElementImageTexture *)*el_it);
+            if (tnetex.URL.empty()) {
+                continue;
+            }
             aiString url_str(tnetex.URL.c_str());
             int mode = aiTextureOp_Multiply;
 

@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AbstractImportExportBase.h"
 #include "UnitTestPCH.h"
 
+#include <assimp/Exporter.hpp>
 #include <assimp/postprocess.h>
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
@@ -208,3 +209,71 @@ TEST_F(utX3DImportExport, importX3DEmptyScene) {
     ASSERT_EQ(0u, scene->mNumMeshes);
     ASSERT_NE(nullptr, scene->mRootNode);
 }
+
+namespace {
+
+std::string x3dTriangleWithAppearance(const std::string &appearance) {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+           "<X3D profile=\"Interchange\" version=\"3.3\">\n"
+           "  <Scene>\n"
+           "    <Shape>\n"
+           "      <Appearance>" + appearance + "</Appearance>\n"
+           "      <IndexedFaceSet coordIndex=\"0 1 2 -1\">\n"
+           "        <Coordinate point=\"0 0 0, 1 0 0, 0 1 0\"/>\n"
+           "      </IndexedFaceSet>\n"
+           "    </Shape>\n"
+           "  </Scene>\n"
+           "</X3D>\n";
+}
+
+} // namespace
+
+TEST_F(utX3DImportExport, importX3DImageTextureWithoutUrl) {
+    // An ImageTexture with no url, or an empty one, names no picture: the material gets
+    // no diffuse texture, and the Material after it is still read.
+    const std::pair<std::string, unsigned int> cases[] = {
+        { "<ImageTexture/>", 0u },
+        { "<ImageTexture url=\"\"/>", 0u },
+        { "<ImageTexture url=\"wood.png\"/>", 1u },
+    };
+    for (const auto &c : cases) {
+        SCOPED_TRACE(c.first);
+        const std::string xml = x3dTriangleWithAppearance(c.first + "<Material diffuseColor=\"1 0 0\"/>");
+        Assimp::Importer importer;
+        const aiScene *scene = importer.ReadFileFromMemory(xml.c_str(), xml.length(), aiProcess_ValidateDataStructure, "x3d");
+        ASSERT_NE(nullptr, scene);
+        ASSERT_EQ(1u, scene->mNumMeshes);
+        const aiMaterial *material = scene->mMaterials[scene->mMeshes[0]->mMaterialIndex];
+        EXPECT_EQ(c.second, material->GetTextureCount(aiTextureType_DIFFUSE));
+        if (c.second != 0u) {
+            aiString path;
+            ASSERT_EQ(AI_SUCCESS, material->GetTexture(aiTextureType_DIFFUSE, 0, &path));
+            EXPECT_STREQ("wood.png", path.C_Str());
+        }
+        aiColor3D diffuse;
+        ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_DIFFUSE, diffuse));
+        EXPECT_EQ(aiColor3D(1, 0, 0), diffuse);
+    }
+}
+
+#ifndef ASSIMP_BUILD_NO_EXPORT
+TEST_F(utX3DImportExport, exportX3DUntexturedReadBack) {
+    // The X3D exporter writes an ImageTexture without a url for an untextured material;
+    // reading the file back must not give that material a texture.
+    const std::string xml = x3dTriangleWithAppearance("<Material diffuseColor=\"1 0 0\"/>");
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(xml.c_str(), xml.length(), aiProcess_ValidateDataStructure, "x3d");
+    ASSERT_NE(nullptr, scene);
+
+    Assimp::Exporter exporter;
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "x3d");
+    ASSERT_NE(nullptr, blob);
+
+    Assimp::Importer reader;
+    const aiScene *readBack = reader.ReadFileFromMemory(blob->data, blob->size, aiProcess_ValidateDataStructure, "x3d");
+    ASSERT_NE(nullptr, readBack);
+    ASSERT_EQ(1u, readBack->mNumMeshes);
+    const aiMaterial *material = readBack->mMaterials[readBack->mMeshes[0]->mMaterialIndex];
+    EXPECT_EQ(0u, material->GetTextureCount(aiTextureType_DIFFUSE));
+}
+#endif // ASSIMP_BUILD_NO_EXPORT

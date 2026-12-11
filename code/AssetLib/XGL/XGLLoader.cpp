@@ -553,7 +553,7 @@ void XGLImporter::AppendOutputMeshes(const std::unordered_map<unsigned int, Temp
 }
 
 // ----------------------------------------------------------------------------------------------
-unsigned int XGLImporter::ReadVertices(XmlNode &child, TempMesh t, TempFace *tf, bool *has, unsigned int mid, TempScope &scope) {
+unsigned int XGLImporter::ReadVertices(XmlNode &child, const TempMesh &t, TempFace *tf, bool *has, unsigned int mid, TempScope &scope) {
 	for (XmlNode &sub_child : child.children()) {
 		const std::string &scn = ai_stdStrToLower(sub_child.name());
 		if (scn == "fv1" || scn == "lv1" || scn == "pv1") {

@@ -1379,3 +1379,16 @@ TEST_F(utglTF2ImportExport, importMalformedNodeScaleIsRejected) {
     EXPECT_FLOAT_EQ(1.0f, scaling.y);
     EXPECT_FLOAT_EQ(1.0f, scaling.z);
 }
+
+TEST_F(utglTF2ImportExport, importMalformedImageBufferViewOffsetIsRejected) {
+    // The bufferView range check added byteOffset and byteLength together, so a
+    // byteOffset large enough to wrap the sum passed it. Image::Read then
+    // memcpy'd byteLength bytes from buffer + byteOffset, reading outside the
+    // buffer allocation.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/malformed_image_bufferview_offset.gltf", 0);
+    EXPECT_EQ(nullptr, scene);
+
+    const std::string errorString = importer.GetErrorString();
+    EXPECT_NE(errorString.find("Buffer view with offset/length"), std::string::npos) << errorString;
+}

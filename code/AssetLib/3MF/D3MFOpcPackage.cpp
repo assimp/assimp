@@ -55,6 +55,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <cassert>
 #include <map>
+#include <memory>
 #include <vector>
 
 namespace Assimp {
@@ -115,7 +116,9 @@ public:
     std::vector<OpcPackageRelationshipPtr> mRelations;
 };
 
-static bool IsEmbeddedTexture( const std::string &filename ) {
+namespace {
+
+bool IsEmbeddedTexture( const std::string &filename ) {
     const std::string extension = BaseImporter::GetExtension(filename);
     if (extension == "jpg" || extension == "png" || extension == "jpeg") {
         std::string::size_type pos = filename.find("thumbnail");
@@ -127,6 +130,32 @@ static bool IsEmbeddedTexture( const std::string &filename ) {
 
     return false;
 }
+
+/// @brief Closes a stream taken from the archive on every exit path, exceptions included.
+struct ScopedArchiveStream {
+    ScopedArchiveStream(ZipArchiveIOSystem &archive, IOStream *stream) :
+            mArchive(archive), mStream(stream) {
+        // empty
+    }
+
+    ~ScopedArchiveStream() {
+        mArchive.Close(mStream);
+    }
+
+    ScopedArchiveStream(const ScopedArchiveStream &) = delete;
+    ScopedArchiveStream &operator=(const ScopedArchiveStream &) = delete;
+
+    IOStream *get() const {
+        return mStream;
+    }
+
+private:
+    ZipArchiveIOSystem &mArchive;
+    IOStream *mStream;
+};
+
+} // namespace
+
 // ------------------------------------------------------------------------------------------------
 D3MFOpcPackage::D3MFOpcPackage(IOSystem *pIOHandler, const std::string &rFile) {
     mZipArchive = new ZipArchiveIOSystem(pIOHandler, rFile);
@@ -144,42 +173,64 @@ D3MFOpcPackage::D3MFOpcPackage(IOSystem *pIOHandler, const std::string &rFile) {
                 continue;
             }
 
-            IOStream *fileStream = mZipArchive->Open(file.c_str());
-            if (nullptr == fileStream) {
-                ASSIMP_LOG_ERROR("Filestream is nullptr.");
-                continue;
+        for (auto &file : fileList) {
+            if (file == D3MF::XmlTag::ROOT_RELATIONSHIPS_ARCHIVE) {
+                if (!mZipArchive->Exists(file.c_str())) {
+                    continue;
+                }
+
+                IOStream *stream = mZipArchive->Open(file.c_str());
+                if (nullptr == stream) {
+                    ASSIMP_LOG_ERROR("Filestream is nullptr.");
+                    continue;
+                }
+                ScopedArchiveStream fileStream(*mZipArchive, stream);
+
+                const std::string rootFile = NormalizePath(ReadPackageRootRelationship(fileStream.get()));
+
+                ASSIMP_LOG_VERBOSE_DEBUG(rootFile);
+
+                mRootPath = rootFile;
+                mRootStream = mZipArchive->Open(rootFile.c_str());
+                ai_assert(mRootStream != nullptr);
+                if (nullptr == mRootStream) {
+                    throw DeadlyImportError("Cannot open root-file in archive : " + rootFile);
+                }
+            } else if (file == D3MF::XmlTag::CONTENT_TYPES_ARCHIVE) {
+                ASSIMP_LOG_WARN("Ignored file of unsupported type CONTENT_TYPES_ARCHIVES", file);
+            } else if (IsEmbeddedTexture(file)) {
+                ScopedArchiveStream fileStream(*mZipArchive, mZipArchive->Open(file.c_str()));
+                LoadEmbeddedTextures(fileStream.get(), file);
+            } else if (BaseImporter::GetExtension(file) == "model") {
+                // Production-extension model parts are opened on demand via OpenPart().
+                ASSIMP_LOG_VERBOSE_DEBUG("Referenced model part: ", file);
+            } else if (BaseImporter::GetExtension(file) == "rels") {
+                // Relationship parts of referenced model files; resolved via path attributes.
+                ASSIMP_LOG_VERBOSE_DEBUG("Relationship part: ", file);
+            } else {
+                ASSIMP_LOG_WARN("Ignored file of unknown type: ", file);
             }
-
-            std::string rootFile = NormalizePath(ReadPackageRootRelationship(fileStream));
-
-            ASSIMP_LOG_VERBOSE_DEBUG(rootFile);
-
-            mZipArchive->Close(fileStream);
-
-            mRootPath = rootFile;
-            mRootStream = mZipArchive->Open(rootFile.c_str());
-            if (nullptr == mRootStream) {
-                throw DeadlyImportError("Cannot open root-file in archive : " + rootFile);
-            }
-        } else if (file == XmlTag::CONTENT_TYPES_ARCHIVE) {
-            ASSIMP_LOG_WARN("Ignored file of unsupported type CONTENT_TYPES_ARCHIVES", file);
-        } else if (IsEmbeddedTexture(file)) {
-            IOStream *fileStream = mZipArchive->Open(file.c_str());
-            LoadEmbeddedTextures(fileStream, file);
-            mZipArchive->Close(fileStream);
-        } else if (BaseImporter::GetExtension(file) == "model") {
-            // Production-extension model parts are opened on demand via OpenPart().
-            ASSIMP_LOG_VERBOSE_DEBUG("Referenced model part: ", file);
-        } else if (BaseImporter::GetExtension(file) == "rels") {
-            // Relationship parts of referenced model files; resolved via path attributes.
-            ASSIMP_LOG_VERBOSE_DEBUG("Relationship part: ", file);
-        } else {
-            ASSIMP_LOG_WARN("Ignored file of unknown type: ", file);
         }
+    } catch (...) {
+        FreeResources();
+        throw;
     }
 }
 
 D3MFOpcPackage::~D3MFOpcPackage() {
+    FreeResources();
+}
+
+void D3MFOpcPackage::FreeResources() noexcept {
+    mEmbeddedTextures.clear();
+
+    if (mRootStream != nullptr) {
+        mZipArchive->Close(mRootStream);
+        mRootStream = nullptr;
+    }
+
+    delete mZipArchive;
+    mZipArchive = nullptr;
     if (mZipArchive != nullptr)  {
         mZipArchive->Close(mRootStream);
         delete mZipArchive;
@@ -264,9 +315,12 @@ void D3MFOpcPackage::LoadEmbeddedTextures(IOStream *fileStream, const std::strin
         return;
     }
 
-    unsigned char *data = new unsigned char[size];
-    fileStream->Read(data, 1, size);
-    aiTexture *texture = new aiTexture;
+    // ~aiTexture frees pcData with delete[] as aiTexel*, so allocate that type, as the other
+    // importers do, and round the byte count up. The texture owns the buffer from here and the
+    // unique_ptr owns the texture, so anything that throws before the emplace_back frees both.
+    auto texture = std::make_unique<aiTexture>();
+    texture->pcData = new aiTexel[(size + sizeof(aiTexel) - 1) / sizeof(aiTexel)];
+    fileStream->Read(texture->pcData, 1, size);
     std::string embName = "*" + filename;
     texture->mFilename.Set(embName.c_str());
     texture->mWidth = static_cast<unsigned int>(size);
@@ -275,8 +329,7 @@ void D3MFOpcPackage::LoadEmbeddedTextures(IOStream *fileStream, const std::strin
     texture->achFormatHint[1] = 'n';
     texture->achFormatHint[2] = 'g';
     texture->achFormatHint[3] = '\0';
-    texture->pcData = reinterpret_cast<aiTexel *>(data);
-    mEmbeddedTextures.emplace_back(texture);
+    mEmbeddedTextures.emplace_back(std::move(texture));
 }
 
 } // Namespace D3MF

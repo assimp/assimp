@@ -97,6 +97,7 @@ using glTFCommon::FindObjectInContext;
 using glTFCommon::FindExtensionInContext;
 using glTFCommon::MemberOrDefault;
 using glTFCommon::ReadMember;
+using glTFCommon::ReadOptionalSize;
 using glTFCommon::FindMember;
 using glTFCommon::FindObject;
 using glTFCommon::FindUInt;
@@ -772,12 +773,17 @@ inline void BufferView::Read(Value &obj, Asset &r) {
         throw DeadlyImportError("GLTF: Buffer view without valid buffer.");
     }
 
-    byteOffset = MemberOrDefault(obj, "byteOffset", size_t(0));
-    byteLength = MemberOrDefault(obj, "byteLength", size_t(0));
+    if (!ReadOptionalSize(obj, "byteOffset", byteOffset)) {
+        throw DeadlyImportError("GLTF: Buffer view has an invalid byteOffset.");
+    }
+    if (!ReadOptionalSize(obj, "byteLength", byteLength)) {
+        throw DeadlyImportError("GLTF: Buffer view has an invalid byteLength.");
+    }
     byteStride = MemberOrDefault(obj, "byteStride", 0u);
 
-    // Check length
-    if ((byteOffset + byteLength) > buffer->byteLength) {
+    // Check length. Both values come from the file, so compare without adding
+    // them: their sum can wrap around and pass a naive check.
+    if (byteOffset > buffer->byteLength || byteLength > buffer->byteLength - byteOffset) {
         throw DeadlyImportError("GLTF: Buffer view with offset/length (", byteOffset, "/", byteLength, ") is out of range.");
     }
 }
@@ -910,7 +916,9 @@ inline void Accessor::Read(Value &obj, Asset &r) {
         bufferView = r.bufferViews.Retrieve(bufferViewVal->GetUint());
     }
 
-    byteOffset = MemberOrDefault(obj, "byteOffset", size_t(0));
+    if (!ReadOptionalSize(obj, "byteOffset", byteOffset)) {
+        throw DeadlyImportError("GLTF: Accessor has an invalid byteOffset.");
+    }
     componentType = MemberOrDefault(obj, "componentType", ComponentType_BYTE);
     normalized = MemberOrDefault(obj, "normalized", false);
     {
@@ -935,8 +943,20 @@ inline void Accessor::Read(Value &obj, Asset &r) {
             throw DeadlyImportError("GLTF: Accessor with offset/count (", byteOffset, "/", count, ") is out of range.");
         }
 
-        if ((byteOffset + byteLength) > bufferView->byteLength || (bufferView->byteOffset + byteOffset + byteLength) > bufferView->buffer->byteLength) {
+        // The offset and length come from the file, so compare without adding
+        // them: their sum can wrap around and pass a naive check.
+        const size_t viewLength = bufferView->byteLength;
+        if (byteOffset > viewLength || byteLength > viewLength - byteOffset) {
             throw DeadlyImportError("GLTF: Accessor with offset/length (", byteOffset, "/", byteLength, ") is out of range.");
+        }
+
+        if (bufferView->buffer) {
+            const size_t bufferLength = bufferView->buffer->byteLength;
+            if (bufferView->byteOffset > bufferLength ||
+                    byteOffset > bufferLength - bufferView->byteOffset ||
+                    byteLength > bufferLength - bufferView->byteOffset - byteOffset) {
+                throw DeadlyImportError("GLTF: Accessor with offset/length (", byteOffset, "/", byteLength, ") is out of range.");
+            }
         }
     }
 
@@ -1212,6 +1232,15 @@ inline void Image::Read(Value &obj, Asset &r) {
 
             this->mDataLength = this->bufferView->byteLength;
             // maybe this memcpy could be avoided if aiTexture does not delete[] pcData at destruction.
+
+            // The view is validated when it is read, but check again without
+            // adding the offset and the length: they come from the file and their
+            // sum can wrap around.
+            if (!buffer || this->bufferView->byteOffset > buffer->byteLength ||
+                    this->mDataLength > buffer->byteLength - this->bufferView->byteOffset ||
+                    (this->mDataLength > 0 && !buffer->GetPointer())) {
+                throw DeadlyImportError("GLTF2: ", getContextForErrorMessages(id, name), " has a bufferView that is out of range of its buffer");
+            }
 
             this->mData.reset(new uint8_t[this->mDataLength]);
             memcpy(this->mData.get(), buffer->GetPointer() + this->bufferView->byteOffset, this->mDataLength);

@@ -685,3 +685,245 @@ TEST_F(utColladaZaeImportExport, import_rejects_out_of_bounds_accessor_suboffset
     EXPECT_EQ(nullptr, scene);
     EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("Not enough data for accessor"));
 }
+
+// A crafted <accessor> whose param-derived size exceeds the 16-element key/transform
+// buffers overflowed aiMatrix4x4-sized storage while sampling the animation.
+static constexpr char kAnimValueAccessorOverflow[] = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA version="1.4.1">
+  <library_animations>
+    <animation id="a">
+      <source id="in">
+        <float_array id="in-a" count="2">0 1</float_array>
+        <technique_common><accessor source="#in-a" count="2" stride="1"><param name="TIME" type="float"/></accessor></technique_common>
+      </source>
+      <source id="out">
+        <float_array id="out-a" count="64">0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0</float_array>
+        <technique_common><accessor source="#out-a" count="2" stride="32"><param name="T" type="float4x4"/><param name="T2" type="float4x4"/></accessor></technique_common>
+      </source>
+      <sampler id="smp"><input semantic="INPUT" source="#in"/><input semantic="OUTPUT" source="#out"/></sampler>
+      <channel source="#smp" target="n/transform"/>
+    </animation>
+  </library_animations>
+  <library_visual_scenes>
+    <visual_scene id="s"><node id="n" name="n"><matrix sid="transform">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix></node></visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>)";
+
+TEST_F(utColladaImportExport, animValueAccessorSizeOutOfRange) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kAnimValueAccessorOverflow, sizeof(kAnimValueAccessorOverflow), 0);
+    EXPECT_EQ(nullptr, scene);
+}
+
+// A color <source> accessor that reports more than four components read past the
+// fixed 4-element obj/sub-offset buffers while extracting per-index colors.
+static constexpr char kColorAccessorOverread[] = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA version="1.4.1">
+  <library_geometries>
+    <geometry id="g" name="g">
+      <mesh>
+        <source id="pos">
+          <float_array id="pos-a" count="9">0 0 0 1 0 0 0 1 0</float_array>
+          <technique_common><accessor source="#pos-a" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common>
+        </source>
+        <source id="col">
+          <float_array id="col-a" count="24">1 0 0 1 0 0 0 1 0 0 0 1 1 0 0 1 0 0 0 1 0 0 0 1</float_array>
+          <technique_common><accessor source="#col-a" count="3" stride="8"><param name="R" type="float"/><param name="G" type="float"/><param name="B" type="float"/><param name="A" type="float"/><param name="E" type="float"/><param name="F" type="float"/><param name="H" type="float"/><param name="I" type="float"/></accessor></technique_common>
+        </source>
+        <vertices id="v"><input semantic="POSITION" source="#pos"/></vertices>
+        <triangles count="1">
+          <input semantic="VERTEX" source="#v" offset="0"/>
+          <input semantic="COLOR" source="#col" offset="1" set="0"/>
+          <p>0 0 1 1 2 2</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="s"><node id="n" name="n"><instance_geometry url="#g"/></node></visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>)";
+
+TEST_F(utColladaImportExport, colorAccessorSizeOutOfRange) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kColorAccessorOverread, sizeof(kColorAccessorOverread), 0);
+    EXPECT_NE(nullptr, scene);
+}
+
+// The sub-offsets are already applied while obj is filled, so re-applying them when
+// reading the color read past obj: four unrecognized params ahead of R G B A push the
+// sub-offsets to 4..7, well outside the four entries obj holds.
+static constexpr char kColorAccessorLeadingParams[] = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA version="1.4.1">
+  <library_geometries>
+    <geometry id="g" name="g">
+      <mesh>
+        <source id="pos">
+          <float_array id="pos-a" count="9">0 0 0 1 0 0 0 1 0</float_array>
+          <technique_common><accessor source="#pos-a" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common>
+        </source>
+        <source id="col">
+          <float_array id="col-a" count="24">9 9 9 9 1 0 0 1 9 9 9 9 0 1 0 1 9 9 9 9 0 0 1 1</float_array>
+          <technique_common><accessor source="#col-a" count="3" stride="8"><param name="E" type="float"/><param name="F" type="float"/><param name="H" type="float"/><param name="I" type="float"/><param name="R" type="float"/><param name="G" type="float"/><param name="B" type="float"/><param name="A" type="float"/></accessor></technique_common>
+        </source>
+        <vertices id="v"><input semantic="POSITION" source="#pos"/></vertices>
+        <triangles count="1">
+          <input semantic="VERTEX" source="#v" offset="0"/>
+          <input semantic="COLOR" source="#col" offset="1" set="0"/>
+          <p>0 0 1 1 2 2</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="s"><node id="n" name="n"><instance_geometry url="#g"/></node></visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>)";
+
+TEST_F(utColladaImportExport, colorAccessorLeadingParams) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kColorAccessorLeadingParams, sizeof(kColorAccessorLeadingParams), 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(3u, mesh->mNumVertices);
+    ASSERT_TRUE(mesh->HasVertexColors(0));
+    EXPECT_EQ(aiColor4D(1, 0, 0, 1), mesh->mColors[0][0]);
+    EXPECT_EQ(aiColor4D(0, 1, 0, 1), mesh->mColors[0][1]);
+    EXPECT_EQ(aiColor4D(0, 0, 1, 1), mesh->mColors[0][2]);
+}
+
+// Components are named in B G R A order here, so the sub-offsets are a permutation.
+// Applying them a second time swapped the channels around; obj is already in order.
+static constexpr char kColorAccessorBgraOrder[] = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA version="1.4.1">
+  <library_geometries>
+    <geometry id="g" name="g">
+      <mesh>
+        <source id="pos">
+          <float_array id="pos-a" count="9">0 0 0 1 0 0 0 1 0</float_array>
+          <technique_common><accessor source="#pos-a" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common>
+        </source>
+        <source id="col">
+          <float_array id="col-a" count="12">0 0 1 1 0 1 0 1 1 0 0 1</float_array>
+          <technique_common><accessor source="#col-a" count="3" stride="4"><param name="B" type="float"/><param name="G" type="float"/><param name="R" type="float"/><param name="A" type="float"/></accessor></technique_common>
+        </source>
+        <vertices id="v"><input semantic="POSITION" source="#pos"/></vertices>
+        <triangles count="1">
+          <input semantic="VERTEX" source="#v" offset="0"/>
+          <input semantic="COLOR" source="#col" offset="1" set="0"/>
+          <p>0 0 1 1 2 2</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="s"><node id="n" name="n"><instance_geometry url="#g"/></node></visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>)";
+
+TEST_F(utColladaImportExport, colorAccessorBgraOrder) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kColorAccessorBgraOrder, sizeof(kColorAccessorBgraOrder), 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(3u, mesh->mNumVertices);
+    ASSERT_TRUE(mesh->HasVertexColors(0));
+    EXPECT_EQ(aiColor4D(1, 0, 0, 1), mesh->mColors[0][0]);
+    EXPECT_EQ(aiColor4D(0, 1, 0, 1), mesh->mColors[0][1]);
+    EXPECT_EQ(aiColor4D(0, 0, 1, 1), mesh->mColors[0][2]);
+}
+
+// Without an A param the alpha sub-offset stays at zero, so copying four components
+// unconditionally pulled an unrelated value into alpha and made the mesh transparent.
+static constexpr char kColorAccessorNoAlphaParam[] = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA version="1.4.1">
+  <library_geometries>
+    <geometry id="g" name="g">
+      <mesh>
+        <source id="pos">
+          <float_array id="pos-a" count="9">0 0 0 1 0 0 0 1 0</float_array>
+          <technique_common><accessor source="#pos-a" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common>
+        </source>
+        <source id="col">
+          <float_array id="col-a" count="15">0 0 1 0 0 0 0 0 1 0 0 0 0 0 1</float_array>
+          <technique_common><accessor source="#col-a" count="3" stride="5"><param name="E" type="float"/><param name="F" type="float"/><param name="R" type="float"/><param name="G" type="float"/><param name="B" type="float"/></accessor></technique_common>
+        </source>
+        <vertices id="v"><input semantic="POSITION" source="#pos"/></vertices>
+        <triangles count="1">
+          <input semantic="VERTEX" source="#v" offset="0"/>
+          <input semantic="COLOR" source="#col" offset="1" set="0"/>
+          <p>0 0 1 1 2 2</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="s"><node id="n" name="n"><instance_geometry url="#g"/></node></visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>)";
+
+TEST_F(utColladaImportExport, colorAccessorWithoutAlphaParam) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kColorAccessorNoAlphaParam, sizeof(kColorAccessorNoAlphaParam), 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(3u, mesh->mNumVertices);
+    ASSERT_TRUE(mesh->HasVertexColors(0));
+    EXPECT_EQ(aiColor4D(1, 0, 0, 1), mesh->mColors[0][0]);
+    EXPECT_EQ(aiColor4D(0, 1, 0, 1), mesh->mColors[0][1]);
+    EXPECT_EQ(aiColor4D(0, 0, 1, 1), mesh->mColors[0][2]);
+}
+
+// A valid clip followed by one with an oversized output accessor: the first clip's
+// aiAnimation is already in the loader's pending list when the second one is rejected,
+// and nothing owns it until the animations are copied into the scene.
+static constexpr char kAnimRejectedAfterValidClip[] = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA version="1.4.1">
+  <library_animations>
+    <animation id="good">
+      <source id="gin">
+        <float_array id="gin-a" count="2">0 1</float_array>
+        <technique_common><accessor source="#gin-a" count="2" stride="1"><param name="TIME" type="float"/></accessor></technique_common>
+      </source>
+      <source id="gout">
+        <float_array id="gout-a" count="32">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</float_array>
+        <technique_common><accessor source="#gout-a" count="2" stride="16"><param name="T" type="float4x4"/></accessor></technique_common>
+      </source>
+      <sampler id="gsmp"><input semantic="INPUT" source="#gin"/><input semantic="OUTPUT" source="#gout"/></sampler>
+      <channel source="#gsmp" target="n1/transform"/>
+    </animation>
+    <animation id="bad">
+      <source id="bin">
+        <float_array id="bin-a" count="2">0 1</float_array>
+        <technique_common><accessor source="#bin-a" count="2" stride="1"><param name="TIME" type="float"/></accessor></technique_common>
+      </source>
+      <source id="bout">
+        <float_array id="bout-a" count="64">0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0</float_array>
+        <technique_common><accessor source="#bout-a" count="2" stride="32"><param name="T" type="float4x4"/><param name="T2" type="float4x4"/></accessor></technique_common>
+      </source>
+      <sampler id="bsmp"><input semantic="INPUT" source="#bin"/><input semantic="OUTPUT" source="#bout"/></sampler>
+      <channel source="#bsmp" target="n2/transform"/>
+    </animation>
+  </library_animations>
+  <library_visual_scenes>
+    <visual_scene id="s">
+      <node id="n1" name="n1"><matrix sid="transform">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix></node>
+      <node id="n2" name="n2"><matrix sid="transform">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix></node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>)";
+
+TEST_F(utColladaImportExport, animValueAccessorRejectedAfterValidClip) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kAnimRejectedAfterValidClip, sizeof(kAnimRejectedAfterValidClip), 0);
+    EXPECT_EQ(nullptr, scene);
+}

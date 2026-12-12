@@ -949,8 +949,19 @@ void ColladaLoader::StoreSceneMaterials(aiScene *pScene) {
 // ------------------------------------------------------------------------------------------------
 // Stores all animations
 void ColladaLoader::StoreAnimations(aiScene *pScene, const ColladaParser &pParser) {
-    // recursively collect all animations from the collada scene
-    StoreAnimations(pScene, pParser, &pParser.mAnims, "");
+    // recursively collect all animations from the collada scene. The animations
+    // completed so far only live in mAnims, so a malformed clip that throws part-way
+    // through the collection has to release them here: the scene doesn't own them
+    // until they are copied into pScene->mAnimations at the end of this function.
+    try {
+        StoreAnimations(pScene, pParser, &pParser.mAnims, "");
+    } catch (...) {
+        for (aiAnimation *anim : mAnims) {
+            delete anim;
+        }
+        mAnims.clear();
+        throw;
+    }
 
     // catch special case: many animations with the same length, each affecting only a single node.
     // we need to unite all those single-node-anims to a proper combined animation
@@ -1105,8 +1116,10 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
     std::vector<const aiNode *> nodes;
     CollectNodes(pScene->mRootNode, nodes);
 
-    std::vector<aiNodeAnim *> anims;
-    std::vector<aiMeshMorphAnim *> morphAnims;
+    // These own the channels until they are handed to the aiAnimation below, so a
+    // malformed file that throws part-way through the node loop doesn't leak them.
+    std::vector<std::unique_ptr<aiNodeAnim>> anims;
+    std::vector<std::unique_ptr<aiMeshMorphAnim>> morphAnims;
 
     for (auto node : nodes) {
         // find all the collada anim channels which refer to the current node
@@ -1257,6 +1270,14 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
                 throw DeadlyImportError("Time count / value count mismatch in animation channel \"", e.mChannel->mTarget, "\".");
             }
 
+            // The value accessor feeds a fixed 16-element key buffer and is copied
+            // into aiMatrix4x4-sized Transform::f starting at mSubElement. Both are 16
+            // floats, so a crafted <accessor> whose size (or sub-element offset) exceeds
+            // that range would overflow those buffers in the loops below.
+            if (e.mValueAccessor->mSize > 16 || e.mSubElement + e.mValueAccessor->mSize > 16) {
+                throw DeadlyImportError("Invalid value accessor size in animation channel \"", e.mChannel->mTarget, "\".");
+            }
+
             if (e.mTimeAccessor->mCount > 0) {
                 // find bounding times
                 startTime = std::min(startTime, ReadFloat(*e.mTimeAccessor, *e.mTimeData, 0, 0));
@@ -1364,7 +1385,7 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
 
         // build an animation channel for the given node out of these trafo keys
         if (!resultTrafos.empty()) {
-            auto *dstAnim = new aiNodeAnim;
+            auto dstAnim = std::make_unique<aiNodeAnim>();
             dstAnim->mNodeName = nodeName;
             dstAnim->mNumPositionKeys = static_cast<unsigned int>(resultTrafos.size());
             dstAnim->mNumRotationKeys = static_cast<unsigned int>(resultTrafos.size());
@@ -1384,7 +1405,7 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
                 mat.Decompose(dstAnim->mScalingKeys[a].mValue, dstAnim->mRotationKeys[a].mValue, dstAnim->mPositionKeys[a].mValue);
             }
 
-            anims.push_back(dstAnim);
+            anims.push_back(std::move(dstAnim));
         } else {
             ASSIMP_LOG_WARN("Collada loader: found empty animation channel, ignored. Please check your exporter.");
         }
@@ -1406,7 +1427,7 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
                 // or     2) one channel with morph target count arrays
                 // assume first
 
-                auto *morphAnim = new aiMeshMorphAnim;
+                auto morphAnim = std::make_unique<aiMeshMorphAnim>();
                 morphAnim->mName.Set(nodeName);
 
                 std::vector<MorphTimeValues> morphTimeValues;
@@ -1443,35 +1464,41 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
                     }
                 }
 
-                morphAnims.push_back(morphAnim);
+                morphAnims.push_back(std::move(morphAnim));
             }
         }
     }
 
     if (!anims.empty() || !morphAnims.empty()) {
-        auto anim = new aiAnimation;
+        auto anim = std::make_unique<aiAnimation>();
         anim->mName.Set(pName);
-        anim->mNumChannels = static_cast<unsigned int>(anims.size());
-        if (anim->mNumChannels > 0) {
-            anim->mChannels = new aiNodeAnim *[anims.size()];
-            std::copy(anims.begin(), anims.end(), anim->mChannels);
-        }
-        anim->mNumMorphMeshChannels = static_cast<unsigned int>(morphAnims.size());
-        if (anim->mNumMorphMeshChannels > 0) {
-            anim->mMorphMeshChannels = new aiMeshMorphAnim *[anim->mNumMorphMeshChannels];
-            std::copy(morphAnims.begin(), morphAnims.end(), anim->mMorphMeshChannels);
-        }
         anim->mDuration = 0.0f;
-        for (auto & a : anims) {
+        for (const auto &a : anims) {
             anim->mDuration = std::max(anim->mDuration, a->mPositionKeys[a->mNumPositionKeys - 1].mTime);
             anim->mDuration = std::max(anim->mDuration, a->mRotationKeys[a->mNumRotationKeys - 1].mTime);
             anim->mDuration = std::max(anim->mDuration, a->mScalingKeys[a->mNumScalingKeys - 1].mTime);
         }
-        for (auto & morphAnim : morphAnims) {
+        for (const auto &morphAnim : morphAnims) {
             anim->mDuration = std::max(anim->mDuration, morphAnim->mKeys[morphAnim->mNumKeys - 1].mTime);
         }
+        anim->mNumChannels = static_cast<unsigned int>(anims.size());
+        if (anim->mNumChannels > 0) {
+            anim->mChannels = new aiNodeAnim *[anims.size()];
+            for (size_t a = 0; a < anims.size(); ++a) {
+                anim->mChannels[a] = anims[a].release();
+            }
+        }
+        anim->mNumMorphMeshChannels = static_cast<unsigned int>(morphAnims.size());
+        if (anim->mNumMorphMeshChannels > 0) {
+            anim->mMorphMeshChannels = new aiMeshMorphAnim *[anim->mNumMorphMeshChannels];
+            for (size_t a = 0; a < morphAnims.size(); ++a) {
+                anim->mMorphMeshChannels[a] = morphAnims[a].release();
+            }
+        }
         anim->mTicksPerSecond = 1000.0;
-        mAnims.push_back(anim);
+        // reserve first, so the hand-over below cannot throw after the release
+        mAnims.reserve(mAnims.size() + 1);
+        mAnims.push_back(anim.release());
     }
 }
 

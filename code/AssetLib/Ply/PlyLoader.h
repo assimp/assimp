@@ -49,6 +49,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "PlyParser.h"
 #include <assimp/BaseImporter.h>
 #include <assimp/types.h>
+#include <cstdint>
+#include <map>
+#include <tuple>
 #include <vector>
 
 struct aiNode;
@@ -111,9 +114,29 @@ protected:
     void LoadMaterial(std::vector<aiMaterial *> *pvOut, std::string &defaultTexture, const bool pointsOnly);
 
 private:
+    /// @brief Gives a face corner its per-face texture coordinate.
+    /// A vertex holds one texture coordinate, while the faces around it may each bring their own
+    /// (the vertices along a texture seam). The corner then moves to a copy of the vertex, which
+    /// AppendVertexCopies() adds to the mesh once all faces are read.
+    /// @param vertex The vertex the face corner refers to.
+    /// @param uv     The texture coordinate of the face corner.
+    /// @return The vertex the face corner has to refer to.
+    unsigned int AssignFaceTexCoord(unsigned int vertex, const aiVector3D &uv);
+
+    /// @brief Adds the vertex copies made by AssignFaceTexCoord() to the generated mesh.
+    void AppendVertexCopies();
+
     unsigned char *mBuffer{nullptr};
     PLY::DOM *pcDOM{nullptr};
     aiMesh *mGeneratedMesh{nullptr};
+    /// Whether a face has given the vertex its texture coordinate
+    std::vector<bool> mHasFaceTexCoord;
+    /// (vertex, u, v) -> the copy of the vertex that carries this texture coordinate
+    std::map<std::tuple<unsigned int, uint64_t, uint64_t>, unsigned int> mVertexCopies;
+    /// The vertex each copy is taken from
+    std::vector<unsigned int> mCopySources;
+    /// The texture coordinate of each copy
+    std::vector<aiVector3D> mCopyTexCoords;
 };
 
 } // end of namespace Assimp

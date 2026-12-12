@@ -328,6 +328,67 @@ TEST_F(utPLYImportExport, parseQuadFaceTexcoordCount) {
     EXPECT_TRUE(scene->mMeshes[0]->HasTextureCoords(0));
 }
 
+TEST_F(utPLYImportExport, faceTexcoordsSplitVerticesOnSeams) {
+    // Faces 0 and 1 give vertices 1 and 2 the same texture coordinate, faces 2 and 3
+    // give vertices 0 and 2 another one: those two lie on a texture seam.
+    static const char data[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 6\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "property float nx\n"
+            "property float ny\n"
+            "property float nz\n"
+            "element face 4\n"
+            "property list uchar int vertex_indices\n"
+            "property list uchar float texcoord\n"
+            "end_header\n"
+            "0 0 0 0 0 1\n"
+            "1 0 0 0 1 0\n"
+            "0 1 0 1 0 0\n"
+            "1 1 0 0 0 1\n"
+            "-1 0 0 0 0 1\n"
+            "-1 1 0 0 0 1\n"
+            "3 0 1 2 6 0 0 0.5 0 0 0.5\n"
+            "3 2 1 3 6 0 0.5 0.5 0 0.5 0.5\n"
+            "3 0 2 4 6 1 0 1 0.5 0.75 0\n"
+            "3 4 2 5 6 0.75 0 1 0.5 0.75 0.5\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(4u, mesh->mNumFaces);
+    ASSERT_TRUE(mesh->HasTextureCoords(0));
+    ASSERT_TRUE(mesh->HasNormals());
+
+    // one copy of vertex 0 and one of vertex 2, shared by faces 2 and 3
+    ASSERT_EQ(8u, mesh->mNumVertices);
+    const unsigned int expectedIndices[4][3] = { { 0, 1, 2 }, { 2, 1, 3 }, { 6, 7, 4 }, { 4, 7, 5 } };
+    const aiVector3D expectedUVs[4][3] = {
+        { { 0.f, 0.f, 0.f }, { 0.5f, 0.f, 0.f }, { 0.f, 0.5f, 0.f } },
+        { { 0.f, 0.5f, 0.f }, { 0.5f, 0.f, 0.f }, { 0.5f, 0.5f, 0.f } },
+        { { 1.f, 0.f, 0.f }, { 1.f, 0.5f, 0.f }, { 0.75f, 0.f, 0.f } },
+        { { 0.75f, 0.f, 0.f }, { 1.f, 0.5f, 0.f }, { 0.75f, 0.5f, 0.f } }
+    };
+    for (unsigned int f = 0; f < 4; ++f) {
+        ASSERT_EQ(3u, mesh->mFaces[f].mNumIndices);
+        for (unsigned int c = 0; c < 3; ++c) {
+            EXPECT_EQ(expectedIndices[f][c], mesh->mFaces[f].mIndices[c]) << "face " << f << " corner " << c;
+            EXPECT_EQ(expectedUVs[f][c], mesh->mTextureCoords[0][mesh->mFaces[f].mIndices[c]]) << "face " << f << " corner " << c;
+        }
+    }
+
+    // the copies keep the position and the normal of the vertex they are taken from
+    EXPECT_EQ(mesh->mVertices[0], mesh->mVertices[6]);
+    EXPECT_EQ(mesh->mNormals[0], mesh->mNormals[6]);
+    EXPECT_EQ(mesh->mVertices[2], mesh->mVertices[7]);
+    EXPECT_EQ(mesh->mNormals[2], mesh->mNormals[7]);
+}
+
 TEST_F(utPLYImportExport, uintVertexColorsAreNormalizedToUnitRange) {
     // uint / uint32 color channels must be divided by 2^32-1, not by 0xFFFF
     // (that divisor belongs to ushort). A full-range red channel must land at 1.

@@ -56,6 +56,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 // other headers
 #include <array>
+#include <climits>
 #include <cstring>
 #include <memory>
 
@@ -228,10 +229,14 @@ namespace Assimp {
         // determine the format of the file data and construct the aiMesh
         DOM sPlyDom;
         this->pcDOM = &sPlyDom;
+        // a file that threw after its vertices were read left its mesh behind
+        delete mGeneratedMesh;
+        mGeneratedMesh = nullptr;
         mHasFaceTexCoord.clear();
         mVertexCopies.clear();
         mCopySources.clear();
         mCopyTexCoords.clear();
+        mOutOfRangeIndices.clear();
 
         if (TokenMatch(szMe, "format", 6)) {
             if (TokenMatch(szMe, "ascii", 5)) {
@@ -801,7 +806,11 @@ namespace Assimp {
                             GetProperty(instElement->alProperties, iProperty).avList.begin();
 
                     for (unsigned int a = 0; a < iNum; ++a, ++p) {
-                        mGeneratedMesh->mFaces[pos].mIndices[a] = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
+                        unsigned int &index = mGeneratedMesh->mFaces[pos].mIndices[a];
+                        index = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
+                        if (index >= mGeneratedMesh->mNumVertices) {
+                            mOutOfRangeIndices.push_back(&index);
+                        }
                     }
                 }
 
@@ -913,6 +922,11 @@ namespace Assimp {
         AppendCopies(mesh.mGaussianOpacity, mesh.mNumVertices, mCopySources);
         std::copy(mCopyTexCoords.begin(), mCopyTexCoords.end(), mesh.mTextureCoords[0] + mesh.mNumVertices);
         mesh.mNumVertices += static_cast<unsigned int>(mCopySources.size());
+
+        // an index the file put past its vertices must not come to name one of the copies
+        for (unsigned int *index : mOutOfRangeIndices) {
+            *index = UINT_MAX;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -958,6 +972,8 @@ namespace Assimp {
             aiTable[1] = p;
         }
         if (mGeneratedMesh->mFaces != nullptr) {
+            // the indices noted for the face element go with its faces
+            mOutOfRangeIndices.clear();
             delete[] mGeneratedMesh->mFaces;
         }
         mGeneratedMesh->mNumFaces = static_cast<unsigned int>(cache.size());

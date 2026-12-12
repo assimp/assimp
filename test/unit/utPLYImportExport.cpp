@@ -389,6 +389,76 @@ TEST_F(utPLYImportExport, faceTexcoordsSplitVerticesOnSeams) {
     EXPECT_EQ(mesh->mNormals[2], mesh->mNormals[7]);
 }
 
+TEST_F(utPLYImportExport, faceIndexPastVerticesStaysOutOfRangeAfterSplit) {
+    // Face 1 gives vertex 2 a second texture coordinate, so the mesh gets a fifth vertex.
+    // Face 2 names index 4, which the file does not have.
+    static const char data[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 4\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element face 3\n"
+            "property list uchar int vertex_indices\n"
+            "property list uchar float texcoord\n"
+            "end_header\n"
+            "0 0 0\n"
+            "1 0 0\n"
+            "0 1 0\n"
+            "1 1 0\n"
+            "3 0 1 2 6 0 0 1 0 0 1\n"
+            "3 2 1 3 6 0.5 0.5 1 0 1 1\n"
+            "3 0 4 3 6 0 0 0 0 1 1\n";
+
+    Assimp::Importer importer;
+    EXPECT_EQ(nullptr, importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure));
+}
+
+TEST_F(utPLYImportExport, importAfterFailedImportStartsFromEmptyMesh) {
+    // the second face has more texture coordinates than corners, which stops the import
+    static const char broken[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 4\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element face 2\n"
+            "property list uchar int vertex_indices\n"
+            "property list uchar float texcoord\n"
+            "end_header\n"
+            "0 0 0\n"
+            "1 0 0\n"
+            "0 1 0\n"
+            "1 1 0\n"
+            "3 0 1 2 6 0 0 1 0 0 1\n"
+            "3 2 1 3 8 0 1 1 0 1 1 0 0\n";
+    static const char triangle[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 3\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element face 1\n"
+            "property list uchar int vertex_indices\n"
+            "end_header\n"
+            "0 0 0\n"
+            "1 0 0\n"
+            "0 1 0\n"
+            "3 0 1 2\n";
+
+    Assimp::Importer importer;
+    ASSERT_EQ(nullptr, importer.ReadFileFromMemory(broken, sizeof(broken) - 1, 0));
+
+    const aiScene *scene = importer.ReadFileFromMemory(triangle, sizeof(triangle) - 1, aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(3u, scene->mMeshes[0]->mNumVertices);
+    EXPECT_EQ(1u, scene->mMeshes[0]->mNumFaces);
+}
+
 TEST_F(utPLYImportExport, uintVertexColorsAreNormalizedToUnitRange) {
     // uint / uint32 color channels must be divided by 2^32-1, not by 0xFFFF
     // (that divisor belongs to ushort). A full-range red channel must land at 1.

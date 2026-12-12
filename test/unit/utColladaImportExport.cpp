@@ -881,3 +881,49 @@ TEST_F(utColladaImportExport, colorAccessorWithoutAlphaParam) {
     EXPECT_EQ(aiColor4D(0, 1, 0, 1), mesh->mColors[0][1]);
     EXPECT_EQ(aiColor4D(0, 0, 1, 1), mesh->mColors[0][2]);
 }
+
+// A valid clip followed by one with an oversized output accessor: the first clip's
+// aiAnimation is already in the loader's pending list when the second one is rejected,
+// and nothing owns it until the animations are copied into the scene.
+static constexpr char kAnimRejectedAfterValidClip[] = R"(<?xml version="1.0" encoding="utf-8"?>
+<COLLADA version="1.4.1">
+  <library_animations>
+    <animation id="good">
+      <source id="gin">
+        <float_array id="gin-a" count="2">0 1</float_array>
+        <technique_common><accessor source="#gin-a" count="2" stride="1"><param name="TIME" type="float"/></accessor></technique_common>
+      </source>
+      <source id="gout">
+        <float_array id="gout-a" count="32">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</float_array>
+        <technique_common><accessor source="#gout-a" count="2" stride="16"><param name="T" type="float4x4"/></accessor></technique_common>
+      </source>
+      <sampler id="gsmp"><input semantic="INPUT" source="#gin"/><input semantic="OUTPUT" source="#gout"/></sampler>
+      <channel source="#gsmp" target="n1/transform"/>
+    </animation>
+    <animation id="bad">
+      <source id="bin">
+        <float_array id="bin-a" count="2">0 1</float_array>
+        <technique_common><accessor source="#bin-a" count="2" stride="1"><param name="TIME" type="float"/></accessor></technique_common>
+      </source>
+      <source id="bout">
+        <float_array id="bout-a" count="64">0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0</float_array>
+        <technique_common><accessor source="#bout-a" count="2" stride="32"><param name="T" type="float4x4"/><param name="T2" type="float4x4"/></accessor></technique_common>
+      </source>
+      <sampler id="bsmp"><input semantic="INPUT" source="#bin"/><input semantic="OUTPUT" source="#bout"/></sampler>
+      <channel source="#bsmp" target="n2/transform"/>
+    </animation>
+  </library_animations>
+  <library_visual_scenes>
+    <visual_scene id="s">
+      <node id="n1" name="n1"><matrix sid="transform">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix></node>
+      <node id="n2" name="n2"><matrix sid="transform">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix></node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#s"/></scene>
+</COLLADA>)";
+
+TEST_F(utColladaImportExport, animValueAccessorRejectedAfterValidClip) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kAnimRejectedAfterValidClip, sizeof(kAnimRejectedAfterValidClip), 0);
+    EXPECT_EQ(nullptr, scene);
+}

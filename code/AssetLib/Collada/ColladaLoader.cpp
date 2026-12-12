@@ -949,8 +949,19 @@ void ColladaLoader::StoreSceneMaterials(aiScene *pScene) {
 // ------------------------------------------------------------------------------------------------
 // Stores all animations
 void ColladaLoader::StoreAnimations(aiScene *pScene, const ColladaParser &pParser) {
-    // recursively collect all animations from the collada scene
-    StoreAnimations(pScene, pParser, &pParser.mAnims, "");
+    // recursively collect all animations from the collada scene. The animations
+    // completed so far only live in mAnims, so a malformed clip that throws part-way
+    // through the collection has to release them here: the scene doesn't own them
+    // until they are copied into pScene->mAnimations at the end of this function.
+    try {
+        StoreAnimations(pScene, pParser, &pParser.mAnims, "");
+    } catch (...) {
+        for (aiAnimation *anim : mAnims) {
+            delete anim;
+        }
+        mAnims.clear();
+        throw;
+    }
 
     // catch special case: many animations with the same length, each affecting only a single node.
     // we need to unite all those single-node-anims to a proper combined animation
@@ -1459,7 +1470,7 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
     }
 
     if (!anims.empty() || !morphAnims.empty()) {
-        auto anim = new aiAnimation;
+        auto anim = std::make_unique<aiAnimation>();
         anim->mName.Set(pName);
         anim->mDuration = 0.0f;
         for (const auto &a : anims) {
@@ -1485,7 +1496,9 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
             }
         }
         anim->mTicksPerSecond = 1000.0;
-        mAnims.push_back(anim);
+        // reserve first, so the hand-over below cannot throw after the release
+        mAnims.reserve(mAnims.size() + 1);
+        mAnims.push_back(anim.release());
     }
 }
 

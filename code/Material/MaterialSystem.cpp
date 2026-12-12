@@ -52,6 +52,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/DefaultLogger.hpp>
 #include <assimp/MathFunctions.h>
 #include <memory>
+#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -255,8 +256,9 @@ aiReturn aiGetMaterialIntegerArray(const aiMaterial *pMat,
             iWrite = std::min(*pMax, iWrite);
         }
         for (unsigned int a = 0; a < iWrite; ++a) {
-            const double value = reinterpret_cast<double *>(prop->mData)[a];
-            // NaN and anything outside the integer range has no representable conversion
+            // the conversion truncates towards zero, so test the truncated value: NaN and
+            // anything still outside the integer range has no representable conversion
+            const double value = std::trunc(reinterpret_cast<double *>(prop->mData)[a]);
             if (!(value >= static_cast<double>(std::numeric_limits<int>::min()) &&
                         value <= static_cast<double>(std::numeric_limits<int>::max()))) {
                 ASSIMP_LOG_ERROR("Material property ", pKey,

@@ -276,6 +276,22 @@ TEST_F(MaterialSystemTest, testSingleIntGetterRejectsOutOfRangeDouble) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// The cast truncates towards zero, so a double just past an integer limit still has a
+// representable conversion and has to come back as that limit.
+TEST_F(MaterialSystemTest, testSingleIntGetterConvertsDoubleAtIntegerLimits) {
+    const double justOverMax = static_cast<double>(std::numeric_limits<int>::max()) + 0.5;
+    this->pcMat->AddProperty(&justOverMax, 1, "maxDouble");
+    const double justUnderMin = static_cast<double>(std::numeric_limits<int>::min()) - 0.5;
+    this->pcMat->AddProperty(&justUnderMin, 1, "minDouble");
+
+    int out = 0;
+    EXPECT_EQ(AI_SUCCESS, aiGetMaterialInteger(this->pcMat, "maxDouble", 0, 0, &out));
+    EXPECT_EQ(std::numeric_limits<int>::max(), out);
+    EXPECT_EQ(AI_SUCCESS, aiGetMaterialInteger(this->pcMat, "minDouble", 0, 0, &out));
+    EXPECT_EQ(std::numeric_limits<int>::min(), out);
+}
+
+// ------------------------------------------------------------------------------------------------
 TEST_F(MaterialSystemTest, testStringProperty) {
     aiString s;
     s.Set("Hello, this is a small test");

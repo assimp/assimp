@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "Material/MaterialSystem.h"
 #include <assimp/scene.h>
 #include <cstdint>
+#include <limits>
 #include <string>
 
 using namespace ::std;
@@ -192,6 +193,102 @@ TEST_F(MaterialSystemTest, testColorProperty) {
 
     EXPECT_EQ(AI_SUCCESS, pcMat->Get("testKey5", 0, 0, clr));
     EXPECT_TRUE(clr.r == 2.0f && clr.g == 3.0f && clr.b == 4.0f && clr.a == 5.0f);
+}
+
+// ------------------------------------------------------------------------------------------------
+// aiGetMaterialInteger documents a single output value, but a material loaded from a
+// file can store a multi-element value under that key (e.g. assbin preserves the raw
+// property length). The single-value getter must write only one element; before the fix
+// it wrote one int per stored int, running past pOut.
+TEST_F(MaterialSystemTest, testSingleIntGetterStopsAtOneValue) {
+    int many[16];
+    for (int &v : many) {
+        v = 3;
+    }
+    this->pcMat->AddProperty(many, 16, "multiInt");
+
+    const int sentinel = 0x5A5A5A5A;
+    int out[16];
+    for (int &v : out) {
+        v = sentinel;
+    }
+    EXPECT_EQ(AI_SUCCESS, aiGetMaterialInteger(this->pcMat, "multiInt", 0, 0, out));
+    EXPECT_EQ(3, out[0]);
+    EXPECT_EQ(sentinel, out[1]); // one past the single value must be untouched
+}
+
+// ------------------------------------------------------------------------------------------------
+TEST_F(MaterialSystemTest, testSingleFloatGetterStopsAtOneValue) {
+    float many[16];
+    for (float &v : many) {
+        v = 0.25f;
+    }
+    this->pcMat->AddProperty(many, 16, "multiFloat");
+
+    const float sentinel = -123.0f;
+    ai_real out[16];
+    for (ai_real &v : out) {
+        v = sentinel;
+    }
+    EXPECT_EQ(AI_SUCCESS, aiGetMaterialFloat(this->pcMat, "multiFloat", 0, 0, out));
+    EXPECT_EQ(0.25f, out[0]);
+    EXPECT_EQ(sentinel, out[1]); // one past the single value must be untouched
+}
+
+// ------------------------------------------------------------------------------------------------
+// aiGetMaterialIntegerArray has no aiPTI_Double branch, so a double property used to fall
+// into the string fallback. With the one-element cap that fallback no longer reaches its
+// separator check, so it would report AI_SUCCESS with a value parsed out of the raw double
+// bytes. The reader converts doubles like it converts floats instead.
+TEST_F(MaterialSystemTest, testSingleIntGetterReadsDoubleProperty) {
+    double many[16];
+    for (double &v : many) {
+        v = 7.0;
+    }
+    this->pcMat->AddProperty(many, 16, "multiDouble");
+
+    const int sentinel = 0x5A5A5A5A;
+    int out[16];
+    for (int &v : out) {
+        v = sentinel;
+    }
+    EXPECT_EQ(AI_SUCCESS, aiGetMaterialInteger(this->pcMat, "multiDouble", 0, 0, out));
+    EXPECT_EQ(7, out[0]);
+    EXPECT_EQ(sentinel, out[1]); // one past the single value must be untouched
+}
+
+// ------------------------------------------------------------------------------------------------
+// AddProperty takes any double, so the double branch can be handed a value with no
+// representable int conversion. Casting it is undefined behaviour, so the reader fails
+// instead and leaves pOut alone.
+TEST_F(MaterialSystemTest, testSingleIntGetterRejectsOutOfRangeDouble) {
+    const double tooLarge = 1e100;
+    this->pcMat->AddProperty(&tooLarge, 1, "hugeDouble");
+    const double notANumber = std::numeric_limits<double>::quiet_NaN();
+    this->pcMat->AddProperty(&notANumber, 1, "nanDouble");
+
+    const int sentinel = 0x5A5A5A5A;
+    int out = sentinel;
+    EXPECT_EQ(AI_FAILURE, aiGetMaterialInteger(this->pcMat, "hugeDouble", 0, 0, &out));
+    EXPECT_EQ(sentinel, out);
+    EXPECT_EQ(AI_FAILURE, aiGetMaterialInteger(this->pcMat, "nanDouble", 0, 0, &out));
+    EXPECT_EQ(sentinel, out);
+}
+
+// ------------------------------------------------------------------------------------------------
+// The cast truncates towards zero, so a double just past an integer limit still has a
+// representable conversion and has to come back as that limit.
+TEST_F(MaterialSystemTest, testSingleIntGetterConvertsDoubleAtIntegerLimits) {
+    const double justOverMax = static_cast<double>(std::numeric_limits<int>::max()) + 0.5;
+    this->pcMat->AddProperty(&justOverMax, 1, "maxDouble");
+    const double justUnderMin = static_cast<double>(std::numeric_limits<int>::min()) - 0.5;
+    this->pcMat->AddProperty(&justUnderMin, 1, "minDouble");
+
+    int out = 0;
+    EXPECT_EQ(AI_SUCCESS, aiGetMaterialInteger(this->pcMat, "maxDouble", 0, 0, &out));
+    EXPECT_EQ(std::numeric_limits<int>::max(), out);
+    EXPECT_EQ(AI_SUCCESS, aiGetMaterialInteger(this->pcMat, "minDouble", 0, 0, &out));
+    EXPECT_EQ(std::numeric_limits<int>::min(), out);
 }
 
 // ------------------------------------------------------------------------------------------------

@@ -189,6 +189,10 @@ namespace Assimp {
     // ------------------------------------------------------------------------------------------------
     // Imports the given file into the given scene structure.
     void PLYImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler) {
+        // a file rejected part way through leaves its mesh behind, which the next file read would build on
+        delete mGeneratedMesh;
+        mGeneratedMesh = nullptr;
+
         const std::string mode = "rb";
         std::unique_ptr<IOStream> fileStream(pIOHandler->Open(pFile, mode));
         if (!fileStream) {
@@ -795,7 +799,11 @@ namespace Assimp {
                             GetProperty(instElement->alProperties, iProperty).avList.begin();
 
                     for (unsigned int a = 0; a < iNum; ++a, ++p) {
-                        mGeneratedMesh->mFaces[pos].mIndices[a] = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
+                        const unsigned int index = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
+                        if (index >= mGeneratedMesh->mNumVertices) {
+                            throw DeadlyImportError("Invalid .ply file: Face vertex index out of range");
+                        }
+                        mGeneratedMesh->mFaces[pos].mIndices[a] = index;
                     }
                 }
 
@@ -859,7 +867,10 @@ namespace Assimp {
                 flip = false;
                 continue;
             }
-            
+            if (p < 0 || static_cast<unsigned int>(p) >= mGeneratedMesh->mNumVertices) {
+                throw DeadlyImportError("Invalid .ply file: Triangle strip vertex index out of range");
+            }
+
             if (-1 == aiTable[0]) {
                 aiTable[0] = p;
                 continue;

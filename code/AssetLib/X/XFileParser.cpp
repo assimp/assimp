@@ -650,8 +650,11 @@ void XFileParser::ParseDataObjectMeshMaterialList(Mesh *pMesh) {
 
     // some models have a material index count of 1... to be able to read them we
     // replicate this single material index on every face
-    if (numMatIndices != pMesh->mPosFaces.size() && (numMatIndices != 1 || pMesh->mPosFaces.empty()))
+    if (numMatIndices != pMesh->mPosFaces.size() && (numMatIndices != 1 || pMesh->mPosFaces.empty())) {
+        delete mScene;
+        mScene = nullptr;
         ThrowException("Per-Face material index count does not match face count.");
+    }
 
     // read per-face material indices
     pMesh->mFaceMaterials.clear();

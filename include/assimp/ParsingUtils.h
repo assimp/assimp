@@ -242,6 +242,9 @@ AI_FORCE_INLINE bool IsNumeric(char_t in) {
 /// @return true if token was found, false if not.
 template <class char_t>
 AI_FORCE_INLINE bool TokenMatch(char_t *&in, const char *token, unsigned int len) {
+    if (nullptr == in || nullptr == token) {
+        return false;
+    }
     if (!::strncmp(token, in, len) && IsSpaceOrNewLine(in[len])) {
         if (in[len] != '\0') {
             in += len + 1;

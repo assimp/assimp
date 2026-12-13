@@ -103,3 +103,17 @@ TEST_F(utParsingUtils, skipLineAdvancesOverCommentLineTest) {
     EXPECT_EQ(end, content);
 }
 
+TEST_F(utParsingUtils, tokenMatchNullPointerTest) {
+    const char *nullIn = nullptr;
+    EXPECT_FALSE(TokenMatch(nullIn, "rate", 4));
+    EXPECT_EQ(nullptr, nullIn);
+
+    const std::string line = "rate 30";
+    const char *content = line.c_str();
+    EXPECT_FALSE(TokenMatch(content, nullptr, 4));
+    EXPECT_EQ(line.c_str(), content);
+
+    EXPECT_FALSE(TokenMatch(nullIn, nullptr, 4));
+    EXPECT_EQ(nullptr, nullIn);
+}
+

@@ -884,7 +884,10 @@ TEST_F(utColladaImportExport, colorAccessorWithoutAlphaParam) {
 
 // A valid clip followed by one with an oversized output accessor: the first clip's
 // aiAnimation is already in the loader's pending list when the second one is rejected,
-// and nothing owns it until the animations are copied into the scene.
+// and nothing owns it until the animations are copied into the scene. The
+// <library_animation_clips> entries keep the two animations apart, otherwise the single
+// channels are combined into one animation and the second target throws before the first
+// one ever reaches mAnims.
 static constexpr char kAnimRejectedAfterValidClip[] = R"(<?xml version="1.0" encoding="utf-8"?>
 <COLLADA version="1.4.1">
   <library_animations>
@@ -913,6 +916,10 @@ static constexpr char kAnimRejectedAfterValidClip[] = R"(<?xml version="1.0" enc
       <channel source="#bsmp" target="n2/transform"/>
     </animation>
   </library_animations>
+  <library_animation_clips>
+    <animation_clip id="clip-good"><instance_animation url="#good"/></animation_clip>
+    <animation_clip id="clip-bad"><instance_animation url="#bad"/></animation_clip>
+  </library_animation_clips>
   <library_visual_scenes>
     <visual_scene id="s">
       <node id="n1" name="n1"><matrix sid="transform">1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</matrix></node>

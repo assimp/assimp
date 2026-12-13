@@ -979,6 +979,16 @@ namespace Assimp {
         mGeneratedMesh->mNumFaces = static_cast<unsigned int>(cache.size());
         mGeneratedMesh->mFaces = new aiFace[mGeneratedMesh->mNumFaces];
         std::copy(cache.begin(), cache.end(), mGeneratedMesh->mFaces);
+
+        // noted in the faces of the mesh, as the copy above gives each of them its own index array
+        for (unsigned int f = 0; f < mGeneratedMesh->mNumFaces; ++f) {
+            for (unsigned int i = 0; i < mGeneratedMesh->mFaces[f].mNumIndices; ++i) {
+                unsigned int &index = mGeneratedMesh->mFaces[f].mIndices[i];
+                if (index >= mGeneratedMesh->mNumVertices) {
+                    mOutOfRangeIndices.push_back(&index);
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------------------

@@ -415,6 +415,34 @@ TEST_F(utPLYImportExport, faceIndexPastVerticesStaysOutOfRangeAfterSplit) {
     EXPECT_EQ(nullptr, importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure));
 }
 
+TEST_F(utPLYImportExport, stripIndexPastVerticesStaysOutOfRangeAfterSplit) {
+    // Face 1 gives vertex 2 a second texture coordinate, so the mesh gets a fifth vertex.
+    // The triangle strip names index 4, which the file does not have.
+    static const char data[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 4\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element face 2\n"
+            "property list uchar int vertex_indices\n"
+            "property list uchar float texcoord\n"
+            "element tristrips 1\n"
+            "property list int int vertex_indices\n"
+            "end_header\n"
+            "0 0 0\n"
+            "1 0 0\n"
+            "0 1 0\n"
+            "1 1 0\n"
+            "3 0 1 2 6 0 0 1 0 0 1\n"
+            "3 2 1 3 6 0.5 0.5 1 0 1 1\n"
+            "4 3 0 4 3\n";
+
+    Assimp::Importer importer;
+    EXPECT_EQ(nullptr, importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure));
+}
+
 TEST_F(utPLYImportExport, importAfterFailedImportStartsFromEmptyMesh) {
     // the second face has more texture coordinates than corners, which stops the import
     static const char broken[] =

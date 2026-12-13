@@ -234,14 +234,14 @@ void BlenderImporter::ParseSubCollection(const Blender::Scene &in, aiNode *root,
 
     std::deque<Object *> root_objects;
     // Count number of objects
-    for (std::shared_ptr<CollectionObject> cur = std::static_pointer_cast<CollectionObject>(collection->gobject.first); cur; cur = cur->next) {
+    for (std::shared_ptr<CollectionObject> cur = std::dynamic_pointer_cast<CollectionObject>(collection->gobject.first); cur; cur = cur->next) {
         if (cur->ob) {
             root_objects.push_back(cur->ob);
         }
     }
     std::deque<Collection *> root_children;
     // Count number of child nodes
-    for (std::shared_ptr<CollectionChild> cur = std::static_pointer_cast<CollectionChild>(collection->children.first); cur; cur = cur->next) {
+    for (std::shared_ptr<CollectionChild> cur = std::dynamic_pointer_cast<CollectionChild>(collection->children.first); cur; cur = cur->next) {
         if (cur->collection) {
             root_children.push_back(cur->collection.get());
         }
@@ -256,7 +256,7 @@ void BlenderImporter::ParseSubCollection(const Blender::Scene &in, aiNode *root,
 
     // For each subcollection create a new node to represent it
     unsigned int iterator = static_cast<unsigned int>(root_objects.size());
-    for (std::shared_ptr<CollectionChild> cur = std::static_pointer_cast<CollectionChild>(collection->children.first); cur; cur = cur->next) {
+    for (std::shared_ptr<CollectionChild> cur = std::dynamic_pointer_cast<CollectionChild>(collection->children.first); cur; cur = cur->next) {
         if (cur->collection) {
             root->mChildren[iterator] = new aiNode(cur->collection->id.name + 2); // skip over the name prefix 'OB'
             root->mChildren[iterator]->mParent = root;

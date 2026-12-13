@@ -977,7 +977,10 @@ void ColladaExporter::WriteController(size_t pIndex) {
     std::vector<ai_uint> num_influences(mesh->mNumVertices, (ai_uint)0);
     for (size_t i = 0; i < mesh->mNumBones; ++i) {
         for (size_t j = 0; j < mesh->mBones[i]->mNumWeights; ++j) {
-            ++num_influences[mesh->mBones[i]->mWeights[j].mVertexId];
+            // the vertex index comes from the input data and can be out of range
+            if (mesh->mBones[i]->mWeights[j].mVertexId < mesh->mNumVertices) {
+                ++num_influences[mesh->mBones[i]->mWeights[j].mVertexId];
+            }
         }
     }
 
@@ -1002,6 +1005,9 @@ void ColladaExporter::WriteController(size_t pIndex) {
     for (unsigned int i = 0; i < mesh->mNumBones; ++i) {
         for (unsigned j = 0; j < mesh->mBones[i]->mNumWeights; ++j) {
             unsigned int vId = mesh->mBones[i]->mWeights[j].mVertexId;
+            if (vId >= mesh->mNumVertices) {
+                continue;
+            }
             for (ai_uint k = 0; k < num_influences[vId]; ++k) {
                 if (joint_weight_indices[2 * (accum_influences[vId] + k)] == -1) {
                     joint_weight_indices[2 * (accum_influences[vId] + k)] = i;

@@ -320,4 +320,33 @@ if(ASSIMP_INSTALL_TESTS)
   install(DIRECTORY models-nonbsd/ DESTINATION ${CMAKE_INSTALL_DATADIR}/assimp/models-nonbsd)
 endif()
 
-add_test( unittests unit )
+# Run the unit test suite in parallel via GoogleTest sharding.
+#
+# The former single `add_test( unittests unit )` entry forced the whole suite
+# to run serially in one process. Registering every test case individually
+# (gtest_discover_tests) is counter-productive on platforms with expensive
+# process start-up (e.g. Windows, where every invocation reloads assimp +
+# re-runs static init) because that per-process cost dwarfs the actual work of
+# the many fast tests.
+#
+# Sharding is the sweet spot: the executable is launched only ASSIMP_TEST_SHARDS
+# times, GoogleTest splits the cases across the shards, and `ctest -jN` runs the
+# shards concurrently. Override the shard count with -DASSIMP_TEST_SHARDS=<n>.
+include(ProcessorCount)
+ProcessorCount(_assimp_nproc)
+if(_assimp_nproc EQUAL 0)
+  set(_assimp_nproc 4)
+endif()
+set(ASSIMP_TEST_SHARDS ${_assimp_nproc} CACHE STRING
+    "Number of parallel shards used to run the unit test suite via ctest")
+
+if(ASSIMP_TEST_SHARDS GREATER 1)
+  math(EXPR _assimp_last_shard "${ASSIMP_TEST_SHARDS} - 1")
+  foreach(_shard RANGE ${_assimp_last_shard})
+    add_test(NAME unittests_shard_${_shard} COMMAND unit)
+    set_tests_properties(unittests_shard_${_shard} PROPERTIES
+      ENVIRONMENT "GTEST_TOTAL_SHARDS=${ASSIMP_TEST_SHARDS};GTEST_SHARD_INDEX=${_shard}")
+  endforeach()
+else()
+  add_test(NAME unittests COMMAND unit)
+endif()

@@ -22,12 +22,23 @@ Additionally, assimp features various __mesh post-processing tools__: normals an
 ![Alt](https://repobeats.axiom.co/api/embed/997f84e5f9fcf772da1e687f3a4f3a8afdbf4cf0.svg "Repobeats analytics image")
 
 ## Developer quickstart
+
+Build the library, unittests are included, choosed configuration **Debug**
+
 ```bash
 git clone https://github.com/assimp/assimp
 cd assimp
-cmake -G Ninja -DASSIMP_BUILD_TESTS=off -DASSIMP_INSTALL=off -S . -B build
+cmake -G Ninja -DASSIMP_BUILD_TESTS=off -DASSIMP_INSTALL=off -S . -B build --config Debug
 cd build
 ninja
+```
+
+Run the unittests, choosed configuration **Debug**
+
+```bash
+cmake .                      # einmal neu konfigurieren
+cmake --build . --target unit --config Debug
+ctest -C Debug -j12
 ```
 
 ## Documentation

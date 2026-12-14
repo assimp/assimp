@@ -873,6 +873,40 @@ void ColladaExporter::WriteControllerLibrary() {
 }
 
 // ------------------------------------------------------------------------------------------------
+// Computes the (joint, weight) index pairs for the <v> list of a skin's vertex_weights element.
+// Weights whose vertex id is out of range (malformed input) are skipped, but still consume their
+// weight-array index so the pairs stay aligned with the flat skin-weights source.
+static std::vector<ai_int> ComputeJointWeightIndices(const aiMesh *mesh, const std::vector<ai_uint> &num_influences) {
+    ai_uint joint_weight_indices_length = 0;
+    std::vector<ai_uint> accum_influences;
+    accum_influences.reserve(num_influences.size());
+    for (size_t i = 0; i < num_influences.size(); ++i) {
+        accum_influences.push_back(joint_weight_indices_length);
+        joint_weight_indices_length += num_influences[i];
+    }
+
+    ai_uint weight_index = 0;
+    std::vector<ai_int> joint_weight_indices(2 * joint_weight_indices_length, (ai_int)-1);
+    for (unsigned int i = 0; i < mesh->mNumBones; ++i) {
+        for (unsigned int j = 0; j < mesh->mBones[i]->mNumWeights; ++j) {
+            const unsigned int vId = mesh->mBones[i]->mWeights[j].mVertexId;
+            const ai_uint wi = weight_index++;
+            if (vId >= mesh->mNumVertices) {
+                continue;
+            }
+            for (ai_uint k = 0; k < num_influences[vId]; ++k) {
+                if (joint_weight_indices[2 * (accum_influences[vId] + k)] == -1) {
+                    joint_weight_indices[2 * (accum_influences[vId] + k)] = i;
+                    joint_weight_indices[2 * (accum_influences[vId] + k) + 1] = wi;
+                    break;
+                }
+            }
+        }
+    }
+    return joint_weight_indices;
+}
+
+// ------------------------------------------------------------------------------------------------
 // Writes a skin controller of the given mesh
 void ColladaExporter::WriteController(size_t pIndex) {
     const aiMesh *mesh = mScene->mMeshes[pIndex];
@@ -977,7 +1011,10 @@ void ColladaExporter::WriteController(size_t pIndex) {
     std::vector<ai_uint> num_influences(mesh->mNumVertices, (ai_uint)0);
     for (size_t i = 0; i < mesh->mNumBones; ++i) {
         for (size_t j = 0; j < mesh->mBones[i]->mNumWeights; ++j) {
-            ++num_influences[mesh->mBones[i]->mWeights[j].mVertexId];
+            // the vertex index comes from the input data and can be out of range
+            if (mesh->mBones[i]->mWeights[j].mVertexId < mesh->mNumVertices) {
+                ++num_influences[mesh->mBones[i]->mWeights[j].mVertexId];
+            }
         }
     }
 
@@ -989,37 +1026,13 @@ void ColladaExporter::WriteController(size_t pIndex) {
 
     mOutput << startstr << "<v>";
 
-    ai_uint joint_weight_indices_length = 0;
-    std::vector<ai_uint> accum_influences;
-    accum_influences.reserve(num_influences.size());
-    for (size_t i = 0; i < num_influences.size(); ++i) {
-        accum_influences.push_back(joint_weight_indices_length);
-        joint_weight_indices_length += num_influences[i];
-    }
-
-    ai_uint weight_index = 0;
-    std::vector<ai_int> joint_weight_indices(2 * joint_weight_indices_length, (ai_int)-1);
-    for (unsigned int i = 0; i < mesh->mNumBones; ++i) {
-        for (unsigned j = 0; j < mesh->mBones[i]->mNumWeights; ++j) {
-            unsigned int vId = mesh->mBones[i]->mWeights[j].mVertexId;
-            for (ai_uint k = 0; k < num_influences[vId]; ++k) {
-                if (joint_weight_indices[2 * (accum_influences[vId] + k)] == -1) {
-                    joint_weight_indices[2 * (accum_influences[vId] + k)] = i;
-                    joint_weight_indices[2 * (accum_influences[vId] + k) + 1] = weight_index;
-                    break;
-                }
-            }
-            ++weight_index;
-        }
-    }
+    const std::vector<ai_int> joint_weight_indices = ComputeJointWeightIndices(mesh, num_influences);
 
     for (size_t i = 0; i < joint_weight_indices.size(); ++i) {
         mOutput << joint_weight_indices[i] << " ";
     }
 
     num_influences.clear();
-    accum_influences.clear();
-    joint_weight_indices.clear();
 
     mOutput << "</v>" << endstr;
 

@@ -786,11 +786,12 @@ namespace Assimp {
                             GetProperty(instElement->alProperties, iProperty).avList.begin();
 
                     for (unsigned int a = 0; a < iNum; ++a, ++p) {
-                        const unsigned int index = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
-                        if (index >= mGeneratedMesh->mNumVertices) {
+                        // checked as a double, since converting an out of range float index to unsigned int is undefined
+                        const double index = PropertyInstance::ConvertTo<double>(*p, eType);
+                        if (!(index >= 0.0 && index < mGeneratedMesh->mNumVertices)) {
                             throw DeadlyImportError("Invalid .ply file: Face vertex index out of range");
                         }
-                        mGeneratedMesh->mFaces[pos].mIndices[a] = index;
+                        mGeneratedMesh->mFaces[pos].mIndices[a] = static_cast<unsigned int>(index);
                     }
                 }
 
@@ -846,6 +847,13 @@ namespace Assimp {
         std::vector<aiFace> cache;
         int aiTable[2] = { -1, -1 };
         for (auto a = quak.begin(); a != quak.end(); ++a) {
+            // converting a float outside the int range is undefined, so a float index is checked first
+            if (eType == EDT_Float || eType == EDT_Double) {
+                const double index = PropertyInstance::ConvertTo<double>(*a, eType);
+                if (!(index >= -1.0 && index < mGeneratedMesh->mNumVertices)) {
+                    throw DeadlyImportError("Invalid .ply file: Triangle strip vertex index out of range");
+                }
+            }
             const int p = PropertyInstance::ConvertTo<int>(*a, eType);
 
             if (-1 == p) {

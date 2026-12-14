@@ -170,6 +170,10 @@ namespace Assimp {
     } // namespace
 
     // ------------------------------------------------------------------------------------------------
+    // defined here rather than in the header, where aiMesh is incomplete and the unique_ptr member cannot be destroyed
+    PLYImporter::PLYImporter() = default;
+
+    // ------------------------------------------------------------------------------------------------
     PLYImporter::~PLYImporter() = default;
 
     // ------------------------------------------------------------------------------------------------

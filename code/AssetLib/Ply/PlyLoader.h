@@ -66,7 +66,7 @@ using namespace PLY;
 class PLYImporter final : public BaseImporter {
 public:
     /// @brief Default constructor
-    PLYImporter() = default;
+    PLYImporter();
 
     /// @brief Destructor
     ~PLYImporter() override;

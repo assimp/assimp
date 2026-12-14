@@ -49,6 +49,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "PlyParser.h"
 #include <assimp/BaseImporter.h>
 #include <assimp/types.h>
+#include <memory>
 #include <vector>
 
 struct aiNode;
@@ -104,6 +105,10 @@ protected:
     void InternReadFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler) override;
 
     // -------------------------------------------------------------------
+    /// @brief  Reads the file into the scene; InternReadFile frees the mesh if this throws
+    void ReadPlyFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler);
+
+    // -------------------------------------------------------------------
     /// @brief  Extract a material list from the DOM    
     /// @param pvOut          The output material list. The function will fill the list with the extracted materials.
     /// @param defaultTexture The default texture to use for the materials. This is needed to correctly assign the texture to the materials.
@@ -113,7 +118,7 @@ protected:
 private:
     unsigned char *mBuffer{nullptr};
     PLY::DOM *pcDOM{nullptr};
-    aiMesh *mGeneratedMesh{nullptr};
+    std::unique_ptr<aiMesh> mGeneratedMesh;
 };
 
 } // end of namespace Assimp

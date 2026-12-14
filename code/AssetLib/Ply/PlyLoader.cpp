@@ -170,9 +170,7 @@ namespace Assimp {
     } // namespace
 
     // ------------------------------------------------------------------------------------------------
-    PLYImporter::~PLYImporter() {
-        delete mGeneratedMesh;
-    }
+    PLYImporter::~PLYImporter() = default;
 
     // ------------------------------------------------------------------------------------------------
     // Returns whether the class can handle the format of the given file.
@@ -189,15 +187,17 @@ namespace Assimp {
     // ------------------------------------------------------------------------------------------------
     // Imports the given file into the given scene structure.
     void PLYImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler) {
-        // free the mesh of a file rejected part way through; once the scene owns the mesh this is null
-        struct MeshGuard {
-            aiMesh *&mesh;
-            ~MeshGuard() {
-                delete mesh;
-                mesh = nullptr;
-            }
-        } meshGuard{ mGeneratedMesh };
+        try {
+            ReadPlyFile(pFile, pScene, pIOHandler);
+        } catch (...) {
+            // free the mesh of a file rejected part way through, so the next file read does not build on it
+            mGeneratedMesh.reset();
+            throw;
+        }
+    }
 
+    // ------------------------------------------------------------------------------------------------
+    void PLYImporter::ReadPlyFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler) {
         const std::string mode = "rb";
         std::unique_ptr<IOStream> fileStream(pIOHandler->Open(pFile, mode));
         if (!fileStream) {
@@ -241,11 +241,6 @@ namespace Assimp {
             if (TokenMatch(szMe, "ascii", 5)) {
                 SkipLine(szMe, (const char **)&szMe, end);
                 if (!DOM::ParseInstance(streamedBuffer, &sPlyDom, this)) {
-                    if (mGeneratedMesh != nullptr) {
-                        delete (mGeneratedMesh);
-                        mGeneratedMesh = nullptr;
-                    }
-
                     streamedBuffer.close();
                     throw DeadlyImportError("Invalid .ply file: Unable to build DOM (#1)");
                 }
@@ -254,30 +249,15 @@ namespace Assimp {
 
                 // skip the line, parse the rest of the header and build the DOM
                 if (const bool bIsBE = isBigEndian(szMe); !PLY::DOM::ParseInstanceBinary(streamedBuffer, &sPlyDom, this, bIsBE)) {
-                    if (mGeneratedMesh != nullptr) {
-                        delete (mGeneratedMesh);
-                        mGeneratedMesh = nullptr;
-                    }
-
                     streamedBuffer.close();
                     throw DeadlyImportError("Invalid .ply file: Unable to build DOM (#2)");
                 }
             } else {
-                if (mGeneratedMesh != nullptr) {
-                    delete mGeneratedMesh;
-                    mGeneratedMesh = nullptr;
-                }
-
                 streamedBuffer.close();
                 throw DeadlyImportError("Invalid .ply file: Unknown file format");
             }
         } else {
             AI_DEBUG_INVALIDATE_PTR(this->mBuffer);
-            if (mGeneratedMesh != nullptr) {
-                delete (mGeneratedMesh);
-                mGeneratedMesh = nullptr;
-            }
-
             streamedBuffer.close();
             throw DeadlyImportError("Invalid .ply file: Missing format specification");
         }
@@ -311,10 +291,8 @@ namespace Assimp {
         // fill the mesh list
         pScene->mNumMeshes = 1;
         pScene->mMeshes = new aiMesh *[pScene->mNumMeshes];
-        pScene->mMeshes[0] = mGeneratedMesh;
-
         // Move the mesh ownership into the scene instance
-        mGeneratedMesh = nullptr;
+        pScene->mMeshes[0] = mGeneratedMesh.release();
 
         // generate a simple node structure
         pScene->mRootNode = new aiNode();
@@ -649,7 +627,7 @@ namespace Assimp {
 
             // create aiMesh if needed
             if (nullptr == mGeneratedMesh) {
-                mGeneratedMesh = new aiMesh();
+                mGeneratedMesh = std::make_unique<aiMesh>();
                 mGeneratedMesh->mMaterialIndex = 0;
             }
 
@@ -903,6 +881,8 @@ namespace Assimp {
         }
         if (mGeneratedMesh->mFaces != nullptr) {
             delete[] mGeneratedMesh->mFaces;
+            // the mesh is freed if the allocation below throws, so it must not point at the freed faces
+            mGeneratedMesh->mFaces = nullptr;
         }
         mGeneratedMesh->mNumFaces = static_cast<unsigned int>(cache.size());
         mGeneratedMesh->mFaces = new aiFace[mGeneratedMesh->mNumFaces];

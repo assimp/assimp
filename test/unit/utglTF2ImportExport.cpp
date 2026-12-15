@@ -1379,3 +1379,48 @@ TEST_F(utglTF2ImportExport, importMalformedNodeScaleIsRejected) {
     EXPECT_FLOAT_EQ(1.0f, scaling.y);
     EXPECT_FLOAT_EQ(1.0f, scaling.z);
 }
+
+#if !defined(ASSIMP_BUILD_NO_EXPORT) && !defined(ASSIMP_BUILD_NO_OBJ_IMPORTER)
+
+// Phong materials converted to glTF must keep their dielectric reflection: a black specular color
+// ('Ks 0 0 0') must not become a KHR_materials_specular color of [0, 0, 0], and 'Ni 1' must not
+// become KHR_materials_ior with an ior of 1.
+TEST_F(utglTF2ImportExport, exportPhongMaterialKeepsSpecularReflection) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/OBJ/phong_specular_ior.obj", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+
+    Assimp::Exporter exporter;
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "glb2");
+    ASSERT_NE(nullptr, blob);
+
+    Assimp::Importer reimporter;
+    const aiScene *gltf = reimporter.ReadFileFromMemory(blob->data, blob->size, aiProcess_ValidateDataStructure, "glb");
+    ASSERT_NE(nullptr, gltf);
+
+    const aiMaterial *matte = nullptr;
+    const aiMaterial *glossy = nullptr;
+    for (unsigned int i = 0; i < gltf->mNumMaterials; ++i) {
+        aiString name;
+        gltf->mMaterials[i]->Get(AI_MATKEY_NAME, name);
+        if (name == aiString("Matte")) {
+            matte = gltf->mMaterials[i];
+        } else if (name == aiString("Glossy")) {
+            glossy = gltf->mMaterials[i];
+        }
+    }
+    ASSERT_NE(nullptr, matte);
+    ASSERT_NE(nullptr, glossy);
+
+    aiColor3D specular;
+    ai_real ior = 0;
+    EXPECT_EQ(aiReturn_FAILURE, matte->Get(AI_MATKEY_COLOR_SPECULAR, specular));
+    EXPECT_EQ(aiReturn_FAILURE, matte->Get(AI_MATKEY_REFRACTI, ior));
+
+    ASSERT_EQ(aiReturn_SUCCESS, glossy->Get(AI_MATKEY_COLOR_SPECULAR, specular));
+    EXPECT_NEAR(static_cast<ai_real>(0.5), specular.r, static_cast<ai_real>(1e-5));
+    ASSERT_EQ(aiReturn_SUCCESS, glossy->Get(AI_MATKEY_REFRACTI, ior));
+    EXPECT_NEAR(static_cast<ai_real>(1.45), ior, static_cast<ai_real>(1e-5));
+}
+
+#endif

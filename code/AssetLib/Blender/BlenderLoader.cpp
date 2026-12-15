@@ -3069,14 +3069,13 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
                 if (map.size() != sub->mNumVertices) {
                     LogWarn("mesh '", mesh->id.name + 2,
                             "' DNA corner map size ", map.size(),
-                            " != mNumVertices ", sub->mNumVertices, "; skip bone/shape/MDD attach");
+                            " != mNumVertices ", sub->mNumVertices, "; skip bone/shape attach");
                 }
                 continue;
             }
             Assimp::Blender::BlendAttachMeshBones(sub, *obj, *mesh, conv_data, map);
             Assimp::Blender::BlendAttachShapeKeyTargets(sub, obj, *mesh, map, conv_data);
-            Assimp::Blender::BlendAttachMeshCacheAnim(sub, *obj, *mesh, conv_data, map,
-                    conv_data.pendingMeshAnims);
+            // MeshCache MDD/PC2: Host-only via BLEND_mesh_cache + mesh sidecar srcVert.
         }
     }
 

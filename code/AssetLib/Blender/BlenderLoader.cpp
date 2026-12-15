@@ -62,6 +62,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/StringComparison.h>
 #include <assimp/anim.h>
 #include <assimp/camera.h>
+#include <assimp/commonMetaData.h>
+#include <assimp/metadata.h>
 
 #include <algorithm>
 #include <cctype>
@@ -2495,7 +2497,7 @@ void BlenderImporter::InternReadFile(const std::string &pFile,
     Scene scene;
     ExtractScene(scene, file);
 
-    ConvertBlendFile(pScene, scene, file);
+    ConvertBlendFile(pScene, scene, file, blenderVersionStr);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -2646,7 +2648,34 @@ void BlenderImporter::ParseSubCollection(const Blender::Scene &in, aiNode *root,
 }
 
 // ------------------------------------------------------------------------------------------------
-void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const FileDatabase &file) {
+
+/** Emit Asset Browser strings onto aiMetadata (Presence; aiString caps at AI_MAXLEN). */
+void BlendEmitAssetBrowserMetadata(aiMetadata *&meta, const Assimp::Blender::AssetMetaData *asset,
+        bool alsoSourceCopyright) {
+    if (asset == nullptr) {
+        return;
+    }
+    auto addStr = [&](const char *key, const std::string &val) {
+        if (val.empty()) {
+            return;
+        }
+        if (meta == nullptr) {
+            meta = new aiMetadata();
+        }
+        // aiString(std::string) truncates to AI_MAXLEN-1.
+        meta->Add(key, aiString(val));
+    };
+    addStr("Asset.Author", asset->author);
+    addStr("Asset.Description", asset->description);
+    addStr("Asset.Copyright", asset->copyright);
+    addStr("Asset.License", asset->license);
+    if (alsoSourceCopyright && !asset->copyright.empty()) {
+        addStr(AI_METADATA_SOURCE_COPYRIGHT, asset->copyright);
+    }
+}
+
+void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const FileDatabase &file,
+        const char *blenderVersion) {
     ConversionData conv(file);
 
     aiNode *root = out->mRootNode = new aiNode("<BlenderRoot>");
@@ -2740,6 +2769,20 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
     if (!out->mNumMeshes) {
         out->mFlags |= AI_SCENE_FLAGS_INCOMPLETE;
     }
+
+    // Typed scene metadata: BLENDER header identity + optional Scene Asset Browser fields.
+    if (out->mMetaData == nullptr) {
+        out->mMetaData = new aiMetadata();
+    }
+    out->mMetaData->Add(AI_METADATA_SOURCE_FORMAT, aiString("blend"));
+    if (blenderVersion != nullptr && blenderVersion[0] != '\0') {
+        out->mMetaData->Add(AI_METADATA_SOURCE_FORMAT_VERSION, aiString(blenderVersion));
+        std::string generator = std::string("Blender ") + blenderVersion;
+        out->mMetaData->Add(AI_METADATA_SOURCE_GENERATOR, aiString(generator));
+    }
+    // Presence: only DNA AssetMetaData strings (not Text datablocks).
+    BlendEmitAssetBrowserMetadata(out->mMetaData, in.id.asset_data.get(), true);
+
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -3907,6 +3950,9 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
 
     // apply modifiers
     modifier_cache->ApplyModifiers(*node, conv_data, in, *obj);
+
+    // Asset Browser fields on Object ID (Presence).
+    BlendEmitAssetBrowserMetadata(node->mMetaData, obj->id.asset_data.get(), false);
 
     return node.release();
 }

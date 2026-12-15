@@ -131,6 +131,7 @@ struct BlendShaderFlat {
     bool hasEmissionStrength{ false };
     bool hasCoatWeight{ false };
     bool hasCoatRoughness{ false };
+    bool hasSpecular{ false };
     float baseColor[4]{};
     float metallic{ 0.f };
     float roughness{ 0.f };
@@ -141,6 +142,7 @@ struct BlendShaderFlat {
     float emissionStrength{ 0.f };
     float coatWeight{ 0.f };
     float coatRoughness{ 0.f };
+    float specular{ 0.f };
     BlendTexMap mapBaseColor;
     BlendTexMap mapRoughness;
     BlendTexMap mapNormal;
@@ -150,8 +152,8 @@ struct BlendShaderFlat {
     bool HasAnyFactor() const {
         return hasBaseColor || hasMetallic || hasRoughness || hasIor || hasTransmission ||
                hasAlpha || hasEmissionColor || hasEmissionStrength || hasCoatWeight ||
-               hasCoatRoughness || mapBaseColor || mapRoughness || mapNormal || mapEmission ||
-               mapMetallic;
+               hasCoatRoughness || hasSpecular || mapBaseColor || mapRoughness || mapNormal ||
+               mapEmission || mapMetallic;
     }
 };
 
@@ -1539,6 +1541,13 @@ BlendShaderFlat BlendFlattenFromNode(const BlendNodeGraph &g, const Assimp::Blen
                 if (BlendReadSocketFloat(sock, flat.coatRoughness)) {
                     flat.hasCoatRoughness = true;
                 }
+            } else if (BlendSockNameIsAny(sock, { "Specular", "Specular IOR Level" })) {
+                // Factor only from DNA/default or linked constant - no Image-through-ramp invent.
+                float v = 0.f;
+                if (BlendReadLinkedOrDefaultFloat(g, sock, v, nullptr)) {
+                    flat.specular = v;
+                    flat.hasSpecular = true;
+                }
             } else if (BlendSockNameIsAny(sock, { "Emission Color", "Emission" })) {
                 float tmp[4]{};
                 if (BlendReadLinkedOrDefaultColor(g, sock, tmp, &flat.mapEmission)) {
@@ -1788,6 +1797,9 @@ void BlendApplyFlatToMaterial(aiMaterial *mout, const BlendShaderFlat &flat,
     if (flat.hasRoughness) {
         mout->AddProperty(&flat.roughness, 1, AI_MATKEY_ROUGHNESS_FACTOR);
     }
+    if (flat.hasSpecular) {
+        mout->AddProperty(&flat.specular, 1, AI_MATKEY_SPECULAR_FACTOR);
+    }
     if (flat.hasIor) {
         mout->AddProperty(&flat.ior, 1, AI_MATKEY_REFRACTI);
     }
@@ -1796,6 +1808,15 @@ void BlendApplyFlatToMaterial(aiMaterial *mout, const BlendShaderFlat &flat,
     }
     if (flat.hasAlpha) {
         mout->AddProperty(&flat.alpha, 1, AI_MATKEY_OPACITY);
+    }
+    if (flat.hasCoatWeight) {
+        mout->AddProperty(&flat.coatWeight, 1, AI_MATKEY_CLEARCOAT_FACTOR);
+    }
+    if (flat.hasCoatRoughness) {
+        mout->AddProperty(&flat.coatRoughness, 1, AI_MATKEY_CLEARCOAT_ROUGHNESS_FACTOR);
+    }
+    if (flat.hasEmissionStrength) {
+        mout->AddProperty(&flat.emissionStrength, 1, AI_MATKEY_EMISSIVE_INTENSITY);
     }
     const bool hasEmit = flat.mapEmission ||
                          (flat.hasEmissionColor &&
@@ -2220,6 +2241,22 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
         out->mMeshes = new aiMesh *[out->mNumMeshes = static_cast<unsigned int>(conv.meshes->size())];
         std::copy(conv.meshes->begin(), conv.meshes->end(), out->mMeshes);
         conv.meshes.dismiss();
+    }
+
+    // Typed AABB over final (post-modifier) mesh vertices.
+    for (unsigned int mi = 0; mi < out->mNumMeshes; ++mi) {
+        aiMesh *am = out->mMeshes[mi];
+        if (am == nullptr || am->mNumVertices == 0 || am->mVertices == nullptr) {
+            continue;
+        }
+        aiVector3D lo = am->mVertices[0], hi = am->mVertices[0];
+        for (unsigned int v = 1; v < am->mNumVertices; ++v) {
+            const aiVector3D &p = am->mVertices[v];
+            lo = aiVector3D(std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z));
+            hi = aiVector3D(std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z));
+        }
+        am->mAABB.mMin = lo;
+        am->mAABB.mMax = hi;
     }
 
     if (conv.lights->size()) {

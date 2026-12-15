@@ -1136,6 +1136,8 @@ void Assimp::Blender::BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj,
         }
         am->mName.Set(kb->name);
         am->mWeight = kb->curval;
+        // Blender shape keys are relative offsets from basis.
+        out->mMethod = aiMorphingMethod_MORPH_RELATIVE;
         for (unsigned vi = 0; vi < out->mNumVertices && vi < outToSrcVert.size(); ++vi) {
             const int src = outToSrcVert[vi];
             if (src < 0 || src >= mesh.totvert) {

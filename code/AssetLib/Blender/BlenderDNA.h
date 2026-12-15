@@ -51,6 +51,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <stdint.h>
 #include <assimp/DefaultLogger.hpp>
 #include <map>
+#include <cstring>
 #include <memory>
 
 // enable verbose log output. really verbose, so be careful.
@@ -101,21 +102,36 @@ struct Error : DeadlyImportError {
 // -------------------------------------------------------------------------------
 struct ElemBase {
     ElemBase() :
-            dna_type(nullptr) {
+            dna_type(nullptr),
+            converted_hull(nullptr) {
         // empty
     }
 
     virtual ~ElemBase() = default;
 
-    /** Type name of the element. The type
-     * string points is the `c_str` of the `name` attribute of the
-     * corresponding `Structure`, that is, it is only valid as long
-     * as the DNA is not modified. The dna_type is only set if the
-     * data type is not static, i.e. a std::shared_ptr<ElemBase>
-     * in the scene description would have its type resolved
-     * at runtime, so this member is always set. */
+    /** File SDNA structure name (`Structure::name` c_str). Valid while DNA lives. */
     const char *dna_type;
+
+    /**
+     * C++ converter hull actually allocated (usually same as #dna_type).
+     * GenericModifierData fallback keeps #dna_type as the file label but sets
+     * this to the stand-in name so casts cannot OOB (CodeRabbit PR7099).
+     */
+    const char *converted_hull;
 };
+
+inline bool BlendElemConvertedHullIs(const ElemBase &e, const char *need) {
+    if (need == nullptr) {
+        return false;
+    }
+    const char *have = e.converted_hull != nullptr ? e.converted_hull : e.dna_type;
+    return have != nullptr && std::strcmp(have, need) == 0;
+}
+
+inline void BlendElemBindConvertedHull(ElemBase &e, const char *fileSdnaName, const char *allocatedHullName) {
+    e.dna_type = fileSdnaName;
+    e.converted_hull = allocatedHullName != nullptr ? allocatedHullName : fileSdnaName;
+}
 
 // -------------------------------------------------------------------------------
 /** Represents a generic pointer to a memory location, which can be either 32
@@ -189,15 +205,14 @@ struct Field {
 enum ErrorPolicy {
     /** Substitute default value and ignore */
     ErrorPolicy_Igno,
-    /** Substitute default value and write to log */
+    /** Substitute default value; no log (DNA version gaps are routine, not Warn spam). */
     ErrorPolicy_Warn,
     /** Substitute a massive error message and crash the whole matrix. Its time for another zion */
     ErrorPolicy_Fail
 };
 
-#ifdef ASSIMP_BUILD_BLENDER_DEBUG
-#   define ErrorPolicy_Igno ErrorPolicy_Warn
-#endif
+// Do NOT remap Igno->Warn under ASSIMP_BUILD_DEBUG: that flooded logs with
+// thousands of expected missing-field lines (unlike other importers).
 
 // -------------------------------------------------------------------------------
 /** Represents a data structure in a BLEND file. A Structure defines n fields
@@ -393,7 +408,9 @@ template<>
 struct Structure::_defaultInitializer<ErrorPolicy_Warn> {
     template <typename T>
     void operator()(T &out, const char *reason = "<add reason>") {
-        ASSIMP_LOG_WARN(reason);
+        // Silent like Igno for volume: missing fields across Blender versions are
+        // expected. Real issues use explicit ASSIMP_LOG_WARN/ERROR elsewhere.
+        (void)reason;
 
         // ... and let the show go on
         _defaultInitializer<0 /*ErrorPolicy_Igno*/>()(out);

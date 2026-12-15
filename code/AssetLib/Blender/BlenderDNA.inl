@@ -493,8 +493,9 @@ bool Structure::ResolvePointer(TOUT<T>& out, const Pointer & ptrval, const FileD
     // if the non_recursive flag is set, we don't do anything but leave
     // the cursor at the correct position to resolve the object.
     if (!non_recursive) {
-        for (size_t i = 0; i < num; ++i,++o) {
-            s.Convert(*o,db);
+        for (size_t i = 0; i < num; ++i, ++o) {
+            s.Convert(*o, db);
+            BlendElemBindConvertedHull(static_cast<ElemBase &>(*o), s.name.c_str(), s.name.c_str());
         }
 
         db.reader->SetCurrentPos(pold);
@@ -635,7 +636,7 @@ template <> bool Structure :: ResolvePointer<std::shared_ptr,ElemBase>(std::shar
         // this might happen if DNA::RegisterConverters hasn't been called so far
         // or if the target type is not contained in `our` DNA.
         out.reset();
-        ASSIMP_LOG_WARN( "Failed to find a converter for the `",s.name,"` structure" );
+        ASSIMP_LOG_DEBUG("Failed to find a converter for the `", s.name, "` structure");
         return false;
     }
 
@@ -650,10 +651,14 @@ template <> bool Structure :: ResolvePointer<std::shared_ptr,ElemBase>(std::shar
     (s.*builders.second)(out,db);
     db.reader->SetCurrentPos(pold);
 
-    // store a pointer to the name string of the actual type
-    // in the object itself. This allows the conversion code
-    // to perform additional type checking.
-    out->dna_type = s.name.c_str();
+    {
+        const auto genIt = db.dna.converters.find("GenericModifierData");
+        const bool usedGeneric = genIt != db.dna.converters.end() &&
+                builders.first == genIt->second.first &&
+                s.name != "GenericModifierData";
+        BlendElemBindConvertedHull(*out, s.name.c_str(),
+                usedGeneric ? "GenericModifierData" : s.name.c_str());
+    }
 
 
 #ifndef ASSIMP_BUILD_BLENDER_NO_STATS

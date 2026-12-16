@@ -134,7 +134,7 @@ public:
     struct SPP_Material {
         std::string ID; ///< Material ID.
         std::list<AMFMetadata *> Metadata; ///< Metadata of material.
-        AMFColor *Color; ///< Color of material.
+        AMFColor *Color{nullptr}; ///< Color of material.
         std::list<SPP_Composite> Composition; ///< List of child materials if current material is composition of few another.
 
         /// Return color calculated for specified coordinate.

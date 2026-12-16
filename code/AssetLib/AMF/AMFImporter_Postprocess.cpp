@@ -62,6 +62,16 @@ aiColor4D AMFImporter::SPP_Material::GetColor(const float /*pX*/, const float /*
         throw DeadlyImportError("IME. GetColor for composition");
     }
 
+    if (Color == nullptr) {
+        // material without color child: use the default color below
+        aiColor4D tcol;
+        tcol.r = 0.5f;
+        tcol.g = 0.5f;
+        tcol.b = 0.5f;
+        tcol.a = 1;
+        return tcol;
+    }
+
     if (Color->Composed) {
         throw DeadlyImportError("IME. GetColor, composed color");
     }

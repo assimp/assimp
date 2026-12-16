@@ -854,6 +854,7 @@ IF ( ASSIMP_BUILD_SAMPLES )
 ENDIF ()
 
 IF ( ASSIMP_BUILD_TESTS )
+  enable_testing()
   ADD_SUBDIRECTORY( test/ )
 ENDIF ()
 

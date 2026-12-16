@@ -234,7 +234,7 @@ void BlenderImporter::ParseSubCollection(const Blender::Scene &in, aiNode *root,
 
     std::deque<Object *> root_objects;
     // Count number of objects
-    for (std::shared_ptr<CollectionObject> cur = std::dynamic_pointer_cast<CollectionObject>(collection->gobject.first); cur; cur = cur->next) {
+    for (auto cur = std::dynamic_pointer_cast<CollectionObject>(collection->gobject.first); cur; cur = cur->next) {
         if (cur->ob) {
             root_objects.push_back(cur->ob);
         }

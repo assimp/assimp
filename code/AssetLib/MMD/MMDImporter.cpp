@@ -53,7 +53,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
-
 #include <iomanip>
 #include <memory>
 #include <sstream>
@@ -337,12 +336,8 @@ aiMaterial *MMDImporter::CreateMaterial(const pmx::PmxMaterial *pMat,
     mat->AddProperty(&opacity, 1, AI_MATKEY_OPACITY);
     float shininess = pMat->specularlity;
     mat->AddProperty(&shininess, 1, AI_MATKEY_SHININESS_STRENGTH);
-
-    // diffuse_texture_index is read straight from the file by ReadIndex and was only
-    // checked against the "no texture" sentinel. pModel->textures is sized from the
-    // independent texture_count field, so an out-of-range index read a std::string
-    // object past the end of that array and copied bytes from its garbage data
-    // pointer into the material. Treat it as a missing texture instead.
+    
+    // Validate diffure texture index
     if (pMat->diffuse_texture_index >= pModel->texture_count) {
         ASSIMP_LOG_WARN("MMD: diffuse texture index ", pMat->diffuse_texture_index,
                 " is out of range, ignoring the texture reference");

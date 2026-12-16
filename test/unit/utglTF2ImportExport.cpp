@@ -1394,10 +1394,7 @@ TEST_F(utglTF2ImportExport, importMalformedNodeScaleIsRejected) {
     const aiNode *bad = scene->mRootNode->FindNode("BadScale");
     ASSERT_NE(nullptr, bad);
 
-    // A partially readable "scale" is not a scale. It has to be refused whole,
-    // the way a wrong-sized or non-array value already is, leaving the node at
-    // its default transform rather than at 2 on x and 3 on z with the y
-    // component never assigned.
+    // A partially readable "scale" is an invalid scale. It has to be refused.
     aiVector3D scaling{};
     aiVector3D position{};
     aiQuaternion rotation{};

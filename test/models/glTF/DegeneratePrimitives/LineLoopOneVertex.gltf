@@ -1,0 +1,68 @@
+{
+    "asset": {
+        "version": "1.0",
+        "generator": "handwritten regression fixture"
+    },
+    "scene": "scene_0",
+    "scenes": {
+        "scene_0": {
+            "nodes": [
+                "node_0"
+            ]
+        }
+    },
+    "nodes": {
+        "node_0": {
+            "meshes": [
+                "mesh_0"
+            ]
+        }
+    },
+    "meshes": {
+        "mesh_0": {
+            "name": "LineLoop",
+            "primitives": [
+                {
+                    "attributes": {
+                        "POSITION": "accessor_position"
+                    },
+                    "mode": 2
+                }
+            ]
+        }
+    },
+    "accessors": {
+        "accessor_position": {
+            "bufferView": "bufferView_position",
+            "byteOffset": 0,
+            "componentType": 5126,
+            "count": 1,
+            "type": "VEC3",
+            "min": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "max": [
+                1.0,
+                1.0,
+                0.0
+            ]
+        }
+    },
+    "bufferViews": {
+        "bufferView_position": {
+            "buffer": "buffer_0",
+            "byteOffset": 0,
+            "byteLength": 36,
+            "target": 34962
+        }
+    },
+    "buffers": {
+        "buffer_0": {
+            "byteLength": 36,
+            "type": "arraybuffer",
+            "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"
+        }
+    }
+}

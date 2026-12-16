@@ -50,6 +50,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/TinyFormatter.h>
 #include <assimp/fast_atof.h>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -428,8 +429,17 @@ std::shared_ptr<const EXPRESS::DataType> EXPRESS::DataType::Parse(const char*& i
     else if (*start == '+') {
         ++start;
     }
-    int64_t num = static_cast<int64_t>( strtoul10_64(start,&inout) );
-    return std::make_shared<EXPRESS::INTEGER>(neg?-num:num);
+    const uint64_t magnitude = strtoul10_64(start,&inout);
+    // the most negative value has a magnitude one larger than the most positive value
+    const uint64_t max_magnitude = static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) + (neg ? 1 : 0);
+    if (magnitude > max_magnitude) {
+        throw STEP::SyntaxError("integer out of range",line);
+    }
+    int64_t num = static_cast<int64_t>(magnitude);
+    if (neg) {
+        num = magnitude == max_magnitude ? std::numeric_limits<int64_t>::min() : -num;
+    }
+    return std::make_shared<EXPRESS::INTEGER>(num);
 }
 
 // ------------------------------------------------------------------------------------------------

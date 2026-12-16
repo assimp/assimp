@@ -113,6 +113,7 @@ jobs:
 
     - name: test
       run: ctest -C Release -j4 ${{ steps.hunter_extra_test_args.outputs.args }}
+      working-directory: ${{ github.workspace }}/build
       shell: bash
 
     - uses: actions/upload-artifact@v7

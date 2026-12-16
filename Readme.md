@@ -23,22 +23,20 @@ Additionally, assimp features various __mesh post-processing tools__: normals an
 
 ## Developer quickstart
 
-Build the library, unittests are included, choosed configuration **Debug**
+Build the library together with the unit tests, using an out-of-source build in
+the `build/` directory (configuration **Debug**):
 
 ```bash
 git clone https://github.com/assimp/assimp
 cd assimp
-cmake -G Ninja -DASSIMP_BUILD_TESTS=off -DASSIMP_INSTALL=off -S . -B build --config Debug
-cd build
-ninja
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Debug -DASSIMP_BUILD_TESTS=ON -DASSIMP_INSTALL=OFF -S . -B build
+cmake --build build --target unit
 ```
 
-Run the unittests, choosed configuration **Debug**
+Run the unit tests from the build directory:
 
 ```bash
-cmake .                      # einmal neu konfigurieren
-cmake --build . --target unit --config Debug
-ctest -C Debug -j12
+ctest --test-dir build -C Debug -j12
 ```
 
 ## Documentation

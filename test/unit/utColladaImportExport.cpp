@@ -240,6 +240,183 @@ TEST_F(utColladaImportExport, importDaeFromFileTest) {
     EXPECT_TRUE(importerTest());
 }
 
+
+TEST_F(utColladaImportExport, importDaeAnims) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/anims_with_full_rotations_between_keys.DAE", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCameras) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/cameras.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCinema4D) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/Cinema4D.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCollada) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/COLLADA.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importTriangulate) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/COLLADA_triangulate.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importConcavePolygon) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/ConcavePolygon.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCubeEmptyTags) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/cube_emptyTags.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCubeTriangulate) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/cube_triangulate.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCubeTristrips) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/cube_tristrips.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCubeUTF16) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/cube_UTF16LE.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCubeUTF8) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/cube_UTF8BOM.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCube2UVs) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/cube_with_2UVs.DAE", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importCubeSpecialChars) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/cube_xmlspecialchars.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importDuckTriangulate) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/duck_triangulate.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importEarthCylindrical) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/earthCylindrical.DAE", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importKwxport) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/kwxport_test_vcolors.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importAnimationLibrary) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/library_animation_clips.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importLights) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/lights.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importRegr01) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/regr01.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importSphere) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/sphere.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importSphereTriangulate) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/sphere_triangulate.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
+TEST_F(utColladaImportExport, importTeapot) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/teapot_instancenodes.DAE", aiProcess_ValidateDataStructure);
+    ASSERT_NE(scene, nullptr);
+}
+
+
 unsigned int GetMeshUseCount(const aiNode *rootNode) {
     unsigned int result = rootNode->mNumMeshes;
     for (unsigned int i = 0; i < rootNode->mNumChildren; ++i) {
@@ -449,4 +626,62 @@ TEST_F(utColladaZaeImportExport, import_causes_heap_overflow_issue6373) {
     Importer importer;
     const aiScene *scene = importer.ReadFileFromMemory(kData, sizeof(kData), aiProcess_ValidateDataStructure);
     EXPECT_EQ(nullptr, scene);
+}
+
+// An accessor parameter may carry a sub-offset which is larger than the stride
+// of the accessor, so the resolved-size validation has to account for it.
+// Reading such an accessor used to run past the end of the source array.
+static constexpr char kOutOfBoundsAccessorData[] = " \
+<?xml version=\"1.0\" encoding=\"utf-8\"?> \
+<COLLADA version=\"1.4.1\"> \
+  <library_geometries> \
+    <geometry id=\"issue7098-geo\" name=\"issue7098\"> \
+      <mesh> \
+        <source id=\"issue7098-pos-src\"> \
+          <float_array id=\"issue7098-pos-array\" count=\"9\">0 0 0 1 0 0 0 1 0</float_array> \
+          <technique_common> \
+            <accessor source=\"#issue7098-pos-array\" count=\"3\" stride=\"3\"> \
+              <param name=\"X\" type=\"float\"/> \
+              <param name=\"Y\" type=\"float\"/> \
+              <param name=\"Z\" type=\"float\"/> \
+            </accessor> \
+          </technique_common> \
+        </source> \
+        <source id=\"issue7098-uv-src\"> \
+          <float_array id=\"issue7098-uv-array\" count=\"1\">0.5</float_array> \
+          <technique_common> \
+            <accessor source=\"#issue7098-uv-array\" count=\"1\" stride=\"1\"> \
+              <param type=\"float\"/> \
+              <param type=\"float\"/> \
+              <param type=\"float\"/> \
+              <param type=\"float\"/> \
+              <param type=\"float\"/> \
+              <param type=\"float\"/> \
+              <param type=\"float\"/> \
+              <param type=\"float\"/> \
+              <param type=\"float\"/> \
+              <param type=\"float\"/> \
+              <param name=\"X\" type=\"float\"/> \
+            </accessor> \
+          </technique_common> \
+        </source> \
+        <vertices id=\"issue7098-verts\"> \
+          <input semantic=\"POSITION\" source=\"#issue7098-pos-src\"/> \
+        </vertices> \
+        <triangles count=\"1\"> \
+          <input semantic=\"VERTEX\" source=\"#issue7098-verts\" offset=\"0\"/> \
+          <input semantic=\"TEXCOORD\" source=\"#issue7098-uv-src\" offset=\"1\"/> \
+          <p>0 0 1 0 2 0</p> \
+        </triangles> \
+      </mesh> \
+    </geometry> \
+  </library_geometries> \
+</COLLADA> \
+";
+
+TEST_F(utColladaZaeImportExport, import_rejects_out_of_bounds_accessor_suboffset_issue7098) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kOutOfBoundsAccessorData, sizeof(kOutOfBoundsAccessorData), aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("Not enough data for accessor"));
 }

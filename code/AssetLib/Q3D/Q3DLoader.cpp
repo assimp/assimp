@@ -381,10 +381,16 @@ void Q3DImporter::InternReadFile(const std::string &pFile,
             // We don't need the rest, but we need to know where this chunk ends.
             const auto t1 = stream.GetI4();
             const auto t2 = stream.GetI4();
-            if (t1 < 0 || t2 < 0) {
+            const int64_t prod = static_cast<int64_t>(t1) * static_cast<int64_t>(t2);
+            // temp*3+20 is passed to IncPtr(intptr_t): bound prod so the result
+            // fits unsigned int and stays below INTPTR_MAX on 32-bit builds,
+            // where a larger value would convert to a negative backward seek.
+            if (t1 < 0 || t2 < 0 ||
+                    prod > static_cast<int64_t>((std::numeric_limits<unsigned int>::max() - 20u) / 3u) ||
+                    prod > static_cast<int64_t>((std::numeric_limits<intptr_t>::max() - 20) / 3)) {
                 throw DeadlyImportError("Quick3D: Overflow detected.");
             }
-            const unsigned int temp = static_cast<unsigned int>(t1*t2);
+            const unsigned int temp = static_cast<unsigned int>(prod);
 
             // skip the background file name
             while (stream.GetI1())
@@ -510,25 +516,34 @@ outer:
             aiVector3D faceNormal;
             bool fnOK = false;
 
-            for (unsigned int n = 0; n < faces->mNumIndices; ++n, ++cnt, ++norms, ++verts) {
+            // clamp every vertex index up front: the face-normal fallback
+            // below reads sibling indices (0, 1, size - 1), not just the one
+            // for the current iteration
+            for (unsigned int n = 0; n < faces->mNumIndices; ++n) {
                 if (face.indices[n] >= curMesh.verts.size()) {
                     ASSIMP_LOG_WARN("Quick3D: Vertex index overflow");
                     face.indices[n] = 0;
                 }
+            }
 
+            for (unsigned int n = 0; n < faces->mNumIndices; ++n, ++cnt, ++norms, ++verts) {
                 // copy vertices
                 *verts = curMesh.verts[face.indices[n]];
 
-                if (face.indices[n] >= curMesh.normals.size() && faces->mNumIndices >= 3) {
-                    // we have no normal here - assign the face normal
-                    if (!fnOK) {
-                        const aiVector3D &pV1 = curMesh.verts[face.indices[0]];
-                        const aiVector3D &pV2 = curMesh.verts[face.indices[1]];
-                        const aiVector3D &pV3 = curMesh.verts[face.indices.size() - 1];
-                        faceNormal = (pV2 - pV1) ^ (pV3 - pV1).Normalize();
-                        fnOK = true;
+                if (face.indices[n] >= curMesh.normals.size()) {
+                    // no stored normal for this vertex
+                    if (faces->mNumIndices >= 3) {
+                        // assign the face normal instead
+                        if (!fnOK) {
+                            const aiVector3D &pV1 = curMesh.verts[face.indices[0]];
+                            const aiVector3D &pV2 = curMesh.verts[face.indices[1]];
+                            const aiVector3D &pV3 = curMesh.verts[face.indices[face.indices.size() - 1]];
+                            faceNormal = ((pV2 - pV1) ^ (pV3 - pV1)).Normalize();
+                            fnOK = true;
+                        }
+                        *norms = faceNormal;
                     }
-                    *norms = faceNormal;
+                    // otherwise leave the zero-initialised normal in place
                 } else {
                     *norms = curMesh.normals[face.indices[n]];
                 }

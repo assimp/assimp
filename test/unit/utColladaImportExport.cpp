@@ -281,6 +281,49 @@ TEST_F(utColladaImportExport, importTriangulate) {
 }
 
 
+TEST_F(utColladaImportExport, rejectsSkinJointIndexOutOfRange) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/malformed_skin_joint_index_oob.dae", aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_STREQ("Collada: joint index out of range while resolving skin weights", importer.GetErrorString());
+}
+
+
+TEST_F(utColladaImportExport, rejectsSkinJointMatrixTooShort) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/malformed_skin_joint_matrix_truncated.dae", aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_STREQ("Collada: not enough joint data to resolve all bones of the skin", importer.GetErrorString());
+}
+
+
+TEST_F(utColladaImportExport, rejectsSkinWeightIndexOutOfRange) {
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/malformed_skin_weight_index_oob.dae", aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_STREQ("Collada: weight index out of range while resolving skin weights", importer.GetErrorString());
+}
+
+
+TEST_F(utColladaImportExport, importsSkinJointAccessorWithOffset) {
+    // the joint Name_array holds two names, but the accessor selects only the second one
+    // (count="1" offset="1"), so the skin has a single bone and a single bind matrix
+    Importer importer;
+
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/skin_joint_accessor_offset.dae", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(1u, mesh->mNumBones);
+    // the selected joint is the node with sid "Bone", which the loader names after its id
+    EXPECT_STREQ("Armature_Bone", mesh->mBones[0]->mName.C_Str());
+    EXPECT_EQ(mesh->mNumVertices, mesh->mBones[0]->mNumWeights);
+}
+
+
 TEST_F(utColladaImportExport, importConcavePolygon) {
     Importer importer;
 

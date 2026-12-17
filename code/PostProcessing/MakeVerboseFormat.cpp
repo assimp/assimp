@@ -157,14 +157,13 @@ bool MakeVerboseFormatProcess::MakeVerboseFormat(aiMesh *pcMesh) {
     // build output vertex weights
     for (unsigned int i = 0; i < pcMesh->mNumBones; ++i) {
         delete[] pcMesh->mBones[i]->mWeights;
+        pcMesh->mBones[i]->mNumWeights = static_cast<unsigned int>(newWeights[i].size());
+        pcMesh->mBones[i]->mWeights = nullptr;
         if (!newWeights[i].empty()) {
             pcMesh->mBones[i]->mWeights = new aiVertexWeight[newWeights[i].size()];
-            pcMesh->mBones[i]->mNumWeights = static_cast<unsigned int>(newWeights[i].size());
             aiVertexWeight *weightToCopy = &(newWeights[i][0]);
             memcpy(pcMesh->mBones[i]->mWeights, weightToCopy,
                     sizeof(aiVertexWeight) * newWeights[i].size());
-        } else {
-            pcMesh->mBones[i]->mWeights = nullptr;
         }
     }
     delete[] newWeights;

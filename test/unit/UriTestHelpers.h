@@ -48,26 +48,28 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <random>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
 
-namespace Assimp {
-namespace UriTest {
+namespace Assimp::UriTest {
 
 // Three float32 vertices: (0,0,0), (1,0,0), (0,1,0).
-inline constexpr unsigned char kTriangleBytes[] = {
+inline constexpr std::array<unsigned char, 36> kTriangleBytes = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x00
 };
 
 // 36 bytes of 0x11 placed outside the asset directory; must never be read.
-inline constexpr unsigned char kSecretBytes[36] = {
+inline constexpr std::array<unsigned char, 36> kSecretBytes = {
     0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
     0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
     0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11
@@ -103,7 +105,7 @@ inline std::string JoinPath(const std::string &dir, const std::string &name) {
 }
 
 // Creates a directory (and missing parents) accessible only by the owner.
-inline bool EnsureDir(const std::string &path) {
+inline bool EnsureDir(const std::filesystem::path &path) {
     std::error_code ec;
     std::filesystem::create_directories(path, ec);
     if (ec) {
@@ -123,8 +125,8 @@ inline std::string MakeScratchDir(const std::string &prefix) {
     }
     std::random_device random;
     for (int attempt = 0; attempt < 16; ++attempt) {
-        const std::filesystem::path dir = base / (prefix + std::to_string(random()));
-        if (std::filesystem::create_directory(dir, ec)) {
+        if (const std::filesystem::path dir = base / (prefix + std::to_string(random()));
+                std::filesystem::create_directory(dir, ec)) {
             std::filesystem::permissions(dir, std::filesystem::perms::owner_all,
                     std::filesystem::perm_options::replace, ec);
             if (ec) {
@@ -175,7 +177,7 @@ inline bool WriteBytes(const std::string &path, const void *data, size_t length)
 }
 
 // Writes a text file readable and writable only by the owner.
-inline bool WriteText(const std::string &path, const std::string &text) {
+inline bool WriteText(const std::string &path, std::string_view text) {
     return WriteBytes(path, text.data(), text.size());
 }
 
@@ -194,12 +196,9 @@ inline std::string JsonEscape(const std::string &in) {
 
 // Returns true if any recorded open path contains the given fragment.
 inline bool OpenedContains(const RecordingIOSystem &io, const char *needle) {
-    for (const std::string &path : io.opened) {
-        if (path.find(needle) != std::string::npos) {
-            return true;
-        }
-    }
-    return false;
+    return std::any_of(io.opened.begin(), io.opened.end(), [needle](const std::string &path) {
+        return path.find(needle) != std::string::npos;
+    });
 }
 
 // Scratch layout: <root>/secret.bin next to <root>/pkg/triangle.bin, removed on destruction.
@@ -210,8 +209,8 @@ struct ScratchPackage {
     // Creates the package directory and writes the secret and triangle files.
     bool Populate() const {
         return !root.empty() && EnsureDir(pkg) &&
-               WriteBytes(JoinPath(root, "secret.bin"), kSecretBytes, sizeof(kSecretBytes)) &&
-               WriteBytes(JoinPath(pkg, "triangle.bin"), kTriangleBytes, sizeof(kTriangleBytes));
+               WriteBytes(JoinPath(root, "secret.bin"), kSecretBytes.data(), kSecretBytes.size()) &&
+               WriteBytes(JoinPath(pkg, "triangle.bin"), kTriangleBytes.data(), kTriangleBytes.size());
     }
 
     // Writes a file inside the package directory and returns its path, or an empty string.
@@ -271,7 +270,7 @@ inline void ExpectTextureUriKept(const std::string &path, const char *uri) {
 }
 
 // Expects an in-memory import to fail (with errorFragment, if given) without opening any file.
-inline void ExpectMemoryRejected(const std::string &text, const char *errorFragment) {
+inline void ExpectMemoryRejected(std::string_view text, const char *errorFragment) {
     Importer importer;
     auto *io = new RecordingIOSystem();
     importer.SetIOHandler(io);
@@ -286,7 +285,7 @@ inline void ExpectMemoryRejected(const std::string &text, const char *errorFragm
 }
 
 // Expects an in-memory import to succeed with a three-vertex mesh.
-inline void ExpectMemoryLoads(const std::string &text) {
+inline void ExpectMemoryLoads(std::string_view text) {
     Importer importer;
     const aiScene *scene = importer.ReadFileFromMemory(
             text.data(), text.size(), aiProcess_ValidateDataStructure, "gltf");
@@ -295,5 +294,4 @@ inline void ExpectMemoryLoads(const std::string &text) {
     EXPECT_EQ(3u, scene->mMeshes[0]->mNumVertices);
 }
 
-} // namespace UriTest
-} // namespace Assimp
+} // namespace Assimp::UriTest

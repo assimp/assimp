@@ -1433,7 +1433,7 @@ TEST_F(utglTF2ImportExport, externalUriIsContained) {
     ASSERT_TRUE(scratch.Populate());
     const std::string sub = JoinPath(scratch.pkg, "sub");
     ASSERT_TRUE(EnsureDir(sub));
-    ASSERT_TRUE(WriteBytes(JoinPath(sub, "triangle.bin"), kTriangleBytes, sizeof(kTriangleBytes)));
+    ASSERT_TRUE(WriteBytes(JoinPath(sub, "triangle.bin"), kTriangleBytes.data(), kTriangleBytes.size()));
 
     ExpectFileLoads(scratch.Write("dotslash.gltf", Gltf2Buffer("./triangle.bin")));
     ExpectFileLoads(scratch.Write("nested.gltf", Gltf2Buffer("sub/triangle.bin")));

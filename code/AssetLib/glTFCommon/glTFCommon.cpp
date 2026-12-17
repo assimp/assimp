@@ -129,7 +129,7 @@ bool IsSafeRelativeUri(const char *uri) {
             continue;
         }
 
-        const size_t length = static_cast<size_t>(ch - segment);
+        const auto length = static_cast<size_t>(ch - segment);
         if (length == 2 && segment[0] == '.' && segment[1] == '.') {
             return false;
         }

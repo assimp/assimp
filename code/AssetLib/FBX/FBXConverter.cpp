@@ -1629,12 +1629,17 @@ void FBXConverter::ConvertWeights(aiMesh *out, const MeshGeometry &geo, const ai
 
                 unsigned int count = 0;
                 const unsigned int *const out_idx = geo.ToOutputVertexIndex(index, count);
-                // ToOutputVertexIndex only returns nullptr if index is out of bounds
-                // which should never happen
-                ai_assert(out_idx != nullptr);
 
+                // Keep these arrays aligned with the weight array even if the
+                // skin references a vertex that is not part of this mesh.
                 index_out_indices.push_back(no_index_sentinel);
                 count_out_indices.push_back(0);
+
+                if (out_idx == nullptr) {
+                    // ToOutputVertexIndex returns nullptr if the index is out of bounds.
+                    FBXImporter::LogWarn("ignoring out-of-range skin weight index ", index);
+                    continue;
+                }
 
                 for (unsigned int i = 0; i < count; ++i) {
                     if (no_mat_check || static_cast<size_t>(mats[geo.FaceForVertexIndex(out_idx[i])]) == materialIndex) {

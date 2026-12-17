@@ -1135,7 +1135,7 @@ static void BuildVertexWeightMapping(Mesh::Primitive &primitive, std::vector<std
     };
     Weights **weights = new Weights*[attr.weight.size()];
     for (size_t w = 0; w < attr.weight.size(); ++w) {
-        num_vertices = attr.weight[w]->ExtractConvertedData<Weights, float>(weights[w], vertexRemappingTablePtr);
+        numVertices = attr.weight[w]->ExtractConvertedData<Weights, float>(weights[w], vertexRemappingTablePtr);
     }
 
     auto extractWeights = [vertexRemappingTablePtr](Accessor &accessor, std::unique_ptr<Weights[]> &outWeights) -> size_t {

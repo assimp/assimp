@@ -1,0 +1,25 @@
+{
+    "asset": {
+        "version": "1.0"
+    },
+    "scene": "defaultScene",
+    "scenes": {
+        "defaultScene": {
+            "nodes": [
+                "node_0"
+            ]
+        }
+    },
+    "nodes": {
+        "node_0": {
+            "children": [
+                "node_1"
+            ]
+        },
+        "node_1": {
+            "children": [
+                "node_0"
+            ]
+        }
+    }
+}

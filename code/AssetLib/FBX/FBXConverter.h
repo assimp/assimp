@@ -69,7 +69,7 @@ struct morphKeyData {
     std::vector<unsigned int> values;
     std::vector<float> weights;
 };
-using morphAnimData = std::map<int64_t, morphKeyData*> ;
+using morphAnimData = std::map<int64_t, morphKeyData>;
 
 namespace Assimp {
 namespace FBX {
@@ -311,7 +311,7 @@ private:
     void ConvertAnimationStack(const AnimationStack& st);
 
     // ------------------------------------------------------------------------------------------------
-    void ProcessMorphAnimDatas(std::map<std::string, morphAnimData*>* morphAnimDatas,
+    void ProcessMorphAnimDatas(std::map<std::string, morphAnimData>* morphAnimDatas,
         const BlendShapeChannel* bsc, const AnimationCurveNode* node);
 
     // ------------------------------------------------------------------------------------------------

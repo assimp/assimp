@@ -1262,9 +1262,7 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
         }
 
         // Only build node-transform keys when at least one channel maps to a node
-        // transform. Channels that don't (mTransformIndex == SIZE_MAX, e.g. morph-weight
-        // channels handled separately below) must not drive the transform chain or emit a
-        // dummy node animation.
+        // transform. Invalid channels will use a dummy node animation.
         bool hasNodeTransformChannel = false;
         for (const ChannelEntry &e : entries) {
             if (e.mTransformIndex != SIZE_MAX && e.mTransformIndex < srcNode->mTransforms.size()) {
@@ -1283,12 +1281,7 @@ void ColladaLoader::CreateAnimation(aiScene *pScene, const ColladaParser &pParse
             ai_real time = startTime;
             while (true) {
                 for (ChannelEntry & e : entries) {
-                    // Morph-weight channels (mTransformIndex == SIZE_MAX) do not map to a
-                    // node transform; they are handled separately below. A channel's values
-                    // are also copied into a fixed 16-float transform buffer (temp[16] below
-                    // and Collada::Transform::f[16]) at offset mSubElement. Skip unmapped
-                    // channels and reject oversized ones so we neither index the transform
-                    // list nor write past that buffer out of bounds.
+                    // If morph-weight channels not map to a node transform they are handled separately below. 
                     if (e.mTransformIndex == SIZE_MAX || e.mTransformIndex >= transforms.size()) {
                         continue;
                     }

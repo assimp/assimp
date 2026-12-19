@@ -213,3 +213,67 @@ TEST_F(utASEImportExport, importEmptyMeshWithNonZeroMaterialRef) {
     ASSERT_NE(nullptr, scene);
     EXPECT_EQ(0u, scene->mNumMeshes);
 }
+
+TEST_F(utASEImportExport, importFailureDoesNotLeakConvertedMeshes) {
+    // The second object names a vertex that does not exist, so its conversion
+    // throws after the first object was already converted. The aiMesh objects
+    // built so far used to be owned only by a local vector and leaked.
+    static const char data[] =
+            "*3DSMAX_ASCIIEXPORT 200\n"
+            "*GEOMOBJECT {\n"
+            "  *NODE_NAME \"tri\"\n"
+            "  *MESH {\n"
+            "    *MESH_NUMVERTEX 3\n"
+            "    *MESH_NUMFACES 1\n"
+            "    *MESH_VERTEX_LIST {\n"
+            "      *MESH_VERTEX 0 0 0 0\n"
+            "      *MESH_VERTEX 1 1 0 0\n"
+            "      *MESH_VERTEX 2 0 1 0\n"
+            "    }\n"
+            "    *MESH_FACE_LIST {\n"
+            "      *MESH_FACE 0: A: 0 B: 1 C: 2\n"
+            "    }\n"
+            "  }\n"
+            "}\n"
+            "*GEOMOBJECT {\n"
+            "  *NODE_NAME \"broken\"\n"
+            "  *MESH {\n"
+            "    *MESH_NUMVERTEX 3\n"
+            "    *MESH_NUMFACES 1\n"
+            "    *MESH_VERTEX_LIST {\n"
+            "      *MESH_VERTEX 0 0 0 0\n"
+            "      *MESH_VERTEX 1 1 0 0\n"
+            "      *MESH_VERTEX 2 0 1 0\n"
+            "    }\n"
+            "    *MESH_FACE_LIST {\n"
+            "      *MESH_FACE 0: A: 0 B: 1 C: 7\n"
+            "    }\n"
+            "  }\n"
+            "}\n";
+
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "ase");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("Invalid vertex index")) << importer.GetErrorString();
+}
+
+TEST_F(utASEImportExport, importSkeletonMeshReplacesDroppedMeshArray) {
+    // Every object is dropped for having no faces, so the skeleton fallback
+    // installs its own mesh array. The array allocated for the dropped meshes
+    // used to be overwritten instead of freed.
+    static const char data[] =
+            "*3DSMAX_ASCIIEXPORT 200\n"
+            "*GEOMOBJECT {\n"
+            "  *NODE_NAME \"helper\"\n"
+            "  *MESH {\n"
+            "    *MESH_NUMVERTEX 0\n"
+            "    *MESH_NUMFACES 0\n"
+            "  }\n"
+            "}\n";
+
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "ase");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_NE(nullptr, scene->mMeshes[0]);
+}

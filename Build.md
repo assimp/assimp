@@ -117,6 +117,13 @@ sudo apt-get update
 sudo apt-get install libassimp-dev
 ```
 
+### Install on openSUSE
+You can install the Asset-Importer-Lib via zypper:
+```
+sudo zypper refresh
+sudo zypper install assimp-devel
+```
+
 ### Install pyassimp
 You need to have pip installed:
 ```

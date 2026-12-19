@@ -39,6 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ---------------------------------------------------------------------------
 */
 #include "jassimp.h"
+#include "jassimp-overflow.h"
 
 #include <assimp/Importer.hpp>
 #include <assimp/ProgressHandler.hpp>
@@ -654,32 +655,19 @@ static bool loadMeshes(JNIEnv *env, const aiScene* cScene, jobject& jScene) {
 		// determine face buffer size
 		bool isPureTriangle = cMesh->mPrimitiveTypes == aiPrimitiveType_TRIANGLE;
 		size_t faceBufferSize;
-		if (isPureTriangle) {
-			size_t faceEntries;
-			if (!SafeMultiply((size_t)cMesh->mNumFaces, (size_t)3, faceEntries) ||
-					!SafeMultiply(faceEntries, sizeof(unsigned int), faceBufferSize)) {
-				lprintf("face buffer size overflow or too large\n");
-				return false;
-			}
-		} else {
-			size_t numVertexReferences = 0;
-			for (unsigned int face = 0; face < cMesh->mNumFaces; face++) {
-				size_t updatedCount;
-				if (!SafeAdd(numVertexReferences, (size_t)cMesh->mFaces[face].mNumIndices, updatedCount)) {
-					lprintf("face index accumulation overflow\n");
-					return false;
-				}
-				numVertexReferences = updatedCount;
-			}
-
-			if (!SafeMultiply(numVertexReferences, sizeof(unsigned int), faceBufferSize)) {
-				lprintf("face buffer size overflow or too large\n");
-				return false;
-			}
+		if (!jassimp::computeFaceBufferSize(cMesh, faceBufferSize)) {
+			lprintf("face buffer size overflow or too large\n");
+			return false;
 		}
 
 		if (faceBufferSize > JASSIMP_MAX_DIRECT_ALLOC) {
 			lprintf("face buffer too large: %zu\n", faceBufferSize);
+			return false;
+		}
+
+		// the java side takes the mesh dimensions as jint, so they must fit
+		if (!jassimp::fitsInJavaInt(cMesh->mNumVertices) || !jassimp::fitsInJavaInt(cMesh->mNumFaces)) {
+			lprintf("mesh dimensions exceed java int limits: %u vertices, %u faces\n", cMesh->mNumVertices, cMesh->mNumFaces);
 			return false;
 		}
 

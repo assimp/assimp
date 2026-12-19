@@ -81,6 +81,11 @@ namespace o3dgc
                                 }
         O3DGCErrorCode          AllocateNeighborsArray()
                                 {
+                                    if (m_numElements > 0 && m_numNeighbors[0] > 0 &&
+                                        m_numElements > O3DGC_MAX_LONG / m_numNeighbors[0])
+                                    {
+                                        return O3DGC_ERROR_BUFFER_FULL;
+                                    }
                                     for(long i = 1; i < m_numElements; ++i)
                                     {
                                         m_numNeighbors[i] += m_numNeighbors[i-1];

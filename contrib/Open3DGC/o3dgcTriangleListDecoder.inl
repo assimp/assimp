@@ -71,7 +71,11 @@ namespace o3dgc
         {
             numNeighbors[i] = maxSizeV2T;
         }
-        m_vertexToTriangle.AllocateNeighborsArray();
+        O3DGCErrorCode ret = m_vertexToTriangle.AllocateNeighborsArray();
+        if (ret != O3DGC_OK)
+        {
+            return ret;
+        }
         m_vertexToTriangle.ClearNeighborsArray();
         return O3DGC_OK;
     }
@@ -84,8 +88,20 @@ namespace o3dgc
             {
                 m_vertexCount++; // insert focusVertex
             }
-            CompueLocalConnectivityInfo(focusVertex);
-            DecompressTFAN(focusVertex);
+            O3DGCErrorCode ret = CompueLocalConnectivityInfo(focusVertex);
+            if (ret != O3DGC_OK)
+            {
+                return ret;
+            }
+            ret = DecompressTFAN(focusVertex);
+            if (ret != O3DGC_OK)
+            {
+                return ret;
+            }
+            if (m_ctfans.IsCorrupted())
+            {
+                return O3DGC_ERROR_CORRUPTED_STREAM;
+            }
         }
         return O3DGC_OK;
     }
@@ -101,7 +117,10 @@ namespace o3dgc
             for(long i = 0; i < m_numTriangles; ++i)
             {
                 t  = m_ctfans.ReadTriangleIndex(itTriangleIndex) + prevTriangleIndex;
-                assert( t >= 0 && t < m_numTriangles);
+                if (m_ctfans.IsCorrupted() || t < 0 || t >= m_numTriangles)
+                {
+                    return O3DGC_ERROR_CORRUPTED_STREAM;
+                }
                 memcpy(m_triangles + 3 * t, m_tempTriangles + 3 * i, sizeof(T) * 3);
                 prevTriangleIndex = t + 1;
             }
@@ -201,6 +220,18 @@ namespace o3dgc
                 m_tfans.AddTFAN();
                 degree     = m_ctfans.ReadDegree(m_itDegree) +2 - m_numConqueredTriangles;
                 config     = m_ctfans.ReadConfig(m_itConfig);
+                if (config < 0 || config > 9)
+                {
+                    return O3DGC_ERROR_CORRUPTED_STREAM;
+                }
+                // Number of visited vertices the configuration reads by index.
+                const long requiredVisited =
+                        (config == 0 || config == 1 || config == 3 || config == 5 || config == 7 || config == 8) ? 2 :
+                        (config == 2 || config == 4) ? 1 : 0;
+                if (m_numVisitedVertices < requiredVisited)
+                {
+                    return O3DGC_ERROR_BUFFER_FULL;
+                }
                 k0         = m_tfans.GetNumVertices();
                 m_tfans.AddVertex(focusVertex);
                 switch(config)
@@ -209,6 +240,10 @@ namespace o3dgc
                         m_tfans.AddVertex(m_visitedVertices[0]);
                         for(long u = 1; u < degree-1; u++)
                         {
+                            if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                            {
+                                return O3DGC_ERROR_BUFFER_FULL;
+                            }
                             m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                             m_tfans.AddVertex(m_vertexCount++);
                         }
@@ -224,15 +259,27 @@ namespace o3dgc
                                 index = m_ctfans.ReadIndex(m_itIndex);
                                 if ( index < 0) 
                                 {
+                                    if (index < -m_numVisitedVertices)
+                                    {
+                                        return O3DGC_ERROR_BUFFER_FULL;
+                                    }
                                     m_tfans.AddVertex(m_visitedVertices[-index-1]);
                                 }
                                 else 
                                 {
+                                    if (index >= m_numVertices - focusVertex)
+                                    {
+                                        return O3DGC_ERROR_BUFFER_FULL;
+                                    }
                                     m_tfans.AddVertex(index + focusVertex);
                                 }
                             }
                             else 
                             {
+                                if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                                {
+                                    return O3DGC_ERROR_BUFFER_FULL;
+                                }
                                 m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                                 m_tfans.AddVertex(m_vertexCount++);
                             }
@@ -242,6 +289,10 @@ namespace o3dgc
                     case 2: // ops: 00000001 vertices: -1
                         for(long u = 0; u < degree-1; u++)
                         {
+                            if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                            {
+                                return O3DGC_ERROR_BUFFER_FULL;
+                            }
                             m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                             m_tfans.AddVertex(m_vertexCount++);
                         }
@@ -250,6 +301,10 @@ namespace o3dgc
                     case 3: // ops: 00000001 vertices: -2
                         for(long u=0; u < degree-1; u++)
                         {
+                            if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                            {
+                                return O3DGC_ERROR_BUFFER_FULL;
+                            }
                             m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                             m_tfans.AddVertex(m_vertexCount++);
                         }
@@ -259,6 +314,10 @@ namespace o3dgc
                         m_tfans.AddVertex(m_visitedVertices[0]);
                         for(long u = 1; u < degree; u++)
                         {
+                            if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                            {
+                                return O3DGC_ERROR_BUFFER_FULL;
+                            }
                             m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                             m_tfans.AddVertex(m_vertexCount++);
                         }
@@ -267,6 +326,10 @@ namespace o3dgc
                         m_tfans.AddVertex(m_visitedVertices[1]);
                         for(long u = 1; u < degree; u++)
                         {
+                            if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                            {
+                                return O3DGC_ERROR_BUFFER_FULL;
+                            }
                             m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                             m_tfans.AddVertex(m_vertexCount++);
                         }
@@ -274,6 +337,10 @@ namespace o3dgc
                     case 6:// ops: 00000000 vertices:
                         for(long u = 0; u < degree; u++)
                         {
+                            if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                            {
+                                return O3DGC_ERROR_BUFFER_FULL;
+                            }
                             m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                             m_tfans.AddVertex(m_vertexCount++);
                         }
@@ -282,6 +349,10 @@ namespace o3dgc
                         m_tfans.AddVertex(m_visitedVertices[1]);
                         for(long u = 1; u < degree-1; u++)
                         {
+                            if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                            {
+                                return O3DGC_ERROR_BUFFER_FULL;
+                            }
                             m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                             m_tfans.AddVertex(m_vertexCount++);
                         }
@@ -297,15 +368,27 @@ namespace o3dgc
                                 index = m_ctfans.ReadIndex(m_itIndex);
                                 if ( index < 0) 
                                 {
+                                    if (index < -m_numVisitedVertices)
+                                    {
+                                        return O3DGC_ERROR_BUFFER_FULL;
+                                    }
                                     m_tfans.AddVertex(m_visitedVertices[-index-1]);
                                 }
                                 else 
                                 {
+                                    if (index >= m_numVertices - focusVertex)
+                                    {
+                                        return O3DGC_ERROR_BUFFER_FULL;
+                                    }
                                     m_tfans.AddVertex(index + focusVertex);
                                 }
                             }
                             else 
                             {
+                                if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                                {
+                                    return O3DGC_ERROR_BUFFER_FULL;
+                                }
                                 m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                                 m_tfans.AddVertex(m_vertexCount++);
                             }
@@ -321,15 +404,27 @@ namespace o3dgc
                                 index = m_ctfans.ReadIndex(m_itIndex);
                                 if ( index < 0) 
                                 {
+                                    if (index < -m_numVisitedVertices)
+                                    {
+                                        return O3DGC_ERROR_BUFFER_FULL;
+                                    }
                                     m_tfans.AddVertex(m_visitedVertices[-index-1]);
                                 }
                                 else 
                                 {
+                                    if (index >= m_numVertices - focusVertex)
+                                    {
+                                        return O3DGC_ERROR_BUFFER_FULL;
+                                    }
                                     m_tfans.AddVertex(index + focusVertex);
                                 }
                             }
                             else 
                             {
+                                if (m_numVisitedVertices >= m_numVertices || m_vertexCount >= m_numVertices)
+                                {
+                                    return O3DGC_ERROR_BUFFER_FULL;
+                                }
                                 m_visitedVertices[m_numVisitedVertices++] = m_vertexCount;
                                 m_tfans.AddVertex(m_vertexCount++);
                             }
@@ -339,21 +434,28 @@ namespace o3dgc
                 }
                 //logger.write_2_log("\t degree=%i \t cas = %i\n", degree, cas);
                 k1 = m_tfans.GetNumVertices();
-                b  = m_tfans.GetVertex(k0+1);
-                for (long k = k0+2; k < k1; k++)
+                if (k1 > k0 + 1)
                 {
-                    c = m_tfans.GetVertex(k);
-                    t = m_triangleCount*3;
-                 
-                    m_triangles[t++] = (T) focusVertex;
-                    m_triangles[t++] = (T) b;
-                    m_triangles[t  ] = (T) c;
+                    b  = m_tfans.GetVertex(k0+1);
+                    for (long k = k0+2; k < k1; k++)
+                    {
+                        if (m_triangleCount >= m_numTriangles)
+                        {
+                            return O3DGC_ERROR_BUFFER_FULL;
+                        }
+                        c = m_tfans.GetVertex(k);
+                        t = m_triangleCount*3;
 
-                    m_vertexToTriangle.AddNeighbor(focusVertex, m_triangleCount);
-                    m_vertexToTriangle.AddNeighbor(b          , m_triangleCount);
-                    m_vertexToTriangle.AddNeighbor(c          , m_triangleCount);
-                    b=c;
-                    m_triangleCount++;
+                        m_triangles[t++] = (T) focusVertex;
+                        m_triangles[t++] = (T) b;
+                        m_triangles[t  ] = (T) c;
+
+                        m_vertexToTriangle.AddNeighbor(focusVertex, m_triangleCount);
+                        m_vertexToTriangle.AddNeighbor(b          , m_triangleCount);
+                        m_vertexToTriangle.AddNeighbor(c          , m_triangleCount);
+                        b=c;
+                        m_triangleCount++;
+                    }
                 }
             }
         }

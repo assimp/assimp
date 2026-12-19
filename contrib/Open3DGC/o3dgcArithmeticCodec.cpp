@@ -128,7 +128,15 @@ namespace o3dgc
     inline void Arithmetic_Codec::renorm_dec_interval(void)
     {
       do {                                          // read least-significant byte
-        value = (value << 8) | unsigned(*++ac_pointer);
+        if (buffer_size < 4 || ac_pointer + 1 >= code_buffer + buffer_size)
+        {
+          m_overrun = true;
+          value = value << 8;
+        }
+        else
+        {
+          value = (value << 8) | unsigned(*++ac_pointer);
+        }
       } while ((length <<= 8) < AC__MinLength);        // length multiplied by 256
     }
 
@@ -480,17 +488,9 @@ namespace o3dgc
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     // - - Other Arithmetic_Codec implementations  - - - - - - - - - - - - - - - -
 
-    Arithmetic_Codec::Arithmetic_Codec(void)
-    {
-      mode = buffer_size = 0;
-      new_buffer = code_buffer = 0;
-    }
-
     Arithmetic_Codec::Arithmetic_Codec(unsigned max_code_bytes,
                                        unsigned char * user_buffer)
     {
-      mode = buffer_size = 0;
-      new_buffer = code_buffer = 0;
       set_buffer(max_code_bytes, user_buffer);
     }
 
@@ -511,6 +511,7 @@ namespace o3dgc
       }
       if (mode != 0) AC_Error("cannot set buffer while encoding or decoding");
 
+      m_overrun = false;
       if (user_buffer != 0) {                       // user provides memory buffer
         buffer_size = max_code_bytes;
         code_buffer = user_buffer;               // set buffer for compressed data
@@ -534,6 +535,7 @@ namespace o3dgc
       if (mode != 0) AC_Error("cannot start encoder");
       if (buffer_size == 0) AC_Error("no code buffer set");
 
+      m_overrun  = false;
       mode   = 1;
       base   = 0;            // initialize encoder variables: interval and pointer
       length = AC__MaxLength;
@@ -548,8 +550,15 @@ namespace o3dgc
       if (buffer_size == 0) AC_Error("no code buffer set");
 
                       // initialize decoder: interval, pointer, initial code value
+      m_overrun  = false;
       mode   = 2;
       length = AC__MaxLength;
+      if (buffer_size < 4) {                  // not enough data for the initial value
+        m_overrun  = true;
+        ac_pointer = code_buffer;
+        value      = 0;
+        return;
+      }
       ac_pointer = code_buffer + 3;
       value = (unsigned(code_buffer[0]) << 24)|(unsigned(code_buffer[1]) << 16) |
               (unsigned(code_buffer[2]) <<  8)| unsigned(code_buffer[3]);

@@ -771,7 +771,7 @@ ELSE()
         set_property(DIRECTORY "contrib/draco" PROPERTY BUILD_SHARED_LIBS OFF)
       ENDIF()
 
-      IF(MSVC OR WIN32)
+      IF(MSVC)
         SET(draco_LIBRARIES "draco")
       ELSE()
         IF(ASSIMP_BUILD_DRACO_STATIC)

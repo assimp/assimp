@@ -242,3 +242,23 @@ TEST_F(utBlenderImporterExporter, importBlendWithSubdivisionSurface) {
         EXPECT_TRUE(scene->mMeshes[0]->mVertices[spatialSortResult[0]].Equal(positionMesh1));
     }
 }
+
+// OSS-Fuzz 509896817: a face or loop may store a negative vertex index. It
+// used to pass the ">= totvert" check and then index the vertex array with a
+// huge unsigned value.
+TEST(utBlenderImporter, importNegativeVertexIndex) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/BLEND/negative_vertex_index.blend", aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("Vertex index"));
+}
+
+// OSS-Fuzz 506107423: the polygon count may be larger than the polygon
+// array. ConvertMesh then indexed the empty array. Reject the mesh before it
+// is read.
+TEST(utBlenderImporter, importPolygonCountMismatch) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/BLEND/polygon_count_mismatch.blend", aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("Number of polygons"));
+}

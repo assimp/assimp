@@ -33,3 +33,8 @@ reuse `objectid="1"` so the test proves cross-part id scoping yields two distinc
 rather than collapsing into one.
 
 - Used by `importProductionComponentPaths` (expects 2 meshes / 1 node).
+
+## metadata.3mf
+Synthetic tetrahedron for issue #7185. The root `<model>` has a `Title` with an XML entity
+and a `Designer` split across text and CDATA. The `Description` under `<resources>` tests
+compatibility with Assimp's 3MF exporter (`importModelMetadata`).

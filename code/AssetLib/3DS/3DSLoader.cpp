@@ -1097,10 +1097,16 @@ void Discreet3DSImporter::ParseMaterialChunk() {
             *pcf = ai_real(1.0) - *pcf * (ai_real)0xFFFF / ai_real(100.0);
     } break;
 
-    case Discreet3DS::CHUNK_MAT_SHADING:
-        // This is the material shading mode
-        mScene->mMaterials.back().mShading = (Discreet3DS::shadetype3ds)mStream->GetI2();
-        break;
+    case Discreet3DS::CHUNK_MAT_SHADING: {
+        // This is the material shading mode. Only the values defined by the
+        // 3DS SDK are valid. An out-of-range value used to be stored in the
+        // enum and read back later, which is undefined behaviour (oss-fuzz
+        // 519360618); keep the default shading instead.
+        const int shading = mStream->GetI2();
+        if (shading >= Discreet3DS::Wire && shading <= Discreet3DS::Blinn) {
+            mScene->mMaterials.back().mShading = static_cast<Discreet3DS::shadetype3ds>(shading);
+        }
+    } break;
 
     case Discreet3DS::CHUNK_MAT_TWO_SIDE:
         // This is the two-sided flag

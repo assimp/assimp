@@ -170,9 +170,11 @@ namespace Assimp {
     } // namespace
 
     // ------------------------------------------------------------------------------------------------
-    PLYImporter::~PLYImporter() {
-        delete mGeneratedMesh;
-    }
+    // defined here rather than in the header, where aiMesh is incomplete and the unique_ptr member cannot be destroyed
+    PLYImporter::PLYImporter() = default;
+
+    // ------------------------------------------------------------------------------------------------
+    PLYImporter::~PLYImporter() = default;
 
     // ------------------------------------------------------------------------------------------------
     // Returns whether the class can handle the format of the given file.
@@ -189,6 +191,17 @@ namespace Assimp {
     // ------------------------------------------------------------------------------------------------
     // Imports the given file into the given scene structure.
     void PLYImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler) {
+        try {
+            ReadPlyFile(pFile, pScene, pIOHandler);
+        } catch (...) {
+            // free the mesh of a file rejected part way through, so the next file read does not build on it
+            mGeneratedMesh.reset();
+            throw;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    void PLYImporter::ReadPlyFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler) {
         const std::string mode = "rb";
         std::unique_ptr<IOStream> fileStream(pIOHandler->Open(pFile, mode));
         if (!fileStream) {
@@ -232,11 +245,6 @@ namespace Assimp {
             if (TokenMatch(szMe, "ascii", 5)) {
                 SkipLine(szMe, (const char **)&szMe, end);
                 if (!DOM::ParseInstance(streamedBuffer, &sPlyDom, this)) {
-                    if (mGeneratedMesh != nullptr) {
-                        delete (mGeneratedMesh);
-                        mGeneratedMesh = nullptr;
-                    }
-
                     streamedBuffer.close();
                     throw DeadlyImportError("Invalid .ply file: Unable to build DOM (#1)");
                 }
@@ -245,30 +253,15 @@ namespace Assimp {
 
                 // skip the line, parse the rest of the header and build the DOM
                 if (const bool bIsBE = isBigEndian(szMe); !PLY::DOM::ParseInstanceBinary(streamedBuffer, &sPlyDom, this, bIsBE)) {
-                    if (mGeneratedMesh != nullptr) {
-                        delete (mGeneratedMesh);
-                        mGeneratedMesh = nullptr;
-                    }
-
                     streamedBuffer.close();
                     throw DeadlyImportError("Invalid .ply file: Unable to build DOM (#2)");
                 }
             } else {
-                if (mGeneratedMesh != nullptr) {
-                    delete mGeneratedMesh;
-                    mGeneratedMesh = nullptr;
-                }
-
                 streamedBuffer.close();
                 throw DeadlyImportError("Invalid .ply file: Unknown file format");
             }
         } else {
             AI_DEBUG_INVALIDATE_PTR(this->mBuffer);
-            if (mGeneratedMesh != nullptr) {
-                delete (mGeneratedMesh);
-                mGeneratedMesh = nullptr;
-            }
-
             streamedBuffer.close();
             throw DeadlyImportError("Invalid .ply file: Missing format specification");
         }
@@ -302,10 +295,8 @@ namespace Assimp {
         // fill the mesh list
         pScene->mNumMeshes = 1;
         pScene->mMeshes = new aiMesh *[pScene->mNumMeshes];
-        pScene->mMeshes[0] = mGeneratedMesh;
-
         // Move the mesh ownership into the scene instance
-        mGeneratedMesh = nullptr;
+        pScene->mMeshes[0] = mGeneratedMesh.release();
 
         // generate a simple node structure
         pScene->mRootNode = new aiNode();
@@ -640,7 +631,7 @@ namespace Assimp {
 
             // create aiMesh if needed
             if (nullptr == mGeneratedMesh) {
-                mGeneratedMesh = new aiMesh();
+                mGeneratedMesh = std::make_unique<aiMesh>();
                 mGeneratedMesh->mMaterialIndex = 0;
             }
 
@@ -795,7 +786,12 @@ namespace Assimp {
                             GetProperty(instElement->alProperties, iProperty).avList.begin();
 
                     for (unsigned int a = 0; a < iNum; ++a, ++p) {
-                        mGeneratedMesh->mFaces[pos].mIndices[a] = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
+                        // checked as a double, since converting an out of range float index to unsigned int is undefined
+                        const double index = PropertyInstance::ConvertTo<double>(*p, eType);
+                        if (!(index >= 0.0 && index < mGeneratedMesh->mNumVertices)) {
+                            throw DeadlyImportError("Invalid .ply file: Face vertex index out of range");
+                        }
+                        mGeneratedMesh->mFaces[pos].mIndices[a] = static_cast<unsigned int>(index);
                     }
                 }
 
@@ -851,6 +847,13 @@ namespace Assimp {
         std::vector<aiFace> cache;
         int aiTable[2] = { -1, -1 };
         for (auto a = quak.begin(); a != quak.end(); ++a) {
+            // converting a float outside the int range is undefined, so a float index is checked first
+            if (eType == EDT_Float || eType == EDT_Double) {
+                const double index = PropertyInstance::ConvertTo<double>(*a, eType);
+                if (!(index >= -1.0 && index < mGeneratedMesh->mNumVertices)) {
+                    throw DeadlyImportError("Invalid .ply file: Triangle strip vertex index out of range");
+                }
+            }
             const int p = PropertyInstance::ConvertTo<int>(*a, eType);
 
             if (-1 == p) {
@@ -859,7 +862,10 @@ namespace Assimp {
                 flip = false;
                 continue;
             }
-            
+            if (p < 0 || static_cast<unsigned int>(p) >= mGeneratedMesh->mNumVertices) {
+                throw DeadlyImportError("Invalid .ply file: Triangle strip vertex index out of range");
+            }
+
             if (-1 == aiTable[0]) {
                 aiTable[0] = p;
                 continue;
@@ -887,6 +893,8 @@ namespace Assimp {
         }
         if (mGeneratedMesh->mFaces != nullptr) {
             delete[] mGeneratedMesh->mFaces;
+            // the mesh is freed if the allocation below throws, so it must not point at the freed faces
+            mGeneratedMesh->mFaces = nullptr;
         }
         mGeneratedMesh->mNumFaces = static_cast<unsigned int>(cache.size());
         mGeneratedMesh->mFaces = new aiFace[mGeneratedMesh->mNumFaces];

@@ -47,6 +47,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/commonMetaData.h>
 #include <assimp/scene.h>
 
+#include <string>
+
 using namespace Assimp;
 
 class utglTFImportExport : public AbstractImportExportBase {
@@ -120,4 +122,77 @@ TEST_F(utglTFImportExport, self_referencing_node) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/RecursiveNodes/SelfReference.gltf", aiProcess_ValidateDataStructure);
     EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utglTFImportExport, lineStripWithSingleIndex) {
+    // A LINE_STRIP primitive needs at least two indices. A single index must not
+    // make the face count underflow.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/DegeneratePrimitives/LineStripOneIndex.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(nullptr, scene);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTFImportExport, lineLoopWithSingleIndex) {
+    // The closing segment of a LINE_LOOP must not read the face before the first one.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/DegeneratePrimitives/LineLoopOneIndex.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(nullptr, scene);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTFImportExport, triangleStripWithTwoIndices) {
+    // A TRIANGLE_STRIP primitive needs at least three indices. Two indices must not
+    // make the importer write the first face past the end of an empty face array.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/DegeneratePrimitives/TriangleStripTwoIndices.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(nullptr, scene);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTFImportExport, triangleFanWithTwoIndices) {
+    // A TRIANGLE_FAN primitive needs at least three indices. Two indices must not
+    // make the importer write the first face past the end of an empty face array.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/DegeneratePrimitives/TriangleFanTwoIndices.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(nullptr, scene);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTFImportExport, lineStripWithSingleVertex) {
+    // The same bound applies when the faces are generated from the vertex count
+    // because the primitive carries no indices.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/DegeneratePrimitives/LineStripOneVertex.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(nullptr, scene);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTFImportExport, lineLoopWithSingleVertex) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/DegeneratePrimitives/LineLoopOneVertex.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(nullptr, scene);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTFImportExport, triangleStripWithTwoVertices) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/DegeneratePrimitives/TriangleStripTwoVertices.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(nullptr, scene);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
+}
+
+TEST_F(utglTFImportExport, triangleFanWithTwoVertices) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/DegeneratePrimitives/TriangleFanTwoVertices.gltf", aiProcess_ValidateDataStructure);
+    ASSERT_EQ(nullptr, scene);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("no faces"), std::string::npos);
 }

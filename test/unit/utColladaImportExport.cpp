@@ -685,3 +685,27 @@ TEST_F(utColladaZaeImportExport, import_rejects_out_of_bounds_accessor_suboffset
     EXPECT_EQ(nullptr, scene);
     EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("Not enough data for accessor"));
 }
+
+// OSS-Fuzz 5393213086302208: a <polylist> whose <vcount> element is missing
+// (or too short) left the primitive loop indexing past the end of the count
+// array.
+TEST_F(utColladaImportExport, importPolylistWithoutVCount) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/polylist_without_vcount.dae", 0);
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("vcount"));
+}
+
+TEST_F(utColladaImportExport, importPolylistWithoutPrimitiveData) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/polylist_without_data.dae", 0);
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("polylist"));
+}
+
+TEST_F(utColladaImportExport, importPolylistWithEmptyPrimitive) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/Collada/polylist_empty_primitive.dae", 0);
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("polylist"));
+}

@@ -244,9 +244,13 @@ namespace Assimp {
         mGeneratedMesh = nullptr;
         // the seam bookkeeping is for this file only, however the import ends
         struct SeamBookkeeping {
-            PLYImporter &importer;
-            ~SeamBookkeeping() { importer.ReleaseSeamBookkeeping(); }
-        } seamBookkeeping{ *this };
+            explicit SeamBookkeeping(PLYImporter &importer) : mImporter(importer) {}
+            SeamBookkeeping(const SeamBookkeeping &) = delete;
+            SeamBookkeeping &operator=(const SeamBookkeeping &) = delete;
+            ~SeamBookkeeping() { mImporter.ReleaseSeamBookkeeping(); }
+            PLYImporter &mImporter;
+        };
+        const SeamBookkeeping seamBookkeeping(*this);
 
         if (TokenMatch(szMe, "format", 6)) {
             if (TokenMatch(szMe, "ascii", 5)) {

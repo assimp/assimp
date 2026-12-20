@@ -126,6 +126,9 @@ private:
     /// @brief Adds the vertex copies made by AssignFaceTexCoord() to the generated mesh.
     void AppendVertexCopies();
 
+    /// @brief Frees what AssignFaceTexCoord() noted for the file that was read.
+    void ReleaseSeamBookkeeping();
+
     unsigned char *mBuffer{nullptr};
     PLY::DOM *pcDOM{nullptr};
     aiMesh *mGeneratedMesh{nullptr};

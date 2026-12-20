@@ -242,10 +242,11 @@ namespace Assimp {
         // a file that threw after its vertices were read left its mesh behind
         delete mGeneratedMesh;
         mGeneratedMesh = nullptr;
-        mHasFaceTexCoord.clear();
-        mVertexCopies.clear();
-        mCopySources.clear();
-        mCopyTexCoords.clear();
+        // the seam bookkeeping is for this file only, however the import ends
+        struct SeamBookkeeping {
+            PLYImporter &importer;
+            ~SeamBookkeeping() { importer.ReleaseSeamBookkeeping(); }
+        } seamBookkeeping{ *this };
 
         if (TokenMatch(szMe, "format", 6)) {
             if (TokenMatch(szMe, "ascii", 5)) {
@@ -880,8 +881,12 @@ namespace Assimp {
     }
 
     // ------------------------------------------------------------------------------------------------
-    // The bits of a texture coordinate, so that every value (NaN included) has its place in a sorted map
+    // The bits of a texture coordinate, so that every value (NaN included) has its place in a sorted map.
+    // -0 and 0 compare equal, so they get the same bits.
     static uint64_t BitsOf(ai_real value) {
+        if (value == 0) {
+            value = 0;
+        }
         uint64_t bits = 0;
         std::memcpy(&bits, &value, sizeof(value));
         return bits;
@@ -906,7 +911,7 @@ namespace Assimp {
 
         // every other texture coordinate of that vertex gets one copy of it
         const unsigned int newCopy = mGeneratedMesh->mNumVertices + static_cast<unsigned int>(mCopySources.size());
-        const auto copy = mVertexCopies.emplace(std::make_tuple(vertex, BitsOf(uv.x), BitsOf(uv.y)), newCopy).first;
+        const auto copy = mVertexCopies.try_emplace(std::make_tuple(vertex, BitsOf(uv.x), BitsOf(uv.y)), newCopy).first;
         if (copy->second == newCopy) {
             mCopySources.push_back(vertex);
             mCopyTexCoords.push_back(uv);
@@ -920,7 +925,7 @@ namespace Assimp {
         if (values == nullptr) {
             return;
         }
-        T *grown = new T[(numVertices + sources.size()) * perVertex];
+        auto *grown = new T[(numVertices + sources.size()) * perVertex];
         T *out = std::copy(values, values + numVertices * perVertex, grown);
         for (const unsigned int source : sources) {
             out = std::copy(values + source * perVertex, values + (source + 1) * perVertex, out);
@@ -947,6 +952,15 @@ namespace Assimp {
         AppendCopies(mesh.mGaussianOpacity, mesh.mNumVertices, mCopySources);
         std::copy(mCopyTexCoords.begin(), mCopyTexCoords.end(), mesh.mTextureCoords[0] + mesh.mNumVertices);
         mesh.mNumVertices += static_cast<unsigned int>(mCopySources.size());
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    void PLYImporter::ReleaseSeamBookkeeping() {
+        // swapped, not cleared: clear() would keep the storage of the vectors for the life of the importer
+        std::vector<bool>().swap(mHasFaceTexCoord);
+        mVertexCopies.clear();
+        std::vector<unsigned int>().swap(mCopySources);
+        std::vector<aiVector3D>().swap(mCopyTexCoords);
     }
 
     // ------------------------------------------------------------------------------------------------

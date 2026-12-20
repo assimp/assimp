@@ -402,6 +402,40 @@ TEST_F(utPLYImportExport, faceTexcoordsSplitVerticesOnSeams) {
     EXPECT_EQ(mesh->mNormals[2], mesh->mNormals[7]);
 }
 
+TEST_F(utPLYImportExport, faceTexcoordsShareOneCopyForSignedZero) {
+    // Vertex 0 has (1, 1) in face 1. Faces 2 and 3 give it (0, 0) and (-0, 0), which are the
+    // same texture coordinate, so both use the same copy of it.
+    static const char data[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 4\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "element face 3\n"
+            "property list uchar int vertex_indices\n"
+            "property list uchar float texcoord\n"
+            "end_header\n"
+            "0 0 0\n"
+            "1 0 0\n"
+            "0 1 0\n"
+            "1 1 0\n"
+            "3 0 1 2 6 1 1 1 0 0 1\n"
+            "3 0 2 3 6 0 0 0 1 1 1\n"
+            "3 0 3 1 6 -0 0 1 1 1 0\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(3u, mesh->mNumFaces);
+
+    EXPECT_EQ(5u, mesh->mNumVertices);
+    EXPECT_EQ(4u, mesh->mFaces[1].mIndices[0]);
+    EXPECT_EQ(4u, mesh->mFaces[2].mIndices[0]);
+}
+
 TEST_F(utPLYImportExport, faceIndexPastVerticesIsRejectedOnSeamFile) {
     // Face 1 gives vertex 2 a second texture coordinate, so the mesh gets a fifth vertex.
     // Face 2 names index 4, which the file does not have.

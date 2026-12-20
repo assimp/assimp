@@ -239,18 +239,20 @@ namespace Assimp {
         // determine the format of the file data and construct the aiMesh
         DOM sPlyDom;
         this->pcDOM = &sPlyDom;
-        // a file that threw after its vertices were read left its mesh behind
-        delete mGeneratedMesh;
-        mGeneratedMesh = nullptr;
-        // the seam bookkeeping is for this file only, however the import ends
-        struct SeamBookkeeping {
-            explicit SeamBookkeeping(PLYImporter &importer) : mImporter(importer) {}
-            SeamBookkeeping(const SeamBookkeeping &) = delete;
-            SeamBookkeeping &operator=(const SeamBookkeeping &) = delete;
-            ~SeamBookkeeping() { mImporter.ReleaseSeamBookkeeping(); }
+        // what is read into the importer is for this file only, however the import ends
+        struct ReadCleanup {
+            explicit ReadCleanup(PLYImporter &importer) : mImporter(importer) {}
+            ReadCleanup(const ReadCleanup &) = delete;
+            ReadCleanup &operator=(const ReadCleanup &) = delete;
+            ~ReadCleanup() {
+                // a mesh that is still here was not handed to the scene: the import threw
+                delete mImporter.mGeneratedMesh;
+                mImporter.mGeneratedMesh = nullptr;
+                mImporter.ReleaseSeamBookkeeping();
+            }
             PLYImporter &mImporter;
         };
-        const SeamBookkeeping seamBookkeeping(*this);
+        const ReadCleanup readCleanup(*this);
 
         if (TokenMatch(szMe, "format", 6)) {
             if (TokenMatch(szMe, "ascii", 5)) {
@@ -1018,6 +1020,10 @@ namespace Assimp {
         if (mGeneratedMesh->mFaces != nullptr) {
             delete[] mGeneratedMesh->mFaces;
         }
+        // the faces that asked for vertex copies are gone, and the strip uses none
+        mVertexCopies.clear();
+        mCopySources.clear();
+        mCopyTexCoords.clear();
         mGeneratedMesh->mNumFaces = static_cast<unsigned int>(cache.size());
         mGeneratedMesh->mFaces = new aiFace[mGeneratedMesh->mNumFaces];
         std::copy(cache.begin(), cache.end(), mGeneratedMesh->mFaces);

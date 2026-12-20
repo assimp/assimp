@@ -56,7 +56,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 // other headers
 #include <array>
-#include <climits>
 #include <cstring>
 #include <memory>
 
@@ -247,7 +246,6 @@ namespace Assimp {
         mVertexCopies.clear();
         mCopySources.clear();
         mCopyTexCoords.clear();
-        mOutOfRangeIndices.clear();
 
         if (TokenMatch(szMe, "format", 6)) {
             if (TokenMatch(szMe, "ascii", 5)) {
@@ -949,11 +947,6 @@ namespace Assimp {
         AppendCopies(mesh.mGaussianOpacity, mesh.mNumVertices, mCopySources);
         std::copy(mCopyTexCoords.begin(), mCopyTexCoords.end(), mesh.mTextureCoords[0] + mesh.mNumVertices);
         mesh.mNumVertices += static_cast<unsigned int>(mCopySources.size());
-
-        // an index the file put past its vertices must not come to name one of the copies
-        for (unsigned int *index : mOutOfRangeIndices) {
-            *index = UINT_MAX;
-        }
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -1005,23 +998,11 @@ namespace Assimp {
             aiTable[1] = p;
         }
         if (mGeneratedMesh->mFaces != nullptr) {
-            // the indices noted for the face element go with its faces
-            mOutOfRangeIndices.clear();
             delete[] mGeneratedMesh->mFaces;
         }
         mGeneratedMesh->mNumFaces = static_cast<unsigned int>(cache.size());
         mGeneratedMesh->mFaces = new aiFace[mGeneratedMesh->mNumFaces];
         std::copy(cache.begin(), cache.end(), mGeneratedMesh->mFaces);
-
-        // noted in the faces of the mesh, as the copy above gives each of them its own index array
-        for (unsigned int f = 0; f < mGeneratedMesh->mNumFaces; ++f) {
-            for (unsigned int i = 0; i < mGeneratedMesh->mFaces[f].mNumIndices; ++i) {
-                unsigned int &index = mGeneratedMesh->mFaces[f].mIndices[i];
-                if (index >= mGeneratedMesh->mNumVertices) {
-                    mOutOfRangeIndices.push_back(&index);
-                }
-            }
-        }
     }
 
     // ------------------------------------------------------------------------------------------------

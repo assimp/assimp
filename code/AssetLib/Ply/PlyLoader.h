@@ -137,8 +137,6 @@ private:
     std::vector<unsigned int> mCopySources;
     /// The texture coordinate of each copy
     std::vector<aiVector3D> mCopyTexCoords;
-    /// The face indices that the file put past its vertices
-    std::vector<unsigned int *> mOutOfRangeIndices;
 };
 
 } // end of namespace Assimp

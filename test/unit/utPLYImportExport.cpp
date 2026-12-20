@@ -402,7 +402,7 @@ TEST_F(utPLYImportExport, faceTexcoordsSplitVerticesOnSeams) {
     EXPECT_EQ(mesh->mNormals[2], mesh->mNormals[7]);
 }
 
-TEST_F(utPLYImportExport, faceIndexPastVerticesStaysOutOfRangeAfterSplit) {
+TEST_F(utPLYImportExport, faceIndexPastVerticesIsRejectedOnSeamFile) {
     // Face 1 gives vertex 2 a second texture coordinate, so the mesh gets a fifth vertex.
     // Face 2 names index 4, which the file does not have.
     static const char data[] =
@@ -428,7 +428,7 @@ TEST_F(utPLYImportExport, faceIndexPastVerticesStaysOutOfRangeAfterSplit) {
     EXPECT_EQ(nullptr, importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure));
 }
 
-TEST_F(utPLYImportExport, stripIndexPastVerticesStaysOutOfRangeAfterSplit) {
+TEST_F(utPLYImportExport, stripIndexPastVerticesIsRejectedOnSeamFile) {
     // Face 1 gives vertex 2 a second texture coordinate, so the mesh gets a fifth vertex.
     // The triangle strip names index 4, which the file does not have.
     static const char data[] =

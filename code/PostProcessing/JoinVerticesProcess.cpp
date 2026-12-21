@@ -351,11 +351,15 @@ int JoinVerticesProcess::ProcessMesh( aiMesh* pMesh, unsigned int meshIndex) {
             ASSIMP_LOG_ERROR( "X-Export: aiBone shall contain weights, but pointer to them is nullptr." );
         }
 
-        if (newWeights.size() > 0) {
-            // kill the old and replace them with the translated weights
-            delete [] bone->mWeights;
-            bone->mNumWeights = (unsigned int)newWeights.size();
+        // Kill the old weights and replace them with the translated ones. A bone can
+        // end up with no weights at all, so mNumWeights has to follow the array in
+        // that case too; keeping the old ones would leave vertex ids that the joined
+        // mesh no longer has.
+        delete [] bone->mWeights;
+        bone->mNumWeights = (unsigned int)newWeights.size();
+        bone->mWeights = nullptr;
 
+        if (bone->mNumWeights > 0) {
             bone->mWeights = new aiVertexWeight[bone->mNumWeights];
             memcpy( bone->mWeights, &newWeights[0], bone->mNumWeights * sizeof( aiVertexWeight));
         }

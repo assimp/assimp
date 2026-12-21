@@ -48,10 +48,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "PostProcessing/ConvertToLHProcess.h"
 
 #include <assimp/DefaultIOSystem.h>
+#include <assimp/DefaultLogger.hpp>
 #include <assimp/ai_assert.h>
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
-
 
 #include <iomanip>
 #include <memory>
@@ -336,8 +336,12 @@ aiMaterial *MMDImporter::CreateMaterial(const pmx::PmxMaterial *pMat,
     mat->AddProperty(&opacity, 1, AI_MATKEY_OPACITY);
     float shininess = pMat->specularlity;
     mat->AddProperty(&shininess, 1, AI_MATKEY_SHININESS_STRENGTH);
-
-    if (pMat->diffuse_texture_index >= 0) {
+    
+    // Validate diffure texture index
+    if (pMat->diffuse_texture_index >= pModel->texture_count) {
+        ASSIMP_LOG_WARN("MMD: diffuse texture index ", pMat->diffuse_texture_index,
+                " is out of range, ignoring the texture reference");
+    } else if (pMat->diffuse_texture_index >= 0) {
         aiString texture_path(pModel->textures[pMat->diffuse_texture_index]);
         mat->AddProperty(&texture_path, AI_MATKEY_TEXTURE(aiTextureType_DIFFUSE, 0));
     }

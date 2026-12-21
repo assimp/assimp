@@ -964,8 +964,6 @@ void FBXConverter::SetupNodeMetadata(const Model &model, aiNode &nd) {
             data->Set(index++, prop.first, aiString(interpretedString->Value()));
         } else if (const TypedProperty<aiVector3D> *interpretedVec3 = prop.second->As<TypedProperty<aiVector3D>>()) {
             data->Set(index++, prop.first, interpretedVec3->Value());
-        } else {
-            ai_assert(false);
         }
     }
 }

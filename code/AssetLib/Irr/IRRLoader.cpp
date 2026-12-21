@@ -323,16 +323,16 @@ void IRRImporter::ComputeAnimations(Node *root, aiNode *real, std::vector<aiNode
             // we'll also need to insert a dummy in the node hierarchy.
             aiNode *dummy = new aiNode();
 
-            for (unsigned int i = 0; i < real->mParent->mNumChildren; ++i)
-                if (real->mParent->mChildren[i] == real)
-                    real->mParent->mChildren[i] = dummy;
-
             dummy->mParent = real->mParent;
             dummy->mName = anim->mNodeName;
 
             dummy->mNumChildren = 1;
             dummy->mChildren = new aiNode *[dummy->mNumChildren];
             dummy->mChildren[0] = real;
+
+            for (unsigned int i = 0; i < real->mParent->mNumChildren; ++i)
+                if (real->mParent->mChildren[i] == real)
+                    real->mParent->mChildren[i] = dummy;
 
             // the transformation matrix of the dummy node is the identity
 
@@ -831,14 +831,14 @@ void IRRImporter::GenerateGraph(Node *root, aiNode *rootOut, aiScene *scene,
     rootOut->mNumChildren = (unsigned int)root->children.size();
     if (rootOut->mNumChildren) {
 
-        rootOut->mChildren = new aiNode *[rootOut->mNumChildren];
+        rootOut->mChildren = new aiNode *[rootOut->mNumChildren]();
         for (unsigned int i = 0; i < rootOut->mNumChildren; ++i) {
 
             auto node = std::make_unique<aiNode>();
             node->mParent = rootOut;
-            GenerateGraph(root->children[i].get(), node.get(), scene, batch, meshes,
-                    anims, attach, materials, defMatIdx);
             rootOut->mChildren[i] = node.release();
+            GenerateGraph(root->children[i].get(), rootOut->mChildren[i], scene, batch, meshes,
+                    anims, attach, materials, defMatIdx);
         }
     }
 }
@@ -1268,7 +1268,7 @@ void IRRImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
     batch.LoadAll();
 
     // Allocate a temporary scene data structure
-    aiScene *tempScene = new aiScene();
+    auto tempScene = std::make_unique<aiScene>();
     tempScene->mRootNode = new aiNode();
     tempScene->mRootNode->mName.Set("<IRRRoot>");
 
@@ -1277,6 +1277,7 @@ void IRRImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
         tempScene->mNumCameras = (unsigned int)cameras.size();
         tempScene->mCameras = new aiCamera *[tempScene->mNumCameras];
         ::memcpy(tempScene->mCameras, &cameras[0], sizeof(void *) * tempScene->mNumCameras);
+        cameras.clear();
     }
 
     // Copy the light sources to the output array
@@ -1284,6 +1285,7 @@ void IRRImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
         tempScene->mNumLights = (unsigned int)lights.size();
         tempScene->mLights = new aiLight *[tempScene->mNumLights];
         ::memcpy(tempScene->mLights, &lights[0], sizeof(void *) * tempScene->mNumLights);
+        lights.clear();
     }
 
     // temporary data
@@ -1300,12 +1302,12 @@ void IRRImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
     // Now process our scene-graph recursively: generate final
     // meshes and generate animation channels for all nodes.
     unsigned int defMatIdx = UINT_MAX;
-    GenerateGraph(root.get(), tempScene->mRootNode, tempScene,
+    GenerateGraph(root.get(), tempScene->mRootNode, tempScene.get(),
             batch, meshes, anims, attach, materials, defMatIdx);
 
     if (!anims.empty()) {
         tempScene->mNumAnimations = 1;
-        tempScene->mAnimations = new aiAnimation *[tempScene->mNumAnimations];
+        tempScene->mAnimations = std::make_unique<aiAnimation *[]>(tempScene->mNumAnimations).release();
         aiAnimation *an = tempScene->mAnimations[0] = new aiAnimation();
 
         // ***********************************************************
@@ -1340,7 +1342,7 @@ void IRRImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
 
     //  Now merge all sub scenes and attach them to the correct
     //  attachment points in the scenegraph.
-    SceneCombiner::MergeScenes(&pScene, tempScene, attach,
+    SceneCombiner::MergeScenes(&pScene, tempScene.release(), attach,
             AI_INT_MERGE_SCENE_GEN_UNIQUE_NAMES | (!configSpeedFlag ? (AI_INT_MERGE_SCENE_GEN_UNIQUE_NAMES_IF_NECESSARY | AI_INT_MERGE_SCENE_GEN_UNIQUE_MATNAMES) :
                                                                       0));
 

@@ -56,6 +56,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 // other headers
 #include <memory>
+#include <array>
 
 namespace Assimp {
 
@@ -85,6 +86,17 @@ namespace Assimp {
             }
 
             return props[idx];
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Property instance must carry at least one value (Kulling-week empty-prop class).
+        const PLY::PropertyInstance::ValueUnion &GetPropertyFront(
+                const std::vector<PLY::PropertyInstance> &props, int idx) {
+            const PLY::PropertyInstance &pi = GetProperty(props, idx);
+            if (pi.avList.empty()) {
+                throw DeadlyImportError("Invalid .ply file: Empty property value");
+            }
+            return pi.avList.front();
         }
 
         // ------------------------------------------------------------------------------------------------
@@ -124,7 +136,7 @@ namespace Assimp {
                 case EDT_Short:
                     return static_cast<ai_real>(val.iInt + (0xFFFF / 2)) / static_cast<ai_real>(0xFFFF);
                 case EDT_UInt:
-                    return static_cast<ai_real>(val.iUInt) / static_cast<ai_real>(0xFFFF);
+                    return static_cast<ai_real>(val.iUInt) / static_cast<ai_real>(0xFFFFFFFFu);
                 case EDT_Int:
                     return (static_cast<ai_real>(val.iInt) / static_cast<ai_real>(0xFF)) + 0.5f;
                 default:
@@ -143,26 +155,26 @@ namespace Assimp {
             if (NotSet == positions[0]) {
                 clrOut->r = 0.0f;
             } else {
-                clrOut->r = NormalizeColorValue(GetProperty(avList, positions[0]).avList.front(), types[0]);
+                clrOut->r = NormalizeColorValue(GetPropertyFront(avList, static_cast<int>(positions[0])), types[0]);
             }
 
             if (NotSet == positions[1]) {
                 clrOut->g = 0.0f;
             } else {
-                clrOut->g = NormalizeColorValue(GetProperty(avList, positions[1]).avList.front(), types[1]);
+                clrOut->g = NormalizeColorValue(GetPropertyFront(avList, static_cast<int>(positions[1])), types[1]);
             }
 
             if (NotSet == positions[2]) {
                 clrOut->b = 0.0f;
             } else {
-                clrOut->b = NormalizeColorValue(GetProperty(avList, positions[2]).avList.front(), types[2]);
+                clrOut->b = NormalizeColorValue(GetPropertyFront(avList, static_cast<int>(positions[2])), types[2]);
             }
 
             // assume 1.0 for the alpha channel ifit is not set
             if (NotSet == positions[3]) {
                 clrOut->a = 1.0f;
             } else {
-                clrOut->a = NormalizeColorValue(GetProperty(avList, positions[3]).avList.front(), types[3]);
+                clrOut->a = NormalizeColorValue(GetPropertyFront(avList, static_cast<int>(positions[3])), types[3]);
             }
         }
 
@@ -303,11 +315,26 @@ namespace Assimp {
         pScene->mMeshes = new aiMesh *[pScene->mNumMeshes];
         pScene->mMeshes[0] = mGeneratedMesh;
 
+        // Name mesh from file stem (Assimp info / tooling); PLY has no mesh names.
+        {
+            std::string::size_type slash = pFile.find_last_of("/\\");
+            std::string stem = (slash == std::string::npos) ? pFile : pFile.substr(slash + 1);
+            const std::string::size_type dot = stem.find_last_of('.');
+            if (dot != std::string::npos) {
+                stem.resize(dot);
+            }
+            if (stem.empty()) {
+                stem = "PLY";
+            }
+            mGeneratedMesh->mName.Set(stem);
+        }
+
         // Move the mesh ownership into the scene instance
         mGeneratedMesh = nullptr;
 
         // generate a simple node structure
         pScene->mRootNode = new aiNode();
+        pScene->mRootNode->mName.Set("<PLYRoot>");
         pScene->mRootNode->mNumMeshes = pScene->mNumMeshes;
         pScene->mRootNode->mMeshes = new unsigned int[pScene->mNumMeshes];
 
@@ -320,20 +347,39 @@ namespace Assimp {
         ai_assert(nullptr != pcElement);
         ai_assert(nullptr != instElement);
 
-        ai_uint aiPositions[3] = { NotSet, NotSet, NotSet };
-        EDataType aiTypes[3] = { EDT_Char, EDT_Char, EDT_Char };
+        std::array<ai_uint, 3> aiPositions{{ NotSet, NotSet, NotSet }};
+        std::array<EDataType, 3> aiTypes{{ EDT_Char, EDT_Char, EDT_Char }};
 
-        ai_uint aiNormal[3] = { NotSet, NotSet, NotSet };
-        EDataType aiNormalTypes[3] = { EDT_Char, EDT_Char, EDT_Char };
+        std::array<ai_uint, 3> aiNormal{{ NotSet, NotSet, NotSet }};
+        std::array<EDataType, 3> aiNormalTypes{{ EDT_Char, EDT_Char, EDT_Char }};
 
-        unsigned int aiColors[4] = { NotSet, NotSet, NotSet, NotSet };
-        EDataType aiColorsTypes[4] = { EDT_Char, EDT_Char, EDT_Char, EDT_Char };
+        std::array<unsigned int, 4> aiColors{{ NotSet, NotSet, NotSet, NotSet }};
+        std::array<EDataType, 4> aiColorsTypes{{ EDT_Char, EDT_Char, EDT_Char, EDT_Char }};
 
-        unsigned int aiTexcoord[2] = { NotSet, NotSet };
-        EDataType aiTexcoordTypes[2] = { EDT_Char, EDT_Char };
+        std::array<unsigned int, 2> aiTexcoord{{ NotSet, NotSet }};
+        std::array<EDataType, 2> aiTexcoordTypes{{ EDT_Char, EDT_Char }};
+
+        // GAUSSIAN PROPERTIES
+        std::array<unsigned int, 3> aiGaussianDC{{ NotSet, NotSet, NotSet }};
+        std::array<PLY::EDataType, 3> aiGaussianDCTypes{{ EDT_Char, EDT_Char, EDT_Char }};
+
+        std::array<unsigned int, 45> aiGaussianRest;
+        aiGaussianRest.fill(NotSet);
+        std::array<PLY::EDataType, 45> aiGaussianRestTypes;
+        aiGaussianRestTypes.fill(EDT_Char);
+
+        std::array<unsigned int, 3> aiGaussianScale{{ NotSet, NotSet, NotSet }};
+        std::array<PLY::EDataType, 3> aiGaussianScaleTypes{{ EDT_Char, EDT_Char, EDT_Char }};
+
+        std::array<unsigned int, 4> aiGaussianRot{{ NotSet, NotSet, NotSet, NotSet }};
+        std::array<PLY::EDataType, 4> aiGaussianRotTypes{{ EDT_Char, EDT_Char, EDT_Char, EDT_Char }};
+
+        unsigned int aiGaussianOpacity = NotSet;
+        PLY::EDataType aiGaussianOpacityType = EDT_Char;
 
         // now check whether which normal components are available
-        unsigned int _a(0), cnt(0);
+        unsigned int _a{0};
+        unsigned int cnt{0};
         for (auto a = pcElement->alProperties.begin(); a != pcElement->alProperties.end(); ++a, ++_a) {
             if (a->bIsList) {
                 continue;
@@ -391,26 +437,75 @@ namespace Assimp {
                 ++cnt;
                 aiTexcoord[1] = _a;
                 aiTexcoordTypes[1] = a->eType;
+            } else if(PLY::EST_GaussianDC0 == a->Semantic) { // Gaussian's properties
+                ++cnt;
+                aiGaussianDC[0] = _a;
+                aiGaussianDCTypes[0] = a->eType;
+            } else if(PLY::EST_GaussianDC1 == a->Semantic) {
+                ++cnt;
+                aiGaussianDC[1] = _a;
+                aiGaussianDCTypes[1] = a->eType;
+            } else if(PLY::EST_GaussianDC2 == a->Semantic) {
+                ++cnt;
+                aiGaussianDC[2] = _a;
+                aiGaussianDCTypes[2] = a->eType;
+            } else if(PLY::EST_GaussianRest >= a->Semantic && PLY::EST_GaussianRestFinal <= a->Semantic) {
+                ++cnt;
+                unsigned int idx = a->Semantic - PLY::EST_GaussianRest;
+                aiGaussianRest[idx] = _a;
+                aiGaussianRestTypes[idx] = a->eType;
+            } else if(PLY::EST_GaussianScale0 == a->Semantic) {
+                ++cnt;
+                aiGaussianScale[0] = _a;
+                aiGaussianScaleTypes[0] = a->eType;
+            } else if(PLY::EST_GaussianScale1 == a->Semantic) {
+                ++cnt;
+                aiGaussianScale[1] = _a;
+                aiGaussianScaleTypes[1] = a->eType;
+            } else if(PLY::EST_GaussianScale2 == a->Semantic) {
+                ++cnt;
+                aiGaussianScale[2] = _a;
+                aiGaussianScaleTypes[2] = a->eType;
+            } else if(PLY::EST_GaussianRot0 == a->Semantic) {
+                ++cnt;
+                aiGaussianRot[0] = _a;
+                aiGaussianRotTypes[0] = a->eType;
+            } else if(PLY::EST_GaussianRot1 == a->Semantic) {
+                ++cnt;
+                aiGaussianRot[1] = _a;
+                aiGaussianRotTypes[1] = a->eType;
+            } else if(PLY::EST_GaussianRot2 == a->Semantic) {
+                ++cnt;
+                aiGaussianRot[2] = _a;
+                aiGaussianRotTypes[2] = a->eType;
+            } else if(PLY::EST_GaussianRot3 == a->Semantic) {
+                ++cnt;
+                aiGaussianRot[3] = _a;
+                aiGaussianRotTypes[3] = a->eType;
+            } else if(PLY::EST_Opacity == a->Semantic) {
+                ++cnt;
+                aiGaussianOpacity = _a;
+                aiGaussianOpacityType = a->eType;
             }
         }
 
-        // check whether we have a valid source for the vertex data
+        // Check whether we have a valid source for the vertex data
         if (0 != cnt) {
             // Position
             aiVector3D vOut;
             if (NotSet != aiPositions[0]) {
                 vOut.x = PropertyInstance::ConvertTo<ai_real>(
-                        GetProperty(instElement->alProperties, aiPositions[0]).avList.front(), aiTypes[0]);
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiPositions[0])), aiTypes[0]);
             }
 
             if (NotSet != aiPositions[1]) {
                 vOut.y = PropertyInstance::ConvertTo<ai_real>(
-                        GetProperty(instElement->alProperties, aiPositions[1]).avList.front(), aiTypes[1]);
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiPositions[1])), aiTypes[1]);
             }
 
             if (NotSet != aiPositions[2]) {
                 vOut.z = PropertyInstance::ConvertTo<ai_real>(
-                        GetProperty(instElement->alProperties, aiPositions[2]).avList.front(), aiTypes[2]);
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiPositions[2])), aiTypes[2]);
             }
 
             // Normals
@@ -418,19 +513,19 @@ namespace Assimp {
             bool haveNormal = false;
             if (NotSet != aiNormal[0]) {
                 nOut.x = PropertyInstance::ConvertTo<ai_real>(
-                        GetProperty(instElement->alProperties, aiNormal[0]).avList.front(), aiNormalTypes[0]);
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiNormal[0])), aiNormalTypes[0]);
                 haveNormal = true;
             }
 
             if (NotSet != aiNormal[1]) {
                 nOut.y = PropertyInstance::ConvertTo<ai_real>(
-                        GetProperty(instElement->alProperties, aiNormal[1]).avList.front(), aiNormalTypes[1]);
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiNormal[1])), aiNormalTypes[1]);
                 haveNormal = true;
             }
 
             if (NotSet != aiNormal[2]) {
                 nOut.z = PropertyInstance::ConvertTo<ai_real>(
-                        GetProperty(instElement->alProperties, aiNormal[2]).avList.front(), aiNormalTypes[2]);
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiNormal[2])), aiNormalTypes[2]);
                 haveNormal = true;
             }
 
@@ -438,25 +533,22 @@ namespace Assimp {
             aiColor4D cOut;
             bool haveColor = false;
             if (NotSet != aiColors[0]) {
-                cOut.r = NormalizeColorValue(GetProperty(instElement->alProperties,
-                                                    aiColors[0])
-                                                    .avList.front(),
+                cOut.r = NormalizeColorValue(
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiColors[0])),
                         aiColorsTypes[0]);
                 haveColor = true;
             }
 
             if (NotSet != aiColors[1]) {
-                cOut.g = NormalizeColorValue(GetProperty(instElement->alProperties,
-                                                    aiColors[1])
-                                                    .avList.front(),
+                cOut.g = NormalizeColorValue(
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiColors[1])),
                         aiColorsTypes[1]);
                 haveColor = true;
             }
 
             if (NotSet != aiColors[2]) {
-                cOut.b = NormalizeColorValue(GetProperty(instElement->alProperties,
-                                                    aiColors[2])
-                                                    .avList.front(),
+                cOut.b = NormalizeColorValue(
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiColors[2])),
                         aiColorsTypes[2]);
                 haveColor = true;
             }
@@ -465,9 +557,8 @@ namespace Assimp {
             if (NotSet == aiColors[3]) {
                 cOut.a = 1.0;
             } else {
-                cOut.a = NormalizeColorValue(GetProperty(instElement->alProperties,
-                                                    aiColors[3])
-                                                    .avList.front(),
+                cOut.a = NormalizeColorValue(
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiColors[3])),
                         aiColorsTypes[3]);
 
                 haveColor = true;
@@ -479,14 +570,99 @@ namespace Assimp {
             bool haveTextureCoords = false;
             if (NotSet != aiTexcoord[0]) {
                 tOut.x = PropertyInstance::ConvertTo<ai_real>(
-                        GetProperty(instElement->alProperties, aiTexcoord[0]).avList.front(), aiTexcoordTypes[0]);
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiTexcoord[0])), aiTexcoordTypes[0]);
                 haveTextureCoords = true;
             }
 
             if (NotSet != aiTexcoord[1]) {
                 tOut.y = PropertyInstance::ConvertTo<ai_real>(
-                        GetProperty(instElement->alProperties, aiTexcoord[1]).avList.front(), aiTexcoordTypes[1]);
+                        GetPropertyFront(instElement->alProperties, static_cast<int>(aiTexcoord[1])), aiTexcoordTypes[1]);
                 haveTextureCoords = true;
+            }
+            
+            // Gaussian's Properties
+            aiVector3D g_dcOut;
+            bool haveGaussianDC = false;
+            if (NotSet != aiGaussianDC[0]) {
+                g_dcOut.x = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianDC[0]).avList.front(), aiGaussianDCTypes[0]);
+                haveGaussianDC = true;
+            }
+
+            if (NotSet != aiGaussianDC[1]) {
+                g_dcOut.y = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianDC[1]).avList.front(), aiGaussianDCTypes[1]);
+                haveGaussianDC = true;
+            }
+
+            if (NotSet != aiGaussianDC[2]) {
+                g_dcOut.z = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianDC[2]).avList.front(), aiGaussianDCTypes[2]);
+                haveGaussianDC = true;
+            }
+
+            ai_real g_restOut[45];
+            bool haveGaussianRest = false;
+            for(int i = 0; i < 45; ++i){
+                if (NotSet != aiGaussianRest[i]) {
+                    g_restOut[i] = PropertyInstance::ConvertTo<ai_real>(
+                        GetProperty(instElement->alProperties, aiGaussianRest[i]).avList.front(), aiGaussianRestTypes[i]);
+                    haveGaussianRest = true;
+                }
+            }
+
+            aiVector3D g_scalOut;
+            bool haveGaussianScal = false;
+            if (NotSet != aiGaussianScale[0]) {
+                g_scalOut.x = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianScale[0]).avList.front(), aiGaussianScaleTypes[0]);
+                haveGaussianScal = true;
+            }
+
+            if (NotSet != aiGaussianScale[1]) {
+                g_scalOut.y = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianScale[1]).avList.front(), aiGaussianScaleTypes[1]);
+                haveGaussianScal = true;
+            }
+
+            if (NotSet != aiGaussianScale[2]) {
+                g_scalOut.z = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianScale[2]).avList.front(), aiGaussianScaleTypes[2]);
+                haveGaussianScal = true;
+            }
+
+            aiColor4D g_rotOut;
+            bool haveGaussianRot = false;
+            if (NotSet != aiGaussianRot[0]) {
+                g_rotOut.r = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianRot[0]).avList.front(), aiGaussianRotTypes[0]);
+                haveGaussianRot = true;
+            }
+
+            if (NotSet != aiGaussianRot[1]) {
+                g_rotOut.g = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianRot[1]).avList.front(), aiGaussianRotTypes[1]);
+                haveGaussianRot = true;
+            }
+
+            if (NotSet != aiGaussianRot[2]) {
+                g_rotOut.b = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianRot[2]).avList.front(), aiGaussianRotTypes[2]);
+                haveGaussianRot = true;
+            }
+
+            if (NotSet != aiGaussianRot[3]) {
+                    g_rotOut.a = PropertyInstance::ConvertTo<ai_real>(
+                        GetProperty(instElement->alProperties, aiGaussianRot[3]).avList.front(), aiGaussianRotTypes[3]);
+                    haveGaussianRot = true;
+            }
+
+            ai_real g_opacityOut = 0.0f;
+            bool haveGaussianOpacity = false;
+            if(NotSet != aiGaussianOpacity){
+                g_opacityOut = PropertyInstance::ConvertTo<ai_real>(
+                    GetProperty(instElement->alProperties, aiGaussianOpacity).avList.front(), aiGaussianOpacityType);
+                haveGaussianOpacity = true;
             }
 
             // create aiMesh if needed
@@ -523,6 +699,39 @@ namespace Assimp {
                     mGeneratedMesh->mTextureCoords[0] = new aiVector3D[mGeneratedMesh->mNumVertices];
                 }
                 mGeneratedMesh->mTextureCoords[0][pos] = tOut;
+            }
+
+            if (haveGaussianDC) {
+                if (nullptr == mGeneratedMesh->mGaussianDC)
+                    mGeneratedMesh->mGaussianDC = new aiVector3D[mGeneratedMesh->mNumVertices];
+                mGeneratedMesh->mGaussianDC[pos] = g_dcOut;
+            }
+
+            if (haveGaussianRest) {
+                    if (nullptr == mGeneratedMesh->mGaussianRest)
+                        mGeneratedMesh->mGaussianRest = new ai_real[mGeneratedMesh->mNumVertices * 45];
+                    unsigned int initPos = pos * 45;
+                    for(int i = 0; i < 45; ++i){
+                        mGeneratedMesh->mGaussianRest[initPos + i] = g_restOut[i];
+                    }
+            }
+
+            if (haveGaussianScal) {
+                if (nullptr == mGeneratedMesh->mGaussianScal)
+                    mGeneratedMesh->mGaussianScal = new aiVector3D[mGeneratedMesh->mNumVertices];
+                mGeneratedMesh->mGaussianScal[pos] = g_scalOut;
+            }
+
+            if (haveGaussianRot) {
+                if (nullptr == mGeneratedMesh->mGaussianRot)
+                    mGeneratedMesh->mGaussianRot = new aiColor4D[mGeneratedMesh->mNumVertices];
+                mGeneratedMesh->mGaussianRot[pos] = g_rotOut;
+            }
+
+            if(haveGaussianOpacity){
+                if(nullptr == mGeneratedMesh->mGaussianOpacity)
+                    mGeneratedMesh->mGaussianOpacity = new ai_real[mGeneratedMesh->mNumVertices];
+                mGeneratedMesh->mGaussianOpacity[pos] = g_opacityOut;
             }
         }
     }
@@ -613,7 +822,11 @@ namespace Assimp {
                             GetProperty(instElement->alProperties, iProperty).avList.begin();
 
                     for (unsigned int a = 0; a < iNum; ++a, ++p) {
-                        mGeneratedMesh->mFaces[pos].mIndices[a] = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
+                        const unsigned int vi = PropertyInstance::ConvertTo<unsigned int>(*p, eType);
+                        if (vi >= mGeneratedMesh->mNumVertices) {
+                            throw DeadlyImportError("Invalid .ply file: Face vertex index out of range");
+                        }
+                        mGeneratedMesh->mFaces[pos].mIndices[a] = vi;
                     }
                 }
 
@@ -623,8 +836,19 @@ namespace Assimp {
                     // should be 6 coords
                     auto p = GetProperty(instElement->alProperties, iTextureCoord).avList.begin();
                     if ((iNum / 3) == 2) { // X Y coord
+                        if (iNum > mGeneratedMesh->mFaces[pos].mNumIndices * 2) {
+                            throw DeadlyImportError("Invalid .ply file: Too many texture coordinates for face");
+                        }
                         for (unsigned int a = 0; a < iNum; ++a, ++p) {
-                            unsigned int vindex = mGeneratedMesh->mFaces[pos].mIndices[a / 2];
+                            // The texture-coordinate list length is independent of the
+                            // vertex-index list length, so a / 2 may run past the face's
+                            // index array (which may even be absent). Bound it before use.
+                            const unsigned int faceIndexPos = a / 2;
+                            if (mGeneratedMesh->mFaces[pos].mIndices == nullptr ||
+                                    faceIndexPos >= mGeneratedMesh->mFaces[pos].mNumIndices) {
+                                continue;
+                            }
+                            unsigned int vindex = mGeneratedMesh->mFaces[pos].mIndices[faceIndexPos];
                             if (vindex < mGeneratedMesh->mNumVertices) {
                                 if (mGeneratedMesh->mTextureCoords[0] == nullptr) {
                                     mGeneratedMesh->mNumUVComponents[0] = 2;
@@ -676,12 +900,18 @@ namespace Assimp {
                 aiTable[1] = p;
                 continue;
             }
+            if (aiTable[0] < 0 || aiTable[1] < 0 || p < 0 ||
+                    static_cast<unsigned int>(aiTable[0]) >= mGeneratedMesh->mNumVertices ||
+                    static_cast<unsigned int>(aiTable[1]) >= mGeneratedMesh->mNumVertices ||
+                    static_cast<unsigned int>(p) >= mGeneratedMesh->mNumVertices) {
+                throw DeadlyImportError("Invalid .ply file: Triangle-strip vertex index out of range");
+            }
             aiFace face;
             face.mNumIndices = 3;
             face.mIndices = new unsigned int[3];
-            face.mIndices[0] = aiTable[0];
-            face.mIndices[1] = aiTable[1];
-            face.mIndices[2] = p;
+            face.mIndices[0] = static_cast<unsigned int>(aiTable[0]);
+            face.mIndices[1] = static_cast<unsigned int>(aiTable[1]);
+            face.mIndices[2] = static_cast<unsigned int>(p);
             if (flip) {
                 std::swap(face.mIndices[0], face.mIndices[1]);
             }
@@ -821,7 +1051,8 @@ namespace Assimp {
                 // handle phong power and shading mode
                 int iMode = aiShadingMode_Gouraud;
                 if (0xFFFFFFFF != iPhong) {
-                    ai_real fSpec = PropertyInstance::ConvertTo<ai_real>(GetProperty((*i).alProperties, iPhong).avList.front(), ePhong);
+                    ai_real fSpec = PropertyInstance::ConvertTo<ai_real>(
+                            GetPropertyFront((*i).alProperties, static_cast<int>(iPhong)), ePhong);
 
                     // if shininess is 0 (and the pow() calculation would therefore always
                     // become 1, not depending on the angle), use gouraud lighting
@@ -837,7 +1068,8 @@ namespace Assimp {
 
                 // handle opacity
                 if (0xFFFFFFFF != iOpacity) {
-                    ai_real fOpacity = PropertyInstance::ConvertTo<ai_real>(GetProperty((*i).alProperties, iPhong).avList.front(), eOpacity);
+                    ai_real fOpacity = PropertyInstance::ConvertTo<ai_real>(
+                            GetPropertyFront((*i).alProperties, static_cast<int>(iOpacity)), eOpacity);
                     pcHelper->AddProperty<ai_real>(&fOpacity, 1, AI_MATKEY_OPACITY);
                 }
 

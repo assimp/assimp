@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AbstractImportExportBase.h"
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
+#include <assimp/material.h>
 #include <assimp/Exporter.hpp>
 #include <assimp/Importer.hpp>
 
@@ -79,6 +80,18 @@ public:
 
 TEST_F(utPLYImportExport, importTest_Success) {
     EXPECT_TRUE(importerTest());
+}
+
+TEST_F(utPLYImportExport, defaultMaterialIsNamed) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/PLY/cube.ply", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_GE(scene->mNumMaterials, 1u);
+    aiString name;
+    EXPECT_EQ(AI_SUCCESS, scene->mMaterials[0]->Get(AI_MATKEY_NAME, name));
+    EXPECT_STREQ(AI_DEFAULT_MATERIAL_NAME, name.C_Str());
+    EXPECT_STREQ("cube", scene->mMeshes[0]->mName.C_Str());
+    EXPECT_STREQ("<PLYRoot>", scene->mRootNode->mName.C_Str());
 }
 
 #ifndef ASSIMP_BUILD_NO_EXPORT
@@ -281,4 +294,78 @@ TEST_F(utPLYImportExport, parseInvalidDoubleCustomProperty) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data), 0);
     EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utPLYImportExport, parseInvalidFaceTexcoordCount) {
+    const char data[] = "ply\n"
+                        "format ascii 1.0\n"
+                        "element vertex 3\n"
+                        "property float x\n"
+                        "property float y\n"
+                        "property float z\n"
+                        "element face 1\n"
+                        "property list uchar int vertex_index\n"
+                        "property list uchar float texcoord\n"
+                        "end_header\n"
+                        "0.0 0.0 0.0\n"
+                        "1.0 0.0 0.0\n"
+                        "0.0 1.0 0.0\n"
+                        "1 0 6 0.0 0.0 1.0 0.0 0.0 1.0\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data), 0);
+    EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utPLYImportExport, parseQuadFaceTexcoordCount) {
+    const char data[] = "ply\n"
+                        "format ascii 1.0\n"
+                        "element vertex 4\n"
+                        "property float x\n"
+                        "property float y\n"
+                        "property float z\n"
+                        "element face 1\n"
+                        "property list uchar int vertex_index\n"
+                        "property list uchar float texcoord\n"
+                        "end_header\n"
+                        "0.0 0.0 0.0\n"
+                        "1.0 0.0 0.0\n"
+                        "1.0 1.0 0.0\n"
+                        "0.0 1.0 0.0\n"
+                        "4 0 1 2 3 8 0.0 0.0 1.0 0.0 1.0 1.0 0.0 1.0\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data), 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_TRUE(scene->mMeshes[0]->HasTextureCoords(0));
+}
+
+TEST_F(utPLYImportExport, uintVertexColorsAreNormalizedToUnitRange) {
+    // uint / uint32 color channels must be divided by 2^32-1, not by 0xFFFF
+    // (that divisor belongs to ushort). A full-range red channel must land at 1.
+    static const char data[] =
+            "ply\n"
+            "format ascii 1.0\n"
+            "element vertex 1\n"
+            "property float x\n"
+            "property float y\n"
+            "property float z\n"
+            "property uint red\n"
+            "property uint green\n"
+            "property uint blue\n"
+            "element face 0\n"
+            "end_header\n"
+            "0 0 0 4294967295 2147483648 0\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    ASSERT_NE(nullptr, scene->mMeshes[0]->mColors[0]);
+
+    const aiColor4D &c = scene->mMeshes[0]->mColors[0][0];
+    EXPECT_NEAR(1.0f, c.r, 1e-5f);
+    EXPECT_NEAR(0.5f, c.g, 1e-5f);
+    EXPECT_NEAR(0.0f, c.b, 1e-5f);
 }

@@ -724,10 +724,10 @@ void ParseVectorDataArray(std::vector<aiVector3D>& out, const Element& el)
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    if (dim > AI_MAX_ALLOC(aiVector3D)) {
+    if (dim > AI_MAX_ALLOC(float)) {
         ParseError("vector data array dimension is too large",&el);
     }
-    out.reserve(dim);
+    out.reserve(dim / 3);
 
     const Scope& scope = GetRequiredScope(el);
     const Element& a = GetRequiredElement(scope,"a",&el);
@@ -822,10 +822,10 @@ void ParseVectorDataArray(std::vector<aiColor4D>& out, const Element& el)
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    if (dim > AI_MAX_ALLOC(aiColor4D)) {
+    if (dim > AI_MAX_ALLOC(float)) {
         ParseError("color data array dimension is too large",&el);
     }
-    out.reserve(dim);
+    out.reserve(dim / 4);
 
     const Scope& scope = GetRequiredScope(el);
     const Element& a = GetRequiredElement(scope,"a",&el);
@@ -911,10 +911,10 @@ void ParseVectorDataArray(std::vector<aiVector2D>& out, const Element& el) {
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    if (dim > AI_MAX_ALLOC(aiVector2D)) {
+    if (dim > AI_MAX_ALLOC(float)) {
         ParseError("UV data array dimension is too large",&el);
     }
-    out.reserve(dim);
+    out.reserve(dim / 2);
 
     const Scope& scope = GetRequiredScope(el);
     const Element& a = GetRequiredElement(scope,"a",&el);

@@ -186,9 +186,7 @@ void X3DGeoHelper::coordIdx_str2faces_arr(const std::vector<int32_t> &pCoordIdx,
     return;
 
 mg_m_err:
-    for (size_t i = 0, i_e = pFaces.size(); i < i_e; i++)
-        delete[] pFaces.at(i).mIndices;
-
+    // aiFace frees its indices itself.
     pFaces.clear();
 }
 
@@ -233,9 +231,7 @@ void X3DGeoHelper::coordIdx_str2lines_arr(const std::vector<int32_t> &pCoordIdx,
     return;
 
 mg_m_err:
-    for (size_t i = 0, i_e = pFaces.size(); i < i_e; i++)
-        delete[] pFaces[i].mIndices;
-
+    // aiFace frees its indices itself.
     pFaces.clear();
 }
 

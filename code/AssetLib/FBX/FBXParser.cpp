@@ -724,7 +724,7 @@ void ParseVectorDataArray(std::vector<aiVector3D>& out, const Element& el)
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    if (dim > AI_MAX_ALLOC(float)) {
+    if (dim / 3 > AI_MAX_ALLOC(aiVector3D)) {
         ParseError("vector data array dimension is too large",&el);
     }
     out.reserve(dim / 3);
@@ -822,7 +822,7 @@ void ParseVectorDataArray(std::vector<aiColor4D>& out, const Element& el)
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    if (dim > AI_MAX_ALLOC(float)) {
+    if (dim / 4 > AI_MAX_ALLOC(aiColor4D)) {
         ParseError("color data array dimension is too large",&el);
     }
     out.reserve(dim / 4);
@@ -911,7 +911,7 @@ void ParseVectorDataArray(std::vector<aiVector2D>& out, const Element& el) {
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    if (dim > AI_MAX_ALLOC(float)) {
+    if (dim / 2 > AI_MAX_ALLOC(aiVector2D)) {
         ParseError("UV data array dimension is too large",&el);
     }
     out.reserve(dim / 2);

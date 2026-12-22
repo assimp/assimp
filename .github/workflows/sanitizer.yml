@@ -14,13 +14,17 @@ jobs:
     name: adress-sanitizer
     runs-on: ubuntu-latest
     steps:
+    - name: ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: sanitizer-asan
     - uses: actions/checkout@v7
-    - uses: lukka/get-cmake@latest    
+    - uses: lukka/get-cmake@latest
     - uses: lukka/set-shell-env@v1
       with:
         CXX: clang++
         CC: clang
-    
+
     - name: configure and build
       uses: lukka/run-cmake@v3
       with:
@@ -38,13 +42,17 @@ jobs:
     name: undefined-behavior-sanitizer
     runs-on: ubuntu-latest
     steps:
+    - name: ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: sanitizer-ubsan
     - uses: actions/checkout@v7
-    - uses: lukka/get-cmake@latest    
+    - uses: lukka/get-cmake@latest
     - uses: lukka/set-shell-env@v1
       with:
         CXX: clang++
         CC: clang
-    
+
     - name: configure and build
       uses: lukka/run-cmake@v3
       with:

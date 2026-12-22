@@ -200,15 +200,21 @@ inline uint64_t strtoul10_64( const char* in, const char** out=0, unsigned int* 
             break;
         }
 
-        const uint64_t new_value = ( value * (uint64_t) 10 ) + ( (uint64_t) ( *in - '0' ) );
+        const uint64_t digit = static_cast<uint64_t>( *in - '0' );
 
         // numeric overflow, we rely on you
-        if ( new_value < value ) {
+        if ( value > ( std::numeric_limits<uint64_t>::max() - digit ) / 10 ) {
             ASSIMP_LOG_WARN( "Converting the string \"", in, "\" into a value resulted in overflow." );
+            if ( out ) { /* skip to end */
+                while ( *in >= '0' && *in <= '9' ) {
+                    ++in;
+                }
+                *out = in;
+            }
             return 0;
         }
 
-        value = new_value;
+        value = ( value * 10 ) + digit;
 
         ++in;
         ++cur;
@@ -376,7 +382,17 @@ inline const char* fast_atoreal_move(const char* c, Real& out, bool check_comma 
         // The reason float constants are used here is that we've seen cases where compilers
         // would perform such casts on compile-time constants at runtime, which would be
         // bad considering how frequently fast_atoreal_move<float> is called in Assimp.
-        const uint64_t expDigits = strtoul10_64<ExceptionType>(c, &c);
+        const char *expStart = c;
+        uint64_t expDigits = strtoul10_64<ExceptionType>(c, &c);
+        if (expDigits == 0) {
+            // strtoul10_64 returns 0 on overflow, but a huge exponent must still overflow or underflow.
+            for (const char *d = expStart; d != c; ++d) {
+                if (*d != '0') {
+                    expDigits = std::numeric_limits<uint64_t>::max();
+                    break;
+                }
+            }
+        }
         if (longIntPart) {
             // Apply the exponent before rounding, so e.g. 1 followed by 39 zeros and e-1
             // stays finite as a float. Combine it with the skipped digits first and limit
@@ -385,7 +401,8 @@ inline const char* fast_atoreal_move(const char* c, Real& out, bool check_comma 
             int64_t scale = static_cast<int64_t>(skippedDigits) + (einv ? -exp10 : exp10);
             scale = scale > 100000 ? 100000 : (scale < -100000 ? -100000 : scale);
             skippedDigits = static_cast<int>(scale);
-        } else {
+        } else if (f != static_cast<Real>(0.0)) {
+            // Skip zero: 0 times an infinite power would be NaN.
             Real exp = static_cast<Real>(expDigits);
             if (einv) {
                 exp = -exp;

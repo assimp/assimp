@@ -111,6 +111,7 @@ TEST_F(utX3DImportExport, importX3DIndexedLineSetWithShortPolyline) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFileFromMemory(xml.c_str(), xml.length(), aiProcess_ValidateDataStructure, "x3d");
     EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("faces list is empty"));
 }
 
 TEST_F(utX3DImportExport, importX3DIndexedFaceSetWithEmptyFace) {
@@ -130,6 +131,7 @@ TEST_F(utX3DImportExport, importX3DIndexedFaceSetWithEmptyFace) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFileFromMemory(xml.c_str(), xml.length(), aiProcess_ValidateDataStructure, "x3d");
     EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("faces list is empty"));
 }
 
 TEST_F(utX3DImportExport, importX3DChevyTahoe) {

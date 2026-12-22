@@ -1,0 +1,13 @@
+# Classic Phong materials as many exporters write them.
+newmtl Matte
+Kd 0.6 0.6 0.6
+Ks 0 0 0
+Ni 1
+illum 1
+
+newmtl Glossy
+Kd 0.2 0.3 0.8
+Ks 0.5 0.5 0.5
+Ns 200
+Ni 1.45
+illum 2

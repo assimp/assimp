@@ -1155,22 +1155,30 @@ bool GenerateOpenings(std::vector<TempOpening>& openings,
         MinMaxChooser<IfcVector2>()(vpmin2,vpmax2);
 
         for (size_t f = 0, vi_total = 0, fend = profile_vertcnts.size(); f < fend; ++f) {
+            const unsigned int face_verts = profile_vertcnts[f];
+            if (vi_total >= profile_verts.size() || face_verts > profile_verts.size() - vi_total) {
+                break;
+            }
 
             bool side_flag = true;
             if (!is_2d_source) {
+                if (face_verts < 3) {
+                    vi_total += face_verts;
+                    continue;
+                }
                 const IfcVector3 face_nor = ((profile_verts[vi_total+2] - profile_verts[vi_total]) ^
                     (profile_verts[vi_total+1] - profile_verts[vi_total])).Normalize();
 
                 const IfcFloat abs_dot_face_nor = std::abs(nor * face_nor);
                 if (abs_dot_face_nor < 0.9) {
-                    vi_total += profile_vertcnts[f];
+                    vi_total += face_verts;
                     continue;
                 }
 
                 side_flag = nor * face_nor > 0;
             }
 
-            for (unsigned int vi = 0, vend = profile_vertcnts[f]; vi < vend; ++vi, ++vi_total) {
+            for (unsigned int vi = 0; vi < face_verts; ++vi, ++vi_total) {
                 const IfcVector3& x = profile_verts[vi_total];
 
                 const IfcVector3 v = m * x;

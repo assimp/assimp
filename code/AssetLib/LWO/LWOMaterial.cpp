@@ -567,7 +567,10 @@ void LWOImporter::LoadLWO2Gradient(unsigned int /*size*/, LWO::Texture &tex) {
 
 // ------------------------------------------------------------------------------------------------
 void LWOImporter::LoadLWO2TextureHeader(unsigned int size, LWO::Texture &tex) {
-    LE_NCONST uint8_t *const end = mFileBuffer + size;
+    // the declared chunk length is not validated by the callers, so it can
+    // exceed the actual input data; clamp the chunk end to the end of the
+    // file buffer to keep all reads below inside the allocation
+    LE_NCONST uint8_t *const end = std::min(mFileBuffer + size, mFileBufferEnd);
 
     // get the ordinal string
     GetS0(tex.ordinal, size);
@@ -585,6 +588,22 @@ void LWOImporter::LoadLWO2TextureHeader(unsigned int size, LWO::Texture &tex) {
             throw DeadlyImportError("LWO2: Invalid texture header chunk length");
 
         uint8_t *const next = mFileBuffer + head.length;
+        // fixed-size subchunks must fully fit into the remaining input,
+        // otherwise their fields would be read past the end of the buffer
+        unsigned int minLength = 0;
+        switch (head.type) {
+            case AI_LWO_CHAN:
+                minLength = 4;
+                break;
+            case AI_LWO_ENAB:
+                minLength = 2;
+                break;
+            case AI_LWO_OPAC:
+                minLength = 6;
+                break;
+        }
+        if (minLength && (head.length < minLength || mFileBuffer + minLength > end))
+            throw DeadlyImportError("LWO2: Texture header subchunk is truncated");
         switch (head.type) {
             case AI_LWO_CHAN:
                 tex.type = GetU4();

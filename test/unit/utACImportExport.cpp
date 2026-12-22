@@ -151,6 +151,17 @@ TEST(utACImportExport, testFormatDetection) {
     ASSERT_NE(nullptr, scene);
 }
 
+TEST(utACImportExport, importShortTriangleStrip) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/AC/shortTriangleStrip.acc", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+    // The strip surface carries a single vertex reference, so it contributes no triangle. The two
+    // double-sided quads must still be counted and emitted in full.
+    ASSERT_EQ(scene->mNumMeshes, 1u);
+    ASSERT_EQ(scene->mMeshes[0]->mNumFaces, 4u);
+    ASSERT_EQ(scene->mMeshes[0]->mNumVertices, 16u);
+}
+
 TEST(utACImportExport, importDobuleSidedFaces) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/AC/doubleSidedFace.ac", aiProcess_ValidateDataStructure);

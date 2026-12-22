@@ -300,6 +300,7 @@ struct Accessor {
     std::vector<std::string> mParams; // names of the data streams in the accessors. Empty string tells to ignore.
     size_t mSubOffset[4]; // Sub-offset inside the object for the common 4 elements. For a vector, that's XYZ, for a color RGBA and so on.
             // For example, SubOffset[0] denotes which of the values inside the object is the vector X component.
+    bool mHasAlpha; // Whether the param list actually names an A component, so mSubOffset[3] is meaningful.
     std::string mSource; // URL of the source array
     mutable const Data *mData; // Pointer to the source array, if resolved. nullptr else
 
@@ -329,6 +330,7 @@ struct Accessor {
         mStride = 0;
         mData = nullptr;
         mSubOffset[0] = mSubOffset[1] = mSubOffset[2] = mSubOffset[3] = 0;
+        mHasAlpha = false;
     }
 };
 

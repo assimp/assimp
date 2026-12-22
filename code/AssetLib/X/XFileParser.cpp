@@ -669,6 +669,12 @@ void XFileParser::ParseDataObjectMeshMaterialList(Mesh *pMesh) {
     while (pMesh->mFaceMaterials.size() < pMesh->mPosFaces.size())
         pMesh->mFaceMaterials.push_back(pMesh->mFaceMaterials.front());
 
+    // a single material index for a mesh without faces or a duplicate
+    // material list object leaves more per-face material indices than faces;
+    // consumers index mPosFaces with them, so clamp to the actual face count
+    if (pMesh->mFaceMaterials.size() > pMesh->mPosFaces.size())
+        pMesh->mFaceMaterials.resize(pMesh->mPosFaces.size());
+
     // read following data objects
     bool running = true;
     while (running) {

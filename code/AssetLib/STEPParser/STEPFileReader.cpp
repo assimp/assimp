@@ -429,12 +429,18 @@ std::shared_ptr<const EXPRESS::DataType> EXPRESS::DataType::Parse(const char*& i
     else if (*start == '+') {
         ++start;
     }
-    const uint64_t magnitude = strtoul10_64(start,&inout);
     // the most negative value has a magnitude one larger than the most positive value
     const uint64_t max_magnitude = static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) + (neg ? 1 : 0);
-    if (magnitude > max_magnitude) {
-        throw STEP::SyntaxError("integer out of range",line);
+    // check the range digit by digit, strtoul10_64 can wrap around unnoticed for large values
+    uint64_t checked = 0;
+    for (const char* digits = start; *digits >= '0' && *digits <= '9'; ++digits) {
+        const uint64_t digit = static_cast<uint64_t>(*digits - '0');
+        if (checked > (max_magnitude - digit) / 10) {
+            throw STEP::SyntaxError("integer out of range",line);
+        }
+        checked = checked * 10 + digit;
     }
+    const uint64_t magnitude = strtoul10_64(start,&inout);
     int64_t num = static_cast<int64_t>(magnitude);
     if (neg) {
         num = magnitude == max_magnitude ? std::numeric_limits<int64_t>::min() : -num;

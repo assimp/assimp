@@ -115,8 +115,14 @@ TEST_F(utIFCImportExport, parseStepIntegerLimits) {
     EXPECT_EQ(nullptr, importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc"));
     EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("missing IfcProject"));
 
-    // Values which do not fit into a signed 64-bit integer are rejected.
-    for (const char *value : { "9223372036854775808", "-9223372036854775809" }) {
+    // Leading zeros do not count towards the limit.
+    asset = makeStepWithHeaderInteger("-0000000000000000000009223372036854775808");
+    EXPECT_EQ(nullptr, importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc"));
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("missing IfcProject"));
+
+    // Values which do not fit into a signed 64-bit integer are rejected. The last one
+    // is 2^63 again after wrapping around in 64 bits.
+    for (const char *value : { "9223372036854775808", "-9223372036854775809", "-27670116110564327424" }) {
         asset = makeStepWithHeaderInteger(value);
         EXPECT_EQ(nullptr, importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc"));
         EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("integer out of range")) << value;

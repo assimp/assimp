@@ -2701,7 +2701,7 @@ void FBXConverter::ConvertAnimationStack(const AnimationStack &st) {
         "DeformPercent"
     };
 
-    std::map<std::string, morphAnimData *> morphAnimDatas;
+    std::map<std::string, morphAnimData> morphAnimDatas;
 
     for (const AnimationLayer *layer : layers) {
         ai_assert(layer);
@@ -2765,23 +2765,23 @@ void FBXConverter::ConvertAnimationStack(const AnimationStack &st) {
             anim->mNumMorphMeshChannels = numMorphMeshChannels;
             unsigned int i = 0;
             for (const auto &morphAnimIt : morphAnimDatas) {
-                morphAnimData *animData = morphAnimIt.second;
-                unsigned int numKeys = static_cast<unsigned int>(animData->size());
+                const morphAnimData &animData = morphAnimIt.second;
+                unsigned int numKeys = static_cast<unsigned int>(animData.size());
                 aiMeshMorphAnim *meshMorphAnim = new aiMeshMorphAnim();
                 meshMorphAnim->mName.Set(morphAnimIt.first);
                 meshMorphAnim->mNumKeys = numKeys;
                 meshMorphAnim->mKeys = new aiMeshMorphKey[numKeys];
                 unsigned int j = 0;
-                for (auto &animIt : *animData) {
-                    morphKeyData *keyData = animIt.second;
-                    unsigned int numValuesAndWeights = static_cast<unsigned int>(keyData->values.size());
+                for (const auto &animIt : animData) {
+                    const morphKeyData &keyData = animIt.second;
+                    unsigned int numValuesAndWeights = static_cast<unsigned int>(keyData.values.size());
                     meshMorphAnim->mKeys[j].mNumValuesAndWeights = numValuesAndWeights;
                     meshMorphAnim->mKeys[j].mValues = new unsigned int[numValuesAndWeights];
                     meshMorphAnim->mKeys[j].mWeights = new double[numValuesAndWeights];
                     meshMorphAnim->mKeys[j].mTime = CONVERT_FBX_TIME(animIt.first) * anim_fps;
                     for (unsigned int k = 0; k < numValuesAndWeights; k++) {
-                        meshMorphAnim->mKeys[j].mValues[k] = keyData->values.at(k);
-                        meshMorphAnim->mKeys[j].mWeights[k] = keyData->weights.at(k);
+                        meshMorphAnim->mKeys[j].mValues[k] = keyData.values.at(k);
+                        meshMorphAnim->mKeys[j].mWeights[k] = keyData.weights.at(k);
                     }
                     j++;
                 }
@@ -2826,7 +2826,7 @@ void FBXConverter::ConvertAnimationStack(const AnimationStack &st) {
 }
 
 // ------------------------------------------------------------------------------------------------
-void FBXConverter::ProcessMorphAnimDatas(std::map<std::string, morphAnimData *> *morphAnimDatas, const BlendShapeChannel *bsc, const AnimationCurveNode *node) {
+void FBXConverter::ProcessMorphAnimDatas(std::map<std::string, morphAnimData> *morphAnimDatas, const BlendShapeChannel *bsc, const AnimationCurveNode *node) {
     std::vector<const Connection *> bscConnections = doc.GetConnectionsBySourceSequenced(bsc->ID(), "Deformer");
     for (const Connection *bscConnection : bscConnections) {
         auto bs = dynamic_cast<const BlendShape *>(bscConnection->DestinationObject());
@@ -2846,14 +2846,7 @@ void FBXConverter::ProcessMorphAnimDatas(std::map<std::string, morphAnimData *> 
                                 auto geoIndex = static_cast<unsigned int>(std::distance(model->GetGeometry().begin(), geoIt));
                                 auto name = aiString(FixNodeName(model->Name() + "*"));
                                 name.length = 1 + ASSIMP_itoa10(name.data + name.length, AI_MAXLEN - 1, geoIndex);
-                                morphAnimData *animData;
-                                auto animIt = morphAnimDatas->find(name.C_Str());
-                                if (animIt == morphAnimDatas->end()) {
-                                    animData = new morphAnimData();
-                                    morphAnimDatas->insert(std::make_pair(name.C_Str(), animData));
-                                } else {
-                                    animData = animIt->second;
-                                }
+                                morphAnimData &animData = (*morphAnimDatas)[name.C_Str()];
                                 for (std::pair<std::string, const AnimationCurve *> curvesIt : node->Curves()) {
                                     if (curvesIt.first == "d|DeformPercent") {
                                         const AnimationCurve *animationCurve = curvesIt.second;
@@ -2861,16 +2854,9 @@ void FBXConverter::ProcessMorphAnimDatas(std::map<std::string, morphAnimData *> 
                                         const KeyValueList &values = animationCurve->GetValues();
                                         unsigned int k = 0;
                                         for (auto key : keys) {
-                                            morphKeyData *keyData;
-                                            auto keyIt = animData->find(key);
-                                            if (keyIt == animData->end()) {
-                                                keyData = new morphKeyData();
-                                                animData->insert(std::make_pair(key, keyData));
-                                            } else {
-                                                keyData = keyIt->second;
-                                            }
-                                            keyData->values.push_back(channelIndex);
-                                            keyData->weights.push_back(values.at(k) / 100.0f);
+                                            morphKeyData &keyData = animData[key];
+                                            keyData.values.push_back(channelIndex);
+                                            keyData.weights.push_back(values.at(k) / 100.0f);
                                             k++;
                                         }
                                     }

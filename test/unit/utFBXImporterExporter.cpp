@@ -551,8 +551,8 @@ TEST_F(utFBXImporterExporter, importPolygonVertexIndexIntMin) {
 
 namespace {
 
-// A quad of two triangles with two UV layers, a colour layer and one blend shape that lifts vertex 2 by 0.5 on Z. With twoMaterials the triangles use different materials, which sends the mesh through ConvertMeshMultiMaterial.
-std::string fbxQuadWithBlendShape(bool twoMaterials) {
+// A quad of two triangles with two UV layers, a colour layer and one blend shape that lifts vertex 2 by 0.5 on Z. With twoMaterials the triangles use different materials, which sends the mesh through ConvertMeshMultiMaterial. extraObjects and extraConnections are appended to the Objects and Connections sections.
+std::string fbxQuadWithBlendShape(bool twoMaterials, const std::string &extraObjects = std::string(), const std::string &extraConnections = std::string()) {
     std::string materialLayer;
     std::string materialLayerElement;
     std::string materialObjects;
@@ -649,6 +649,7 @@ std::string fbxQuadWithBlendShape(bool twoMaterials) {
            "\t\tDeformPercent: 0\n"
            "\t}\n" +
            materialObjects +
+           extraObjects +
            "}\n"
            "Connections:  {\n"
            "\tC: \"OO\",10,20\n"
@@ -657,7 +658,33 @@ std::string fbxQuadWithBlendShape(bool twoMaterials) {
            "\tC: \"OO\",41,40\n"
            "\tC: \"OO\",30,41\n" +
            materialConnections +
+           extraConnections +
            "}\n";
+}
+
+// The quad's blend shape channel animated from 0 to 100 percent over one second (46186158000 FBX ticks).
+std::string fbxQuadWithAnimatedBlendShape() {
+    const std::string animationObjects =
+            "\tAnimationStack: 60, \"AnimStack::lift\", \"\" {\n"
+            "\t}\n"
+            "\tAnimationLayer: 61, \"AnimLayer::base\", \"\" {\n"
+            "\t}\n"
+            "\tAnimationCurveNode: 62, \"AnimCurveNode::DeformPercent\", \"\" {\n"
+            "\t}\n"
+            "\tAnimationCurve: 63, \"AnimCurve::\", \"\" {\n"
+            "\t\tKeyTime: *2 {\n"
+            "\t\t\ta: 0,46186158000\n"
+            "\t\t}\n"
+            "\t\tKeyValueFloat: *2 {\n"
+            "\t\t\ta: 0,100\n"
+            "\t\t}\n"
+            "\t}\n";
+    const std::string animationConnections =
+            "\tC: \"OO\",61,60\n"
+            "\tC: \"OO\",62,61\n"
+            "\tC: \"OP\",62,41,\"DeformPercent\"\n"
+            "\tC: \"OP\",63,62,\"d|DeformPercent\"\n";
+    return fbxQuadWithBlendShape(false, animationObjects, animationConnections);
 }
 
 // Every blend shape keeps its own positions, and does not carry copies of the mesh's UV and colour channels, which the FBX blend shape code never changes.
@@ -706,4 +733,26 @@ TEST_F(utFBXImporterExporter, importMultiMaterialBlendShapeWithoutUvOrColourCopi
     const std::string quad = fbxQuadWithBlendShape(true);
     const aiScene *scene = importer.ReadFileFromMemory(quad.data(), quad.size(), aiProcess_ValidateDataStructure, "fbx");
     expectBlendShapesWithoutUvOrColourCopies(scene, 2u);
+}
+
+// The converter collects morph keys in intermediate maps before building aiMeshMorphAnim; a leak there is reported by the address sanitizer build.
+TEST_F(utFBXImporterExporter, importBlendShapeAnimation) {
+    Assimp::Importer importer;
+    const std::string quad = fbxQuadWithAnimatedBlendShape();
+    const aiScene *scene = importer.ReadFileFromMemory(quad.data(), quad.size(), aiProcess_ValidateDataStructure, "fbx");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumAnimations);
+    const aiAnimation *animation = scene->mAnimations[0];
+    ASSERT_EQ(1u, animation->mNumMorphMeshChannels);
+    const aiMeshMorphAnim *channel = animation->mMorphMeshChannels[0];
+    EXPECT_STREQ("quad*0", channel->mName.C_Str());
+    ASSERT_EQ(2u, channel->mNumKeys);
+    const double expectedWeights[] = { 0.0, 1.0 };
+    for (unsigned int k = 0; k < channel->mNumKeys; ++k) {
+        const aiMeshMorphKey &key = channel->mKeys[k];
+        ASSERT_EQ(1u, key.mNumValuesAndWeights) << "key " << k;
+        EXPECT_EQ(0u, key.mValues[0]) << "key " << k;
+        EXPECT_DOUBLE_EQ(expectedWeights[k], key.mWeights[0]) << "key " << k;
+    }
+    EXPECT_LT(channel->mKeys[0].mTime, channel->mKeys[1].mTime);
 }

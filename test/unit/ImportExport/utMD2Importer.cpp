@@ -41,6 +41,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "UnitTestPCH.h"
 
+#include <assimp/config.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
@@ -90,5 +91,26 @@ TEST(utMD2Importer, importMalformedUnterminatedSkinName) {
     // plain strlen() on it would read past the buffer under ASan.
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MD2/malformed_unterminated_skin_name.md2", 0);
+    ASSERT_NE(nullptr, scene);
+}
+
+TEST(utMD2Importer, importMalformedFrameSize) {
+    // The stored header frameSize is not cross-checked against the frame layout the
+    // loader derives from numVertices, so a fabricated value moves the frame pointer
+    // past the end of the file buffer once a non-zero keyframe is selected. This file
+    // stores 400 where the layout gives 52, which lands frame 1 at byte 492 of a
+    // 200-byte file.
+    Assimp::Importer importer;
+    importer.SetPropertyInteger(AI_CONFIG_IMPORT_MD2_KEYFRAME, 1);
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MD2/malformed_frame_size.md2", 0);
+    ASSERT_EQ(nullptr, scene);
+}
+
+TEST(utMD2Importer, importFaerieKeyframe) {
+    // faerie.md2 has 198 frames and a consistent frameSize, so selecting a later
+    // keyframe still has to import.
+    Assimp::Importer importer;
+    importer.SetPropertyInteger(AI_CONFIG_IMPORT_MD2_KEYFRAME, 197);
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MD2/faerie.md2", aiProcess_ValidateDataStructure);
     ASSERT_NE(nullptr, scene);
 }

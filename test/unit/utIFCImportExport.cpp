@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "UnitTestPCH.h"
 
 #include <assimp/postprocess.h>
+#include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
 using namespace Assimp;
@@ -57,6 +58,60 @@ public:
 
 TEST_F(utIFCImportExport, importIFCFromFileTest) {
     EXPECT_TRUE(importerTest());
+}
+
+// A site holding an IfcSpace followed by a wall with an opening. IfcSpace geometry is
+// skipped by default, which used to leave ConversionData::apply_openings pointing at a
+// destroyed local vector that was then read while processing the opening (issue #7199).
+// Without AddressSanitizer the stale read may go unnoticed.
+TEST_F(utIFCImportExport, importOpeningAfterSkippedSpace) {
+    const std::string asset =
+            "ISO-10303-21;\n"
+            "HEADER;\n"
+            "FILE_DESCRIPTION( ( 'ViewDefinition [CoordinationView]' ), '2;1' );\n"
+            "FILE_NAME( 'opening.ifc', '2026-12-22T00:00:00', ( '' ), ( '' ), '', '', '' );\n"
+            "FILE_SCHEMA( ( 'IFC2X3' ) );\n"
+            "ENDSEC;\n"
+            "DATA;\n"
+            "#1 = IFCOWNERHISTORY( $, $, $, .ADDED., $, $, $, 0 );\n"
+            "#2 = IFCCARTESIANPOINT( ( 0., 0., 0. ) );\n"
+            "#3 = IFCDIRECTION( ( 0., 0., 1. ) );\n"
+            "#4 = IFCDIRECTION( ( 1., 0., 0. ) );\n"
+            "#5 = IFCAXIS2PLACEMENT3D( #2, #3, #4 );\n"
+            "#6 = IFCGEOMETRICREPRESENTATIONCONTEXT( $, 'Model', 3, 1.E-05, #5, $ );\n"
+            "#7 = IFCSIUNIT( *, .LENGTHUNIT., $, .METRE. );\n"
+            "#8 = IFCUNITASSIGNMENT( ( #7 ) );\n"
+            "#9 = IFCPROJECT( '0000000000000000000001', #1, 'Project', $, $, $, $, ( #6 ), #8 );\n"
+            "#10 = IFCLOCALPLACEMENT( $, #5 );\n"
+            "#11 = IFCCARTESIANPOINT( ( 0., 0. ) );\n"
+            "#12 = IFCDIRECTION( ( 1., 0. ) );\n"
+            "#13 = IFCAXIS2PLACEMENT2D( #11, #12 );\n"
+            "#20 = IFCSITE( '0000000000000000000002', #1, 'Site', $, $, #10, $, $, .ELEMENT., $, $, $, $, $ );\n"
+            "#21 = IFCRELAGGREGATES( '0000000000000000000003', #1, $, $, #9, ( #20 ) );\n"
+            "#22 = IFCRELAGGREGATES( '0000000000000000000004', #1, $, $, #20, ( #30, #40 ) );\n"
+            "#30 = IFCSPACE( '0000000000000000000005', #1, 'Room', $, $, #10, $, $, .ELEMENT., .INTERNAL., $ );\n"
+            "#40 = IFCWALL( '0000000000000000000006', #1, 'Wall', $, $, #10, #44, $ );\n"
+            "#41 = IFCRECTANGLEPROFILEDEF( .AREA., $, #13, 10., 0.3 );\n"
+            "#42 = IFCEXTRUDEDAREASOLID( #41, #5, #3, 3. );\n"
+            "#43 = IFCSHAPEREPRESENTATION( #6, 'Body', 'SweptSolid', ( #42 ) );\n"
+            "#44 = IFCPRODUCTDEFINITIONSHAPE( $, $, ( #43 ) );\n"
+            "#50 = IFCOPENINGELEMENT( '0000000000000000000007', #1, 'Opening', $, $, #10, #56, $ );\n"
+            "#51 = IFCRECTANGLEPROFILEDEF( .AREA., $, #13, 1., 0.3 );\n"
+            "#52 = IFCCARTESIANPOINT( ( 0., 0., 1. ) );\n"
+            "#53 = IFCAXIS2PLACEMENT3D( #52, #3, #4 );\n"
+            "#54 = IFCEXTRUDEDAREASOLID( #51, #53, #3, 1. );\n"
+            "#55 = IFCSHAPEREPRESENTATION( #6, 'Body', 'SweptSolid', ( #54 ) );\n"
+            "#56 = IFCPRODUCTDEFINITIONSHAPE( $, $, ( #55 ) );\n"
+            "#57 = IFCRELVOIDSELEMENT( '0000000000000000000008', #1, $, $, #40, #50 );\n"
+            "ENDSEC;\n"
+            "END-ISO-10303-21;\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    // A solid box has 6 faces, so more than that means the opening was cut into the wall.
+    EXPECT_GT(scene->mMeshes[0]->mNumFaces, 6u);
 }
 
 TEST_F(utIFCImportExport, importComplextypeAsColor) {

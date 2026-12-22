@@ -146,3 +146,74 @@ TEST(utXImporter, importDwarf) {
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_NONBSD_DIR "/X/dwarf.x", aiProcess_ValidateDataStructure);
     ASSERT_NE(nullptr, scene);
 }
+
+TEST(utXImporter, materialListWithNoFacesDoesNotCrash) {
+    const std::string text =
+            "xof 0303txt 0032\n"
+            "Mesh Empty {\n"
+            "  0;\n"
+            "  0;\n"
+            "  MeshMaterialList {\n"
+            "    1;\n"
+            "    1;\n"
+            "    0;\n"
+            "  }\n"
+            "}\n";
+
+    Assimp::Importer importer;
+    EXPECT_NO_THROW(importer.ReadFileFromMemory(text.data(), text.size(), 0, "x"));
+}
+
+TEST(utXImporter, duplicateMaterialListDoesNotOverflowPosFaces) {
+    const std::string text =
+            "xof 0303txt 0032\n"
+            "Mesh Tri {\n"
+            "  3;\n"
+            "  0.0;0.0;0.0;,\n"
+            "  1.0;0.0;0.0;,\n"
+            "  0.0;1.0;0.0;;\n"
+            "  1;\n"
+            "  3;0,1,2;;\n"
+            "  MeshMaterialList {\n"
+            "    1;\n"
+            "    1;\n"
+            "    0;\n"
+            "  }\n"
+            "  MeshMaterialList {\n"
+            "    1;\n"
+            "    1;\n"
+            "    0;\n"
+            "  }\n"
+            "}\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(text.data(), text.size(), 0, "x");
+    ASSERT_NE(nullptr, scene);
+    EXPECT_EQ(1u, scene->mNumMeshes);
+}
+
+TEST(utXImporter, singleMaterialIndexReplicatedAcrossFaces) {
+    const std::string text =
+            "xof 0303txt 0032\n"
+            "Mesh Quad {\n"
+            "  4;\n"
+            "  0.0;0.0;0.0;,\n"
+            "  1.0;0.0;0.0;,\n"
+            "  1.0;1.0;0.0;,\n"
+            "  0.0;1.0;0.0;;\n"
+            "  2;\n"
+            "  3;0,1,2;,\n"
+            "  3;0,2,3;;\n"
+            "  MeshMaterialList {\n"
+            "    1;\n"
+            "    1;\n"
+            "    0;\n"
+            "  }\n"
+            "}\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(text.data(), text.size(), aiProcess_ValidateDataStructure, "x");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(2u, scene->mMeshes[0]->mNumFaces);
+}

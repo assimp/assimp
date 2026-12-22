@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AbstractImportExportBase.h"
 #include "UnitTestPCH.h"
 #include <assimp/postprocess.h>
+#include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
 using namespace Assimp;
@@ -57,4 +58,32 @@ public:
 
 TEST_F(utNFFImportExport, importNFFFromFileTest) {
     EXPECT_TRUE(importerTest());
+}
+
+TEST_F(utNFFImportExport, importNFF2PolygonColorOnLaterFace) {
+    // The object has no vertex colors, and only the second face carries a
+    // polygon color, so the three vertices of the first face need a color
+    // entry of their own before the mesh is converted.
+    static const char data[] =
+            "nff\n"
+            "version 2.0\n"
+            "obj1\n"
+            "6\n"
+            "0 0 0\n"
+            "1 0 0\n"
+            "0 1 0\n"
+            "0 0 1\n"
+            "1 0 1\n"
+            "0 1 1\n"
+            "2\n"
+            "3 0 1 2\n"
+            "3 3 4 5 0x ff0000\n";
+
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "nff");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(6u, scene->mMeshes[0]->mNumVertices);
+    ASSERT_NE(nullptr, scene->mMeshes[0]->mColors[0]);
+    EXPECT_FLOAT_EQ(1.f, scene->mMeshes[0]->mColors[0][5].r);
 }

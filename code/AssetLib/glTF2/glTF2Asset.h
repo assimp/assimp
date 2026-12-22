@@ -555,7 +555,7 @@ struct Accessor : public Object {
     AttribType::Value type;                ///< Specifies if the attribute is a scalar, vector, or matrix. (required)
     std::vector<double> max;               ///< Maximum value of each component in this attribute.
     std::vector<double> min;               ///< Minimum value of each component in this attribute.
-    std::unique_ptr<Sparse> sparse;        ///< 
+    std::unique_ptr<Sparse> sparse;        ///< Sparse data.
     std::unique_ptr<Buffer> decodedBuffer; ///< Packed decoded data, returned instead of original bufferView if present
 
     unsigned int GetNumComponents();
@@ -568,6 +568,8 @@ struct Accessor : public Object {
 
     template <class T>
     size_t ExtractData(T *&outData, const std::vector<unsigned int> *remappingIndices = nullptr);
+    template <class TTarget_type, class TScalar>
+    size_t ExtractConvertedData(TTarget_type *&outData, const std::vector<unsigned int> *remappingIndices = nullptr);
 
     void WriteData(size_t count, const void *src_buffer, size_t src_stride);
     void WriteSparseValues(size_t count, const void *src_data, size_t src_dataStride);
@@ -1139,6 +1141,7 @@ public:
         bool FB_ngon_encoding{false};
         bool KHR_texture_basisu{false};
         bool EXT_texture_webp{false};
+        bool KHR_mesh_quantization{false};
 
         Extensions() = default;
         ~Extensions() = default;
@@ -1149,6 +1152,7 @@ public:
         bool KHR_draco_mesh_compression{false};
         bool KHR_texture_basisu{false};
         bool EXT_texture_webp{false};
+        bool KHR_mesh_quantization{false};
 
         RequiredExtensions() = default;
     } extensionsRequired;

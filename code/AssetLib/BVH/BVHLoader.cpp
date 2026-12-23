@@ -103,6 +103,12 @@ const aiImporterDesc *BVHLoader::GetInfo() const {
 void BVHLoader::InternReadFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler) {
     mFileName = pFile;
 
+    // The loader is reused across imports. Drop node records from a previous
+    // import: their aiNode pointers belong to that scene, and after a failed
+    // hierarchy parse they point at nodes already freed by the RAII cleanup
+    // in ReadNode/ReadEndSite.
+    mNodes.clear();
+
     // read file into memory
     std::unique_ptr<IOStream> file(pIOHandler->Open(pFile));
     if (file == nullptr) {

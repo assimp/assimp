@@ -52,6 +52,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/IOSystem.hpp>
 #include <assimp/Importer.hpp>
+#include <cmath>
 #include <map>
 #include <memory>
 
@@ -283,10 +284,21 @@ void BVHLoader::ReadNodeOffset(aiNode *pNode) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// Validates a count read as float before it is cast to unsigned int. Negative, NaN, infinite
+// or oversized values would be float-cast-overflow UB and drive huge allocations/loops.
+static bool IsValidCount(float value) {
+    return std::isfinite(value) && value >= 0.0f &&
+           value <= static_cast<float>(AI_MAX_ALLOC(float));
+}
+
+// ------------------------------------------------------------------------------------------------
 // Reads the animation channels for the given node
 void BVHLoader::ReadNodeChannels(BVHLoader::Node &pNode) {
     // number of channels. Use the float reader because we're lazy
     const float numChannelsFloat = GetNextTokenAsFloat();
+    if (!IsValidCount(numChannelsFloat)) {
+        ThrowException("Invalid channel count.");
+    }
     const unsigned int numChannels = static_cast<unsigned int>(numChannelsFloat);
 
     for (unsigned int a = 0; a < numChannels; a++) {
@@ -316,6 +328,9 @@ void BVHLoader::ReadMotion(aiScene * /*pScene*/) {
     }
 
     const float numFramesFloat = GetNextTokenAsFloat();
+    if (!IsValidCount(numFramesFloat)) {
+        ThrowException("Invalid frame count.");
+    }
     mAnimNumFrames = static_cast<unsigned int>(numFramesFloat);
 
     // Read frame duration
@@ -329,6 +344,10 @@ void BVHLoader::ReadMotion(aiScene * /*pScene*/) {
 
     // resize value vectors for each node
     for (std::vector<Node>::iterator it = mNodes.begin(); it != mNodes.end(); ++it) {
+        if (!it->mChannels.empty() &&
+                mAnimNumFrames > AI_MAX_ALLOC(float) / it->mChannels.size()) {
+            ThrowException("Invalid frame count.");
+        }
         it->mChannelValues.reserve(it->mChannels.size() * mAnimNumFrames);
     }
 

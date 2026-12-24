@@ -158,7 +158,8 @@ void MS3DImporter :: CollectChildJoints(const std::vector<TempJoint>& joints,
     nd->mNumChildren = 0;
     for(size_t i = 0; i < joints.size(); ++i) {
         if (!hadit[i] && !strcmp(joints[i].parentName,nd->mName.data)) {
-            aiNode* ch = nd->mChildren[nd->mNumChildren++] = new aiNode(joints[i].name);
+            aiNode* ch = new aiNode(joints[i].name);
+            nd->mChildren[nd->mNumChildren++] = ch;
             ch->mParent = nd;
 
             ch->mTransformation = aiMatrix4x4::Translation(joints[i].position,aiMatrix4x4()=aiMatrix4x4())*

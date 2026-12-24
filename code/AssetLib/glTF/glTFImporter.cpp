@@ -283,10 +283,20 @@ void glTFImporter::ImportMeshes(Asset &r) {
             }
 
             if (attr.normal.size() > 0 && attr.normal[0]) {
+                if (attr.normal[0]->count < aim->mNumVertices) {
+                    throw DeadlyImportError("Mesh \"", mesh.id, "\": normal accessor count (",
+                            ai_to_string(attr.normal[0]->count), ") is smaller than vertex count (",
+                            ai_to_string(aim->mNumVertices), ")");
+                }
                 attr.normal[0]->ExtractData(aim->mNormals);
             }
 
             for (size_t tc = 0; tc < attr.texcoord.size() && tc < AI_MAX_NUMBER_OF_TEXTURECOORDS; ++tc) {
+                if (attr.texcoord[tc] && attr.texcoord[tc]->count < aim->mNumVertices) {
+                    throw DeadlyImportError("Mesh \"", mesh.id, "\": texcoord ", ai_to_string(tc),
+                            " accessor count (", ai_to_string(attr.texcoord[tc]->count),
+                            ") is smaller than vertex count (", ai_to_string(aim->mNumVertices), ")");
+                }
                 const bool extracted = attr.texcoord[tc] && attr.texcoord[tc]->ExtractData(aim->mTextureCoords[tc]);
                 if (!extracted) {
                     // meshes owns the partially built aiMesh objects via unique_ptr,

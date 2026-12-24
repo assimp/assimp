@@ -100,16 +100,16 @@ void CalcTangentsProcess::Execute(aiScene *pScene) {
 
 // ------------------------------------------------------------------------------------------------
 // Calculates tangents and bi-tangents for the given mesh
-static void MarkDegenerateFaceVertices(const aiFace &face, unsigned int numVertices,
-        std::vector<bool> &vertexDone, aiVector3D *meshTang, aiVector3D *meshBitang, float qnan) {
+static void MarkDegenerateFaceVertices(const aiFace &face, aiMesh *pMesh,
+        std::vector<bool> &vertexDone, float qnan) {
     for (unsigned int i = 0; i < face.mNumIndices; ++i) {
         unsigned int idx = face.mIndices[i];
-        if (idx >= numVertices) {
+        if (idx >= pMesh->mNumVertices) {
             continue;
         }
         vertexDone[idx] = true;
-        meshTang[idx] = aiVector3D(qnan);
-        meshBitang[idx] = aiVector3D(qnan);
+        pMesh->mTangents[idx] = aiVector3D(qnan);
+        pMesh->mBitangents[idx] = aiVector3D(qnan);
     }
 }
 bool CalcTangentsProcess::ProcessMesh(aiMesh *pMesh, unsigned int meshIndex) {
@@ -165,7 +165,7 @@ bool CalcTangentsProcess::ProcessMesh(aiMesh *pMesh, unsigned int meshIndex) {
             // There are less than three indices, thus the tangent vector
             // is not defined. We are finished with these vertices now,
             // their tangent vectors are set to qnan.
-            MarkDegenerateFaceVertices(face, pMesh->mNumVertices, vertexDone, meshTang, meshBitang, qnan);
+            MarkDegenerateFaceVertices(face, pMesh, vertexDone, qnan);
             continue;
         }
 

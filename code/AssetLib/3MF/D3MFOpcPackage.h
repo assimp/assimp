@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define D3MFOPCPACKAGE_H_INC
 
 #include <assimp/IOSystem.hpp>
+#include <memory>
 #include <string>
 
 struct aiTexture;
@@ -66,13 +67,13 @@ public:
 
     /// @brief Destructor.
     ~D3MFOpcPackage();
-    
+
     // The package owns the archive through a raw pointer, so copying one would free it twice.
     D3MFOpcPackage(const D3MFOpcPackage &) = delete;
     D3MFOpcPackage &operator=(const D3MFOpcPackage &) = delete;
-    
-    // @brief The root stream getter.
-    // @return the root stream.
+
+    /// @brief Will return the root stream
+    /// @return The root stream
     IOStream* RootStream() const;
 
     /// @brief Absolute path of the root model part inside the container (production extension).
@@ -91,7 +92,10 @@ public:
 
     /// @brief Validate the package.
     bool validate();
+
+    /// @brief Will return all embedded textures.
     const std::vector<std::unique_ptr<aiTexture>> &GetEmbeddedTextures() const;
+
     /// @brief Hand the embedded textures to the caller, who owns them from then on.
     ///        Until then the package frees them itself.
     std::vector<std::unique_ptr<aiTexture>> TakeEmbeddedTextures();

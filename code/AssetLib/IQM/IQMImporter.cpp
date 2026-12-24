@@ -375,6 +375,15 @@ void IQMImporter::InternReadFile(const std::string &file, aiScene *pScene, IOSys
                 break;
             }
         }
+
+        // aiMesh::mVertices is documented as always present. A mesh that
+        // claims vertices but has no usable IQM_POSITION array (none at all,
+        // or one with a non-float format / fewer than 3 components) would
+        // otherwise be handed on with faces and a null mVertices, which
+        // exporters and post-processing dereference.
+        if (imesh->num_vertexes != 0 && mesh->mVertices == nullptr) {
+            throw DeadlyImportError("IQM-file ", file, " has a mesh without vertex positions.");
+        }
     }
 }
 

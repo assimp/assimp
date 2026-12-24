@@ -879,7 +879,7 @@ void LWOImporter::LoadLWO2PolygonTags(unsigned int length) {
 
     while (mFileBuffer < end) {
         unsigned int i = ReadVSizedIntLWO2(mFileBuffer) + mCurLayer->mFaceIDXOfs;
-        if (mFileBuffer + 2 > end) {
+        if (mFileBuffer >= end || end - mFileBuffer < 2) {
             throw DeadlyImportError("LWO2: Truncated PTAG entry");
         }
         unsigned int j = GetU2();

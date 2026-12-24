@@ -152,11 +152,13 @@ void MS3DImporter :: CollectChildJoints(const std::vector<TempJoint>& joints,
         }
     }
 
-    nd->mChildren = new aiNode*[nd->mNumChildren = cnt];
-    cnt = 0;
+    // The recursion below may claim joints counted here if joint names are not unique,
+    // so only count the children which have actually been stored.
+    nd->mChildren = new aiNode*[cnt]();
+    nd->mNumChildren = 0;
     for(size_t i = 0; i < joints.size(); ++i) {
         if (!hadit[i] && !strcmp(joints[i].parentName,nd->mName.data)) {
-            aiNode* ch = nd->mChildren[cnt++] = new aiNode(joints[i].name);
+            aiNode* ch = nd->mChildren[nd->mNumChildren++] = new aiNode(joints[i].name);
             ch->mParent = nd;
 
             ch->mTransformation = aiMatrix4x4::Translation(joints[i].position,aiMatrix4x4()=aiMatrix4x4())*
@@ -177,6 +179,12 @@ void MS3DImporter :: CollectChildJoints(const std::vector<TempJoint>& joints,
             hadit[i] = true;
             CollectChildJoints(joints,hadit,ch,abs);
         }
+    }
+
+    // all candidates have been claimed further down in the hierarchy
+    if (nd->mNumChildren == 0) {
+        delete[] nd->mChildren;
+        nd->mChildren = nullptr;
     }
 }
 

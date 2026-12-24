@@ -288,13 +288,29 @@ void glTFImporter::ImportMeshes(Asset &r) {
                 extractOrThrow(attr.position[0], aim->mVertices, "positions");
             }
 
+            // Attribute accessors must hold one element per vertex. A
+            // shorter normal or texcoord array is read and written up to
+            // mNumVertices below and in post-processing.
+            const auto checkCount = [&mesh, &aim](auto &accessor, const std::string &what) {
+                if (accessor->count != aim->mNumVertices) {
+                    throw DeadlyImportError("Mesh \"", mesh.id, "\": ", what,
+                                            " count does not match position count");
+                }
+            };
+
             if (attr.normal.size() > 0 && attr.normal[0]) {
+                if (attr.position.size() > 0 && attr.position[0]) {
+                    checkCount(attr.normal[0], "normal");
+                }
                 extractOrThrow(attr.normal[0], aim->mNormals, "normals");
             }
 
             for (size_t tc = 0; tc < attr.texcoord.size() && tc < AI_MAX_NUMBER_OF_TEXTURECOORDS; ++tc) {
                 if (!attr.texcoord[tc]) {
                     throw DeadlyImportError("Mesh \"", mesh.id, "\": missing texcoord ", ai_to_string(tc));
+                }
+                if (attr.position.size() > 0 && attr.position[0]) {
+                    checkCount(attr.texcoord[tc], "texcoord " + ai_to_string(tc));
                 }
                 // meshes owns the partially built aiMesh objects via unique_ptr,
                 // so unwinding this exception frees them automatically.

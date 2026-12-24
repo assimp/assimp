@@ -1813,12 +1813,12 @@ void MDLImporter::HandleMaterialReferences_3DGS_MDL7() {
             // collapse the rest of the array
             delete pScene->mMaterials[i];
             for (unsigned int pp = i; pp < pScene->mNumMaterials - 1; ++pp) {
-
                 pScene->mMaterials[pp] = pScene->mMaterials[pp + 1];
-                for (unsigned int a = 0; a < pScene->mNumMeshes; ++a) {
-                    aiMesh *const pcMesh = pScene->mMeshes[a];
-                    if (pcMesh->mMaterialIndex > i) --pcMesh->mMaterialIndex;
-                }
+            }
+            // only one material has been removed, so adjust each index once
+            for (unsigned int a = 0; a < pScene->mNumMeshes; ++a) {
+                aiMesh *const pcMesh = pScene->mMeshes[a];
+                if (pcMesh->mMaterialIndex > i) --pcMesh->mMaterialIndex;
             }
             --pScene->mNumMaterials;
         }

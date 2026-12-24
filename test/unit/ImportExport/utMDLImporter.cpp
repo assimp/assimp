@@ -141,4 +141,15 @@ TEST_F(utMDLImporter, MDL7CombinedMaterialInSecondGroup) {
     ASSERT_EQ(1u, scene->mNumMeshes);
     EXPECT_LT(scene->mMeshes[0]->mMaterialIndex, scene->mNumMaterials);
 }
+
+// Skins: A, reference to A, B. The only face combines A and B, so the materials are A, B, AB
+// after the reference has been removed.
+TEST_F(utMDLImporter, MDL7CombinedMaterialWithReferenceSkin) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MDL/MDL7_CombinedMaterialsReferenceSkin.mdl", 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(3u, scene->mNumMaterials);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(2u, scene->mMeshes[0]->mMaterialIndex);
+}
 #endif // ASSIMP_BUILD_NO_MDL_IMPORTER

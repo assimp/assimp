@@ -234,6 +234,48 @@ TEST_F(utIrrImportExport, importMultipleAnimatorsDummyNodes) {
 }
 
 
+TEST_F(utIrrImportExport, importSphereWithoutMaterial) {
+    static const char data[] =
+            "<?xml version=\"1.0\"?>\n"
+            "<irr_scene>\n"
+            "  <node type=\"sphere\"><attributes><float name=\"Radius\" value=\"5.0\" /></attributes></node>\n"
+            "</irr_scene>\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure, "irr");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    ASSERT_EQ(1u, scene->mNumMaterials);
+    EXPECT_EQ(0u, scene->mMeshes[0]->mMaterialIndex);
+    EXPECT_STREQ(AI_DEFAULT_MATERIAL_NAME, scene->mMaterials[0]->GetName().C_Str());
+}
+
+
+TEST_F(utIrrImportExport, importNodesWithAndWithoutMaterial) {
+    static const char data[] =
+            "<?xml version=\"1.0\"?>\n"
+            "<irr_scene>\n"
+            "  <node type=\"sphere\"><materials><attributes /></materials></node>\n"
+            "  <node type=\"cube\" />\n"
+            "  <node type=\"sphere\"><materials><attributes /></materials></node>\n"
+            "  <node type=\"cube\" />\n"
+            "</irr_scene>\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure, "irr");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(4u, scene->mNumMeshes);
+    ASSERT_EQ(3u, scene->mNumMaterials);
+
+    // Both cubes share the default material, the spheres keep their own
+    EXPECT_EQ(0u, scene->mMeshes[0]->mMaterialIndex);
+    EXPECT_EQ(1u, scene->mMeshes[1]->mMaterialIndex);
+    EXPECT_EQ(2u, scene->mMeshes[2]->mMaterialIndex);
+    EXPECT_EQ(1u, scene->mMeshes[3]->mMaterialIndex);
+    EXPECT_STREQ(AI_DEFAULT_MATERIAL_NAME, scene->mMaterials[1]->GetName().C_Str());
+}
+
+
 TEST_F(utIrrImportExport, importScenegraphAnim) {
     Assimp::Importer importer;
     // FIXME: this fails but probably shouldn't

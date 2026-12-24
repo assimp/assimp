@@ -279,7 +279,9 @@ void glTFImporter::ImportMeshes(Asset &r) {
 
             if (attr.position.size() > 0 && attr.position[0]) {
                 aim->mNumVertices = attr.position[0]->count;
-                attr.position[0]->ExtractData(aim->mVertices);
+                if (!attr.position[0]->ExtractData(aim->mVertices)) {
+                    throw DeadlyImportError("Mesh \"", mesh.id, "\": failed to extract data for positions");
+                }
             }
 
             if (attr.normal.size() > 0 && attr.normal[0]) {
@@ -288,7 +290,9 @@ void glTFImporter::ImportMeshes(Asset &r) {
                             ai_to_string(attr.normal[0]->count), ") is smaller than vertex count (",
                             ai_to_string(aim->mNumVertices), ")");
                 }
-                attr.normal[0]->ExtractData(aim->mNormals);
+                if (!attr.normal[0]->ExtractData(aim->mNormals)) {
+                    throw DeadlyImportError("Mesh \"", mesh.id, "\": failed to extract data for normals");
+                }
             }
 
             for (size_t tc = 0; tc < attr.texcoord.size() && tc < AI_MAX_NUMBER_OF_TEXTURECOORDS; ++tc) {

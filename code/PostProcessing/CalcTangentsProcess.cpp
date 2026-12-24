@@ -100,6 +100,18 @@ void CalcTangentsProcess::Execute(aiScene *pScene) {
 
 // ------------------------------------------------------------------------------------------------
 // Calculates tangents and bi-tangents for the given mesh
+static void MarkDegenerateFaceVertices(const aiFace &face, unsigned int numVertices,
+        std::vector<bool> &vertexDone, aiVector3D *meshTang, aiVector3D *meshBitang, float qnan) {
+    for (unsigned int i = 0; i < face.mNumIndices; ++i) {
+        unsigned int idx = face.mIndices[i];
+        if (idx >= numVertices) {
+            continue;
+        }
+        vertexDone[idx] = true;
+        meshTang[idx] = aiVector3D(qnan);
+        meshBitang[idx] = aiVector3D(qnan);
+    }
+}
 bool CalcTangentsProcess::ProcessMesh(aiMesh *pMesh, unsigned int meshIndex) {
     // we assume that the mesh is still in the verbose vertex format where each face has its own set
     // of vertices and no vertices are shared between faces. Sadly I don't know any quick test to
@@ -153,16 +165,7 @@ bool CalcTangentsProcess::ProcessMesh(aiMesh *pMesh, unsigned int meshIndex) {
             // There are less than three indices, thus the tangent vector
             // is not defined. We are finished with these vertices now,
             // their tangent vectors are set to qnan.
-            for (unsigned int i = 0; i < face.mNumIndices; ++i) {
-                unsigned int idx = face.mIndices[i];
-                if (idx >= pMesh->mNumVertices) {
-                    continue;
-                }
-                vertexDone[idx] = true;
-                meshTang[idx] = aiVector3D(qnan);
-                meshBitang[idx] = aiVector3D(qnan);
-            }
-
+            MarkDegenerateFaceVertices(face, pMesh->mNumVertices, vertexDone, meshTang, meshBitang, qnan);
             continue;
         }
 

@@ -444,8 +444,9 @@ bool Accessor::ExtractData(T *&outData) {
     // bufferView length); an assert is not a check -- it aborts in
     // fuzz/debug builds (OSS-Fuzz 593141196) and is a no-op in release,
     // giving an out-of-bounds read in the memcpy below.
-    if (elemSize > targetElemSize || stride == 0 || byteOffset > bufferView->byteLength ||
-            elemSize > bufferView->byteLength - byteOffset) {
+    const bool fitsBufferView = byteOffset <= bufferView->byteLength &&
+            elemSize <= bufferView->byteLength - byteOffset;
+    if (elemSize > targetElemSize || stride == 0 || !fitsBufferView) {
         return false;
     }
     const size_t maxCount = (bufferView->byteLength - byteOffset - elemSize) / stride + 1;

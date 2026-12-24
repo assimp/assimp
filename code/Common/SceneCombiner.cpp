@@ -1109,6 +1109,17 @@ void SceneCombiner::Copy(aiMesh **_dest, const aiMesh *src) {
         GetArrayCopy(dest->mColors[n], dest->mNumVertices);
     }
 
+    // Deep-copy the Gaussian splat arrays populated by the PLY importer.
+    // The flat copy above aliases them with the source and ~aiMesh frees
+    // them, so destroying both meshes double-frees each populated array.
+    // mGaussianRest holds 45 values per vertex, the others one per vertex
+    // (see include/assimp/mesh.h). GetArrayCopy is a no-op for nullptr.
+    GetArrayCopy(dest->mGaussianDC, dest->mNumVertices);
+    GetArrayCopy(dest->mGaussianRest, dest->mNumVertices * 45);
+    GetArrayCopy(dest->mGaussianScal, dest->mNumVertices);
+    GetArrayCopy(dest->mGaussianRot, dest->mNumVertices);
+    GetArrayCopy(dest->mGaussianOpacity, dest->mNumVertices);
+
     // make a deep copy of all bones
     CopyPtrArray(dest->mBones, dest->mBones, dest->mNumBones);
 

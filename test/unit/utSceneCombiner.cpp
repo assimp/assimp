@@ -126,3 +126,36 @@ TEST_F(utSceneCombiner, CopyMeshDoesNotAliasSparseOrEmptyChannels) {
         delete src;
     }
 }
+
+// Copying a mesh must deep-copy the Gaussian splat arrays populated by the
+// PLY importer. The flat copy in SceneCombiner::Copy aliased them with the
+// source, so destroying both meshes double-freed them.
+TEST_F(utSceneCombiner, CopyMeshDeepCopiesGaussianArrays) {
+    aiMesh *src = new aiMesh();
+    src->mNumVertices = 2;
+    src->mVertices = new aiVector3D[2]{};
+    src->mGaussianDC = new aiVector3D[2]{};
+    src->mGaussianRest = new ai_real[2 * 45]{};
+    src->mGaussianScal = new aiVector3D[2]{};
+    src->mGaussianRot = new aiColor4D[2]{};
+    src->mGaussianOpacity = new ai_real[2]{};
+    src->mGaussianDC[1] = aiVector3D(1.f, 2.f, 3.f);
+    src->mGaussianRest[2 * 45 - 1] = ai_real(42);
+    src->mGaussianOpacity[0] = ai_real(0.5);
+
+    aiMesh *dst = nullptr;
+    SceneCombiner::Copy(&dst, src);
+    ASSERT_NE(dst, nullptr);
+    EXPECT_NE(dst->mGaussianDC, src->mGaussianDC);
+    EXPECT_NE(dst->mGaussianRest, src->mGaussianRest);
+    EXPECT_NE(dst->mGaussianScal, src->mGaussianScal);
+    EXPECT_NE(dst->mGaussianRot, src->mGaussianRot);
+    EXPECT_NE(dst->mGaussianOpacity, src->mGaussianOpacity);
+    EXPECT_EQ(dst->mGaussianDC[1], src->mGaussianDC[1]);
+    EXPECT_EQ(dst->mGaussianRest[2 * 45 - 1], ai_real(42));
+    EXPECT_EQ(dst->mGaussianOpacity[0], ai_real(0.5));
+
+    // Destroying both must not double-free.
+    delete dst;
+    delete src;
+}

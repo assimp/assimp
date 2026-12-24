@@ -131,20 +131,23 @@ TEST_F(utSceneCombiner, CopyMeshDoesNotAliasSparseOrEmptyChannels) {
 // PLY importer. The flat copy in SceneCombiner::Copy aliased them with the
 // source, so destroying both meshes double-freed them.
 TEST_F(utSceneCombiner, CopyMeshDeepCopiesGaussianArrays) {
-    aiMesh *src = new aiMesh();
+    auto src = std::make_unique<aiMesh>();
     src->mNumVertices = 2;
-    src->mVertices = new aiVector3D[2]{};
-    src->mGaussianDC = new aiVector3D[2]{};
-    src->mGaussianRest = new ai_real[2 * 45]{};
-    src->mGaussianScal = new aiVector3D[2]{};
-    src->mGaussianRot = new aiColor4D[2]{};
-    src->mGaussianOpacity = new ai_real[2]{};
+    // aiMesh owns these buffers and frees them in its destructor, so
+    // release each unique_ptr into the member (ownership transfer).
+    src->mVertices = std::make_unique<aiVector3D[]>(2).release();
+    src->mGaussianDC = std::make_unique<aiVector3D[]>(2).release();
+    src->mGaussianRest = std::make_unique<ai_real[]>(2 * 45).release();
+    src->mGaussianScal = std::make_unique<aiVector3D[]>(2).release();
+    src->mGaussianRot = std::make_unique<aiColor4D[]>(2).release();
+    src->mGaussianOpacity = std::make_unique<ai_real[]>(2).release();
     src->mGaussianDC[1] = aiVector3D(1.f, 2.f, 3.f);
     src->mGaussianRest[2 * 45 - 1] = ai_real(42);
     src->mGaussianOpacity[0] = ai_real(0.5);
 
-    aiMesh *dst = nullptr;
-    SceneCombiner::Copy(&dst, src);
+    aiMesh *dstRaw = nullptr;
+    SceneCombiner::Copy(&dstRaw, src.get());
+    std::unique_ptr<aiMesh> dst(dstRaw);
     ASSERT_NE(dst, nullptr);
     EXPECT_NE(dst->mGaussianDC, src->mGaussianDC);
     EXPECT_NE(dst->mGaussianRest, src->mGaussianRest);
@@ -155,7 +158,5 @@ TEST_F(utSceneCombiner, CopyMeshDeepCopiesGaussianArrays) {
     EXPECT_EQ(dst->mGaussianRest[2 * 45 - 1], ai_real(42));
     EXPECT_EQ(dst->mGaussianOpacity[0], ai_real(0.5));
 
-    // Destroying both must not double-free.
-    delete dst;
-    delete src;
+    // Destroying both (unique_ptr scope exit) must not double-free.
 }

@@ -1359,7 +1359,7 @@ void MDLImporter::SortByMaterials_3DGS_MDL7(
         avMats.reserve(iNumMaterials * 2);
 
         // fixme: why on the heap?
-        std::vector<std::vector<unsigned int> *> aiTempSplit(iNumMaterials * 2);
+        std::vector<std::vector<unsigned int> *> aiTempSplit(iNumMaterials);
         for (unsigned int m = 0; m < iNumMaterials; ++m)
             aiTempSplit[m] = new std::vector<unsigned int>();
 
@@ -1386,7 +1386,8 @@ void MDLImporter::SortByMaterials_3DGS_MDL7(
                 }
 
                 // do a slow search in the list ...
-                iNum = 0;
+                // combined materials are placed behind the existing ones
+                iNum = iNumMaterials;
                 bool bFound = false;
                 for (std::vector<MDL::IntMaterial_MDL7>::iterator i = avMats.begin(); i != avMats.end(); ++i, ++iNum) {
                     if ((*i).iOldMatIndices[0] == iMatIndex && (*i).iOldMatIndices[1] == iMatIndex2) {
@@ -1406,10 +1407,8 @@ void MDLImporter::SortByMaterials_3DGS_MDL7(
 
                     // and add it to the list
                     avMats.push_back(sHelper);
-                    iNum = (unsigned int)avMats.size() - 1;
-                }
-                // adjust the size of the file array
-                if (iNum == aiTempSplit.size()) {
+
+                    // every material needs its own face list
                     aiTempSplit.push_back(new std::vector<unsigned int>());
                 }
             }
@@ -1417,20 +1416,15 @@ void MDLImporter::SortByMaterials_3DGS_MDL7(
         }
 
         // now add the newly created materials to the old list
-        if (0 == groupInfo.iIndex) {
-            splitGroupData.shared.pcMats.resize(avMats.size());
-            for (unsigned int o = 0; o < avMats.size(); ++o)
-                splitGroupData.shared.pcMats[o] = avMats[o].pcMat;
-        } else {
-            // This might result in redundant materials ...
-            splitGroupData.shared.pcMats.resize(iNumMaterials + avMats.size());
-            for (unsigned int o = iNumMaterials; o < avMats.size(); ++o)
-                splitGroupData.shared.pcMats[o] = avMats[o].pcMat;
-        }
+        // This might result in redundant materials ...
+        for (const MDL::IntMaterial_MDL7 &mat : avMats)
+            splitGroupData.shared.pcMats.push_back(mat.pcMat);
+        splitGroupData.shared.abNeedMaterials.resize(splitGroupData.shared.pcMats.size(), false);
 
-        // and build the final face-to-material array
+        // and build the final face-to-material array, which has one entry per material
+        ai_assert(aiTempSplit.size() == splitGroupData.shared.pcMats.size());
         splitGroupData.aiSplit = new std::vector<unsigned int> *[aiTempSplit.size()];
-        for (unsigned int m = 0; m < iNumMaterials; ++m)
+        for (size_t m = 0; m < aiTempSplit.size(); ++m)
             splitGroupData.aiSplit[m] = aiTempSplit[m];
     }
 }

@@ -161,3 +161,20 @@ TEST_F(utOpenGEXImportExport, vertexAttributesAreNotCarriedToTheNextMesh) {
         }
     }
 }
+
+TEST_F(utOpenGEXImportExport, emptyReferenceNameDoesNotCrash) {
+    // Regression test for #6990: a reference with an empty name (ref {$})
+    // produced a Text with a null buffer, which getRefNames passed to
+    // std::string.
+    static const std::string file =
+            "Metric (key = \"distance\") {float {1.0}}\n"
+            "GeometryNode $node1\n{\n"
+            "    Name {string {\"node1\"}}\n"
+            "    ObjectRef {ref {$}}\n"
+            "    MaterialRef (index = 0) {ref {$}}\n"
+            "}\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(file.data(), file.size(), 0, "ogex");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_NE(nullptr, scene->mRootNode);
+}

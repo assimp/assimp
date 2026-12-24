@@ -46,13 +46,13 @@ void Text::clear() {
 
 void Text::set(const char *buffer, size_t numChars) {
     clear();
+    m_len = numChars;
+    m_capacity = m_len + 1;
+    m_buffer = new char[m_capacity];
     if (numChars > 0) {
-        m_len = numChars;
-        m_capacity = m_len + 1;
-        m_buffer = new char[m_capacity];
         strncpy(m_buffer, buffer, numChars);
-        m_buffer[numChars] = '\0';
     }
+    m_buffer[numChars] = '\0';
 }
 
 bool Text::operator==(const std::string &name) const {

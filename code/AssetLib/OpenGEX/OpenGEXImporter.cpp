@@ -529,12 +529,12 @@ static void getRefNames(DDLNode *node, std::vector<std::string> &names) {
             Name *currentName(ref->m_referencedName[i]);
             if (nullptr != currentName && nullptr != currentName->m_id) {
 #ifdef ASSIMP_USE_HUNTER
-                const std::string name(currentName->m_id->m_text.m_buffer);
+                const char *buffer = currentName->m_id->m_text.m_buffer;
 #else
-                const std::string name(currentName->m_id->m_buffer);
+                const char *buffer = currentName->m_id->m_buffer;
 #endif
-                if (!name.empty()) {
-                    names.push_back(name);
+                if (nullptr != buffer && '\0' != buffer[0]) {
+                    names.emplace_back(buffer);
                 }
             }
         }

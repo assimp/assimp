@@ -118,6 +118,10 @@ bool CalcTangentsProcess::ProcessMesh(aiMesh *pMesh, unsigned int meshIndex) {
     }
 
     // what we can check, though, is if the mesh has normals and texture coordinates. That's a requirement
+    if (!pMesh->HasPositions()) {
+        ASSIMP_LOG_ERROR("Failed to compute tangents; need vertex positions");
+        return false;
+    }
     if (pMesh->mNormals == nullptr) {
         ASSIMP_LOG_ERROR("Failed to compute tangents; need normals");
         return false;
@@ -151,6 +155,9 @@ bool CalcTangentsProcess::ProcessMesh(aiMesh *pMesh, unsigned int meshIndex) {
             // their tangent vectors are set to qnan.
             for (unsigned int i = 0; i < face.mNumIndices; ++i) {
                 unsigned int idx = face.mIndices[i];
+                if (idx >= pMesh->mNumVertices) {
+                    continue;
+                }
                 vertexDone[idx] = true;
                 meshTang[idx] = aiVector3D(qnan);
                 meshBitang[idx] = aiVector3D(qnan);
@@ -163,7 +170,9 @@ bool CalcTangentsProcess::ProcessMesh(aiMesh *pMesh, unsigned int meshIndex) {
         // is supposed to be planar anyways....
         // FIXME: (thom) create correct calculation for multi-vertex polygons maybe?
         const unsigned int p0 = face.mIndices[0], p1 = face.mIndices[1], p2 = face.mIndices[2];
-
+        if (p0 >= pMesh->mNumVertices || p1 >= pMesh->mNumVertices || p2 >= pMesh->mNumVertices) {
+            continue;
+        }
         // position differences p1->p2 and p1->p3
         aiVector3D v = meshPos[p1] - meshPos[p0], w = meshPos[p2] - meshPos[p0];
 
@@ -192,7 +201,9 @@ bool CalcTangentsProcess::ProcessMesh(aiMesh *pMesh, unsigned int meshIndex) {
         // store for every vertex of that face
         for (unsigned int b = 0; b < face.mNumIndices; ++b) {
             unsigned int p = face.mIndices[b];
-
+            if (p >= pMesh->mNumVertices) {
+                continue;
+            }
             // project tangent and bitangent into the plane formed by the vertex' normal
             aiVector3D localTangent = tangent - meshNorm[p] * (tangent * meshNorm[p]);
             aiVector3D localBitangent = bitangent - meshNorm[p] * (bitangent * meshNorm[p]);

@@ -283,13 +283,26 @@ void IQMImporter::InternReadFile(const std::string &file, aiScene *pScene, IOSys
             const unsigned int step = array->size;
 
             uint32_t elemBytes = 0;
-            switch ( array->format )
-            {
-            case IQM_BYTE: case IQM_UBYTE: elemBytes = 1; break;
-            case IQM_SHORT: case IQM_USHORT: case IQM_HALF: elemBytes = 2; break;
-            case IQM_INT: case IQM_UINT: case IQM_FLOAT: elemBytes = 4; break;
-            case IQM_DOUBLE: elemBytes = 8; break;
-            default: break;
+            switch ( array->format ) {
+            case IQM_BYTE: 
+            case IQM_UBYTE: 
+                elemBytes = 1; 
+                break;
+            case IQM_SHORT: 
+            case IQM_USHORT: 
+            case IQM_HALF: 
+                elemBytes = 2; 
+                break;
+            case IQM_INT: 
+            case IQM_UINT: 
+            case IQM_FLOAT: 
+                elemBytes = 4; 
+                break;
+            case IQM_DOUBLE: 
+                elemBytes = 8; 
+                break;
+            default: 
+                break;
             }
             if ( elemBytes != 0
              && !region_in_bounds( array->offset, static_cast<uint64_t>( imesh->first_vertex + nVerts ) * step, elemBytes, elemBytes ) ) {
@@ -376,11 +389,7 @@ void IQMImporter::InternReadFile(const std::string &file, aiScene *pScene, IOSys
             }
         }
 
-        // aiMesh::mVertices is documented as always present. A mesh that
-        // claims vertices but has no usable IQM_POSITION array (none at all,
-        // or one with a non-float format / fewer than 3 components) would
-        // otherwise be handed on with faces and a null mVertices, which
-        // exporters and post-processing dereference.
+        // aiMesh::mVertices is documented as always present, so skip enpty ones 
         if (imesh->num_vertexes != 0 && mesh->mVertices == nullptr) {
             throw DeadlyImportError("IQM-file ", file, " has a mesh without vertex positions.");
         }

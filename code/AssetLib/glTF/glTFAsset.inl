@@ -431,6 +431,20 @@ inline void CopyData(size_t count,
 
 template <class T>
 bool Accessor::ExtractData(T *&outData) {
+    // The bufferView itself is attacker-controlled too: BufferView::Read
+    // does not validate it against the underlying buffer, so a view
+    // extending past the buffer would pass the accessor bounds below and
+    // the memcpy would read beyond the allocation. Check before
+    // GetPointer() forms a pointer into the view.
+    if (!bufferView || !bufferView->buffer) {
+        return false;
+    }
+    const bool viewFitsBuffer = bufferView->byteOffset <= bufferView->buffer->byteLength &&
+            bufferView->byteLength <= bufferView->buffer->byteLength - bufferView->byteOffset;
+    if (!viewFitsBuffer) {
+        return false;
+    }
+
     uint8_t *data = GetPointer();
     if (!data) return false;
 

@@ -548,3 +548,162 @@ TEST_F(utFBXImporterExporter, importPolygonVertexIndexIntMin) {
     ASSERT_NE(nullptr, scene);
     EXPECT_EQ(0u, scene->mNumMeshes);
 }
+
+namespace {
+
+// A quad of two triangles with two UV layers, a colour layer and one blend shape that lifts vertex 2 by 0.5 on Z. With twoMaterials the triangles use different materials, which sends the mesh through ConvertMeshMultiMaterial.
+std::string fbxQuadWithBlendShape(bool twoMaterials) {
+    std::string materialLayer;
+    std::string materialLayerElement;
+    std::string materialObjects;
+    std::string materialConnections;
+    if (twoMaterials) {
+        materialLayer =
+                "\t\tLayerElementMaterial: 0 {\n"
+                "\t\t\tMappingInformationType: \"ByPolygon\"\n"
+                "\t\t\tReferenceInformationType: \"IndexToDirect\"\n"
+                "\t\t\tMaterials: *2 {\n"
+                "\t\t\t\ta: 0,1\n"
+                "\t\t\t}\n"
+                "\t\t}\n";
+        materialLayerElement =
+                "\t\t\tLayerElement:  {\n"
+                "\t\t\t\tType: \"LayerElementMaterial\"\n"
+                "\t\t\t\tTypedIndex: 0\n"
+                "\t\t\t}\n";
+        materialObjects =
+                "\tMaterial: 50, \"Material::first\", \"\" {\n"
+                "\t}\n"
+                "\tMaterial: 51, \"Material::second\", \"\" {\n"
+                "\t}\n";
+        materialConnections =
+                "\tC: \"OO\",50,20\n"
+                "\tC: \"OO\",51,20\n";
+    }
+    return std::string(
+            "; FBX 7.4.0 project file\n"
+            "FBXHeaderExtension:  {\n"
+            "\tFBXHeaderVersion: 1003\n"
+            "\tFBXVersion: 7400\n"
+            "}\n"
+            "Objects:  {\n"
+            "\tGeometry: 10, \"Geometry::quad\", \"Mesh\" {\n"
+            "\t\tVertices: *12 {\n"
+            "\t\t\ta: 0,0,0,1,0,0,1,1,0,0,1,0\n"
+            "\t\t}\n"
+            "\t\tPolygonVertexIndex: *6 {\n"
+            "\t\t\ta: 0,1,-3,0,2,-4\n"
+            "\t\t}\n"
+            "\t\tLayerElementUV: 0 {\n"
+            "\t\t\tMappingInformationType: \"ByPolygonVertex\"\n"
+            "\t\t\tReferenceInformationType: \"Direct\"\n"
+            "\t\t\tUV: *12 {\n"
+            "\t\t\t\ta: 0,0,1,0,1,1,0,0,1,1,0,1\n"
+            "\t\t\t}\n"
+            "\t\t}\n"
+            "\t\tLayerElementUV: 1 {\n"
+            "\t\t\tMappingInformationType: \"ByPolygonVertex\"\n"
+            "\t\t\tReferenceInformationType: \"Direct\"\n"
+            "\t\t\tUV: *12 {\n"
+            "\t\t\t\ta: 0,0,0.5,0,0.5,0.5,0,0,0.5,0.5,0,0.5\n"
+            "\t\t\t}\n"
+            "\t\t}\n"
+            "\t\tLayerElementColor: 0 {\n"
+            "\t\t\tMappingInformationType: \"ByPolygonVertex\"\n"
+            "\t\t\tReferenceInformationType: \"Direct\"\n"
+            "\t\t\tColors: *24 {\n"
+            "\t\t\t\ta: 1,0,0,1,0,1,0,1,0,0,1,1,1,0,0,1,0,0,1,1,1,1,1,1\n"
+            "\t\t\t}\n"
+            "\t\t}\n") +
+           materialLayer +
+           "\t\tLayer: 0 {\n"
+           "\t\t\tVersion: 100\n"
+           "\t\t\tLayerElement:  {\n"
+           "\t\t\t\tType: \"LayerElementUV\"\n"
+           "\t\t\t\tTypedIndex: 0\n"
+           "\t\t\t}\n"
+           "\t\t\tLayerElement:  {\n"
+           "\t\t\t\tType: \"LayerElementUV\"\n"
+           "\t\t\t\tTypedIndex: 1\n"
+           "\t\t\t}\n"
+           "\t\t\tLayerElement:  {\n"
+           "\t\t\t\tType: \"LayerElementColor\"\n"
+           "\t\t\t\tTypedIndex: 0\n"
+           "\t\t\t}\n" +
+           materialLayerElement +
+           "\t\t}\n"
+           "\t}\n"
+           "\tModel: 20, \"Model::quad\", \"Mesh\" {\n"
+           "\t}\n"
+           "\tGeometry: 30, \"Geometry::lift\", \"Shape\" {\n"
+           "\t\tIndexes: *1 {\n"
+           "\t\t\ta: 2\n"
+           "\t\t}\n"
+           "\t\tVertices: *3 {\n"
+           "\t\t\ta: 0,0,0.5\n"
+           "\t\t}\n"
+           "\t}\n"
+           "\tDeformer: 40, \"Deformer::shapes\", \"BlendShape\" {\n"
+           "\t}\n"
+           "\tDeformer: 41, \"SubDeformer::lift\", \"BlendShapeChannel\" {\n"
+           "\t\tDeformPercent: 0\n"
+           "\t}\n" +
+           materialObjects +
+           "}\n"
+           "Connections:  {\n"
+           "\tC: \"OO\",10,20\n"
+           "\tC: \"OO\",20,0\n"
+           "\tC: \"OO\",40,10\n"
+           "\tC: \"OO\",41,40\n"
+           "\tC: \"OO\",30,41\n" +
+           materialConnections +
+           "}\n";
+}
+
+// Every blend shape keeps its own positions, and does not carry copies of the mesh's UV and colour channels, which the FBX blend shape code never changes.
+void expectBlendShapesWithoutUvOrColourCopies(const aiScene *scene, unsigned int expectedMeshes) {
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(expectedMeshes, scene->mNumMeshes);
+    const aiVector3D lifted(1, 1, 0);
+    const aiVector3D lift(0, 0, 0.5f);
+    for (unsigned int m = 0; m < scene->mNumMeshes; ++m) {
+        const aiMesh *mesh = scene->mMeshes[m];
+        EXPECT_TRUE(mesh->HasTextureCoords(0));
+        EXPECT_TRUE(mesh->HasTextureCoords(1));
+        EXPECT_TRUE(mesh->HasVertexColors(0));
+        ASSERT_EQ(1u, mesh->mNumAnimMeshes);
+        const aiAnimMesh *shape = mesh->mAnimMeshes[0];
+        ASSERT_EQ(mesh->mNumVertices, shape->mNumVertices);
+        ASSERT_NE(nullptr, shape->mVertices);
+        unsigned int movedVertices = 0;
+        for (unsigned int v = 0; v < mesh->mNumVertices; ++v) {
+            const bool isLifted = mesh->mVertices[v] == lifted;
+            const aiVector3D expected = isLifted ? lifted + lift : mesh->mVertices[v];
+            EXPECT_EQ(expected, shape->mVertices[v]) << "mesh " << m << ", vertex " << v;
+            movedVertices += isLifted ? 1u : 0u;
+        }
+        EXPECT_GT(movedVertices, 0u);
+        for (unsigned int channel = 0; channel < AI_MAX_NUMBER_OF_TEXTURECOORDS; ++channel) {
+            EXPECT_EQ(nullptr, shape->mTextureCoords[channel]) << "mesh " << m << ", UV channel " << channel;
+        }
+        for (unsigned int channel = 0; channel < AI_MAX_NUMBER_OF_COLOR_SETS; ++channel) {
+            EXPECT_EQ(nullptr, shape->mColors[channel]) << "mesh " << m << ", colour channel " << channel;
+        }
+    }
+}
+
+} // namespace
+
+TEST_F(utFBXImporterExporter, importBlendShapeWithoutUvOrColourCopies) {
+    Assimp::Importer importer;
+    const std::string quad = fbxQuadWithBlendShape(false);
+    const aiScene *scene = importer.ReadFileFromMemory(quad.data(), quad.size(), aiProcess_ValidateDataStructure, "fbx");
+    expectBlendShapesWithoutUvOrColourCopies(scene, 1u);
+}
+
+TEST_F(utFBXImporterExporter, importMultiMaterialBlendShapeWithoutUvOrColourCopies) {
+    Assimp::Importer importer;
+    const std::string quad = fbxQuadWithBlendShape(true);
+    const aiScene *scene = importer.ReadFileFromMemory(quad.data(), quad.size(), aiProcess_ValidateDataStructure, "fbx");
+    expectBlendShapesWithoutUvOrColourCopies(scene, 2u);
+}

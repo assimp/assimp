@@ -471,8 +471,7 @@ void glTFImporter::ImportMeshes(Asset &r) {
                 aim->mNumFaces = nFaces;
                 const bool validRes = CheckValidFacesIndices(faces, nFaces, aim->mNumVertices);
                 if (!validRes) {
-                    ai_assert(validRes);
-                    ASSIMP_LOG_WARN("Invalid number of faces detected.");
+                    throw DeadlyImportError("Mesh \"", mesh.id, "\": invalid face vertex indices detected");
                 }
             }
 

@@ -440,9 +440,18 @@ bool Accessor::ExtractData(T *&outData) {
     const size_t stride = byteStride ? byteStride : elemSize;
 
     const size_t targetElemSize = sizeof(T);
-    ai_assert(elemSize <= targetElemSize);
-
-    ai_assert(count * stride <= bufferView->byteLength);
+    // Bounds are attacker-controlled (accessor count/stride/offset vs
+    // bufferView length); an assert is not a check -- it aborts in
+    // fuzz/debug builds (OSS-Fuzz 593141196) and is a no-op in release,
+    // giving an out-of-bounds read in the memcpy below.
+    if (elemSize > targetElemSize || stride == 0 || byteOffset > bufferView->byteLength ||
+            elemSize > bufferView->byteLength - byteOffset) {
+        return false;
+    }
+    const size_t maxCount = (bufferView->byteLength - byteOffset - elemSize) / stride + 1;
+    if (count > maxCount) {
+        return false;
+    }
 
     outData = new T[count];
     if (stride == elemSize && targetElemSize == elemSize) {

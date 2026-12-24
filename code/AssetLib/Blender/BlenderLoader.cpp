@@ -579,7 +579,7 @@ void BlendEmitBoneNodeTree(aiNode *parentNode, const Assimp::Blender::Bone *bone
     const std::string armName = armObj.id.name + 2;
     const std::string boneName = bone->name;
     // Unique Assimp node name: ArmatureObject|BoneName (pose channels target this).
-    const std::string nodeName = armName + "|" + boneName;
+    const std::string nodeName = BlendArmatureBoneNodeName(armName, boneName);
     conv_data.armatureBoneNodeNames[armName][boneName] = nodeName;
 
     std::unique_ptr<aiNode> node(new aiNode(nodeName));

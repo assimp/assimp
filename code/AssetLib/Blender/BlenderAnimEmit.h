@@ -13,6 +13,7 @@ Typed BLEND animation emit helpers (Object TRS, pose, morph, mesh-cache).
 #include "BlenderIntermediate.h"
 #include <assimp/anim.h>
 #include <assimp/mesh.h>
+#include <string>
 #include <vector>
 
 namespace Assimp {
@@ -26,6 +27,9 @@ void BlendConvertArmatureAnimations(std::vector<aiAnimation *> &anims, Conversio
 
 /** Shape-key weight curves -> aiMeshMorphAnim (targets already on aiMesh::mAnimMeshes). */
 void BlendConvertShapeKeyAnimations(std::vector<aiAnimation *> &anims, ConversionData &conv_data);
+
+/** Deterministic bone node name: ArmatureObject|BoneName. Independent of ConvertNode order. */
+std::string BlendArmatureBoneNodeName(const std::string &armName, const std::string &boneName);
 
 /** Skinning: MDeformVert + Armature VGroups -> aiBone on each submesh. */
 void BlendAttachMeshBones(aiMesh *out, const Object &obj, const Mesh &mesh,

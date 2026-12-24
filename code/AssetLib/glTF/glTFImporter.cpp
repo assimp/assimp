@@ -146,7 +146,7 @@ namespace {
     }
 
     template <typename TAccessor>
-    void ExtractValidatedAttribute(const TAccessor &accessor, aiVector3D *&outData,
+    void ExtractValidatedAttribute(TAccessor &accessor, aiVector3D *&outData,
             size_t minCount, const std::string &meshId, const std::string &attrName) {
         if (!accessor) {
             throw DeadlyImportError("Mesh \"", meshId, "\": missing accessor for ", attrName);

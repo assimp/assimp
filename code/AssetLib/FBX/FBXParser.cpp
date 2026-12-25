@@ -724,10 +724,10 @@ void ParseVectorDataArray(std::vector<aiVector3D>& out, const Element& el)
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    // may throw bad_alloc if the input is rubbish, but this need
-    // not to be prevented - importing would fail but we wouldn't
-    // crash since assimp handles this case properly.
-    out.reserve(dim);
+    if (dim / 3 > AI_MAX_ALLOC(aiVector3D)) {
+        ParseError("vector data array dimension is too large",&el);
+    }
+    out.reserve(dim / 3);
 
     const Scope& scope = GetRequiredScope(el);
     const Element& a = GetRequiredElement(scope,"a",&el);
@@ -822,8 +822,10 @@ void ParseVectorDataArray(std::vector<aiColor4D>& out, const Element& el)
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    //  see notes in ParseVectorDataArray() above
-    out.reserve(dim);
+    if (dim / 4 > AI_MAX_ALLOC(aiColor4D)) {
+        ParseError("color data array dimension is too large",&el);
+    }
+    out.reserve(dim / 4);
 
     const Scope& scope = GetRequiredScope(el);
     const Element& a = GetRequiredElement(scope,"a",&el);
@@ -909,8 +911,10 @@ void ParseVectorDataArray(std::vector<aiVector2D>& out, const Element& el) {
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    // see notes in ParseVectorDataArray() above
-    out.reserve(dim);
+    if (dim / 2 > AI_MAX_ALLOC(aiVector2D)) {
+        ParseError("UV data array dimension is too large",&el);
+    }
+    out.reserve(dim / 2);
 
     const Scope& scope = GetRequiredScope(el);
     const Element& a = GetRequiredElement(scope,"a",&el);
@@ -975,7 +979,9 @@ void ParseVectorDataArray(std::vector<int>& out, const Element& el) {
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    // see notes in ParseVectorDataArray()
+    if (dim > AI_MAX_ALLOC(int)) {
+        ParseError("int data array dimension is too large",&el);
+    }
     out.reserve(dim);
 
     const Scope& scope = GetRequiredScope(el);
@@ -1044,7 +1050,9 @@ void ParseVectorDataArray(std::vector<float>& out, const Element& el)
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    // see notes in ParseVectorDataArray()
+    if (dim > AI_MAX_ALLOC(float)) {
+        ParseError("float data array dimension is too large",&el);
+    }
     out.reserve(dim);
 
     const Scope& scope = GetRequiredScope(el);
@@ -1107,7 +1115,9 @@ void ParseVectorDataArray(std::vector<unsigned int>& out, const Element& el) {
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    // see notes in ParseVectorDataArray()
+    if (dim > AI_MAX_ALLOC(unsigned int)) {
+        ParseError("uint data array dimension is too large",&el);
+    }
     out.reserve(dim);
 
     const Scope& scope = GetRequiredScope(el);
@@ -1171,7 +1181,9 @@ void ParseVectorDataArray(std::vector<uint64_t>& out, const Element& el)
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    // see notes in ParseVectorDataArray()
+    if (dim > AI_MAX_ALLOC(uint64_t)) {
+        ParseError("uint64 data array dimension is too large",&el);
+    }
     out.reserve(dim);
 
     const Scope& scope = GetRequiredScope(el);
@@ -1232,7 +1244,9 @@ void ParseVectorDataArray(std::vector<int64_t>& out, const Element& el)
 
     const size_t dim = ParseTokenAsDim(*tok[0]);
 
-    // see notes in ParseVectorDataArray()
+    if (dim > AI_MAX_ALLOC(int64_t)) {
+        ParseError("int64 data array dimension is too large",&el);
+    }
     out.reserve(dim);
 
     const Scope& scope = GetRequiredScope(el);

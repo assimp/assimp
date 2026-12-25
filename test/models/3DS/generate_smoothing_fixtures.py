@@ -61,6 +61,17 @@ def counted_vectors(tag, vectors, width):
 
 
 def mesh(name, vertices, faces, masks=None, uvs=None, face_flags=7):
+    # The face word contains edge visibility flags, separate from the masks.
+    # Preserve the original fixture values: 7 for the hinges and UV strips,
+    # and 0 for the mask permutations. The importer skips this word.
+    if uvs is not None and len(uvs) != len(vertices):
+        raise ValueError("Each source vertex must have one UV coordinate pair")
+    for face in faces:
+        if len(face) != 3:
+            raise ValueError("3DS faces must have three vertex indices")
+        if any(not 0 <= index < len(vertices) for index in face):
+            raise ValueError("Face index outside source vertex array")
+
     vertex_data = counted_vectors(0x4110, vertices, 3)
     uv_data = counted_vectors(0x4140, uvs, 2) if uvs is not None else b""
     face_data = struct.pack("<H", len(faces))

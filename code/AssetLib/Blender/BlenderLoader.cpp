@@ -942,12 +942,21 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object * /*obj*/, 
         const std::shared_ptr<Material> pMat = mesh->mat[m];
         TextureUVMapping texuv;
         const uint32_t maxTex = sizeof(pMat->mtex) / sizeof(pMat->mtex[0]);
-        for (uint32_t t = 0; t < maxTex; ++t) {
+        // A material has up to 18 texture slots, but an aiMesh can hold only
+        // AI_MAX_NUMBER_OF_TEXTURECOORDS (8) UV channels. The consumer below
+        // allocates mTextureCoords[m] and looks entries up by position
+        // (second[m]) for m in [0, texuv.size()), so key the map densely by
+        // the running count and stop once it is full - otherwise a material
+        // with more than 8 UV-mapped textures writes past mTextureCoords[8]
+        // (an out-of-bounds write into the aiMesh), and sparse slots would
+        // make second[m] insert a null layer pointer that is dereferenced.
+        for (uint32_t t = 0; t < maxTex && texuv.size() < AI_MAX_NUMBER_OF_TEXTURECOORDS; ++t) {
             if (pMat->mtex[t] && pMat->mtex[t]->uvname[0]) {
                 // get the CustomData layer for given uvname and correct type
                 const ElemBase *pLoop = getCustomDataLayerData(mesh->ldata, CD_MLOOPUV, pMat->mtex[t]->uvname);
                 if (pLoop) {
-                    texuv.insert(std::make_pair(t, dynamic_cast<const MLoopUV *>(pLoop)));
+                    texuv.insert(std::make_pair(static_cast<uint32_t>(texuv.size()),
+                            dynamic_cast<const MLoopUV *>(pLoop)));
                 }
             }
         }

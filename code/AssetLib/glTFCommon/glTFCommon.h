@@ -45,6 +45,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/DefaultLogger.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <list>
 #include <map>
 #include <stdexcept>
@@ -361,7 +363,20 @@ struct ReadHelper<int64_t> {
 template <>
 struct ReadHelper<size_t> {
     static bool Read(Value &val, size_t &out) {
-        return val.IsInt64() ? out = val.GetInt64(), true : false;
+        // Read it as unsigned. GetInt64() on a negative number converts to a
+        // huge size_t, so a byteOffset of -1 arrived as SIZE_MAX and was
+        // carried into the range checks downstream instead of being refused
+        // here. Every other platform reads this through ReadHelper<uint64_t>,
+        // which already requires an unsigned value.
+        if (!val.IsUint64()) {
+            return false;
+        }
+        const uint64_t value = val.GetUint64();
+        if (value > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
+            return false;
+        }
+        out = static_cast<size_t>(value);
+        return true;
     }
 };
 

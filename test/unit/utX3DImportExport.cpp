@@ -212,6 +212,24 @@ TEST_F(utX3DImportExport, importX3DEmptyScene) {
     ASSERT_NE(nullptr, scene->mRootNode);
 }
 
+TEST_F(utX3DImportExport, importX3DInlineWithMetadata) {
+    // An Inline node with a metadata child must not re-enter the current group
+    // element or pop the parent Scene node before subsequent siblings.
+    const std::string xml =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<X3D profile=\"Interchange\" version=\"3.3\">\n"
+        "  <Scene>\n"
+        "    <Inline><MetadataString name=\"a\"/></Inline>\n"
+        "    <Shape><Box/></Shape>\n"
+        "  </Scene>\n"
+        "</X3D>\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(xml.c_str(), xml.length(), aiProcess_ValidateDataStructure, "x3d");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    ASSERT_EQ(24u, scene->mMeshes[0]->mNumVertices);
+}
+
 #ifndef ASSIMP_BUILD_NO_EXPORT
 TEST_F(utX3DImportExport, exportNodeWithoutMatchingLight) {
     // A named node that matches none of the lights used to run the light lookup

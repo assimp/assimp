@@ -254,7 +254,11 @@ void RAWImporter::InternReadFile(const std::string &pFile,
             ::memcpy(mesh->mVertices, &(*it2).vertices[0], sizeof(aiVector3D) * mesh->mNumVertices);
 
             if ((*it2).colors.size()) {
-                ai_assert((*it2).colors.size() == mesh->mNumVertices);
+                // A mesh can mix lines that carry vertex colours (12 floats) with
+                // lines that do not (9 floats), so colors may hold fewer entries
+                // than vertices. Pad it to one colour per vertex, otherwise the
+                // copy below reads past the end of the colors buffer.
+                (*it2).colors.resize(mesh->mNumVertices);
 
                 mesh->mColors[0] = new aiColor4D[mesh->mNumVertices];
                 ::memcpy(mesh->mColors[0], &(*it2).colors[0], sizeof(aiColor4D) * mesh->mNumVertices);

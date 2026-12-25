@@ -55,8 +55,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/IOSystem.hpp>
 
 // other headers
-#include <memory>
 #include <array>
+#include <cstring>
+#include <memory>
 
 namespace Assimp {
 
@@ -238,6 +239,20 @@ namespace Assimp {
         // determine the format of the file data and construct the aiMesh
         DOM sPlyDom;
         this->pcDOM = &sPlyDom;
+        // what is read into the importer is for this file only, however the import ends
+        struct ReadCleanup {
+            explicit ReadCleanup(PLYImporter &importer) : mImporter(importer) {}
+            ReadCleanup(const ReadCleanup &) = delete;
+            ReadCleanup &operator=(const ReadCleanup &) = delete;
+            ~ReadCleanup() {
+                // a mesh that is still here was not handed to the scene: the import threw
+                delete mImporter.mGeneratedMesh;
+                mImporter.mGeneratedMesh = nullptr;
+                mImporter.ReleaseSeamBookkeeping();
+            }
+            PLYImporter &mImporter;
+        };
+        const ReadCleanup readCleanup(*this);
 
         if (TokenMatch(szMe, "format", 6)) {
             if (TokenMatch(szMe, "ascii", 5)) {
@@ -290,6 +305,7 @@ namespace Assimp {
         if (mGeneratedMesh == nullptr) {
             throw DeadlyImportError("Invalid .ply file: Unable to extract mesh data ");
         }
+        AppendVertexCopies();
 
         // if no face list is existing we assume that the vertex
         // list is containing a list of points
@@ -839,7 +855,7 @@ namespace Assimp {
                         if (iNum > mGeneratedMesh->mFaces[pos].mNumIndices * 2) {
                             throw DeadlyImportError("Invalid .ply file: Too many texture coordinates for face");
                         }
-                        for (unsigned int a = 0; a < iNum; ++a, ++p) {
+                        for (unsigned int a = 0; a + 1 < iNum; a += 2) {
                             // The texture-coordinate list length is independent of the
                             // vertex-index list length, so a / 2 may run past the face's
                             // index array (which may even be absent). Bound it before use.
@@ -848,20 +864,16 @@ namespace Assimp {
                                     faceIndexPos >= mGeneratedMesh->mFaces[pos].mNumIndices) {
                                 continue;
                             }
-                            unsigned int vindex = mGeneratedMesh->mFaces[pos].mIndices[faceIndexPos];
+                            unsigned int &vindex = mGeneratedMesh->mFaces[pos].mIndices[faceIndexPos];
                             if (vindex < mGeneratedMesh->mNumVertices) {
                                 if (mGeneratedMesh->mTextureCoords[0] == nullptr) {
                                     mGeneratedMesh->mNumUVComponents[0] = 2;
                                     mGeneratedMesh->mTextureCoords[0] = new aiVector3D[mGeneratedMesh->mNumVertices];
                                 }
 
-                                if (a % 2 == 0) {
-                                    mGeneratedMesh->mTextureCoords[0][vindex].x = PLY::PropertyInstance::ConvertTo<ai_real>(*p, eType3);
-                                } else {
-                                    mGeneratedMesh->mTextureCoords[0][vindex].y = PLY::PropertyInstance::ConvertTo<ai_real>(*p, eType3);
-                                }
-
-                                mGeneratedMesh->mTextureCoords[0][vindex].z = 0;
+                                const aiVector3D uv(PLY::PropertyInstance::ConvertTo<ai_real>(p[a], eType3),
+                                        PLY::PropertyInstance::ConvertTo<ai_real>(p[a + 1], eType3), 0);
+                                vindex = AssignFaceTexCoord(vindex, uv);
                             }
                         }
                     }
@@ -872,6 +884,89 @@ namespace Assimp {
                 createFromeTriStrip(instElement, iProperty, eType);
             }
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // The bits of a texture coordinate, so that every value (NaN included) has its place in a sorted map.
+    // -0 and 0 compare equal, so they get the same bits.
+    static uint64_t BitsOf(ai_real value) {
+        if (value == 0) {
+            value = 0;
+        }
+        uint64_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(value));
+        return bits;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    unsigned int PLYImporter::AssignFaceTexCoord(unsigned int vertex, const aiVector3D &uv) {
+        aiVector3D &vertexUV = mGeneratedMesh->mTextureCoords[0][vertex];
+        if (mHasFaceTexCoord.empty()) {
+            mHasFaceTexCoord.resize(mGeneratedMesh->mNumVertices, false);
+        }
+
+        // the first face that uses a vertex leaves its texture coordinate in the vertex itself
+        if (!mHasFaceTexCoord[vertex]) {
+            mHasFaceTexCoord[vertex] = true;
+            vertexUV = uv;
+            return vertex;
+        }
+        if (vertexUV == uv) {
+            return vertex;
+        }
+
+        // every other texture coordinate of that vertex gets one copy of it
+        const unsigned int newCopy = mGeneratedMesh->mNumVertices + static_cast<unsigned int>(mCopySources.size());
+        const auto copy = mVertexCopies.try_emplace(std::make_tuple(vertex, BitsOf(uv.x), BitsOf(uv.y)), newCopy).first;
+        if (copy->second == newCopy) {
+            mCopySources.push_back(vertex);
+            mCopyTexCoords.push_back(uv);
+        }
+        return copy->second;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    template <typename T>
+    static void AppendCopies(T *&values, unsigned int numVertices, const std::vector<unsigned int> &sources, unsigned int perVertex = 1) {
+        if (values == nullptr) {
+            return;
+        }
+        auto *grown = new T[(numVertices + sources.size()) * perVertex];
+        T *out = std::copy(values, values + numVertices * perVertex, grown);
+        for (const unsigned int source : sources) {
+            out = std::copy(values + source * perVertex, values + (source + 1) * perVertex, out);
+        }
+        delete[] values;
+        values = grown;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    void PLYImporter::AppendVertexCopies() {
+        if (mCopySources.empty()) {
+            return;
+        }
+
+        aiMesh &mesh = *mGeneratedMesh;
+        AppendCopies(mesh.mVertices, mesh.mNumVertices, mCopySources);
+        AppendCopies(mesh.mNormals, mesh.mNumVertices, mCopySources);
+        AppendCopies(mesh.mColors[0], mesh.mNumVertices, mCopySources);
+        AppendCopies(mesh.mTextureCoords[0], mesh.mNumVertices, mCopySources);
+        AppendCopies(mesh.mGaussianDC, mesh.mNumVertices, mCopySources);
+        AppendCopies(mesh.mGaussianRest, mesh.mNumVertices, mCopySources, 45);
+        AppendCopies(mesh.mGaussianScal, mesh.mNumVertices, mCopySources);
+        AppendCopies(mesh.mGaussianRot, mesh.mNumVertices, mCopySources);
+        AppendCopies(mesh.mGaussianOpacity, mesh.mNumVertices, mCopySources);
+        std::copy(mCopyTexCoords.begin(), mCopyTexCoords.end(), mesh.mTextureCoords[0] + mesh.mNumVertices);
+        mesh.mNumVertices += static_cast<unsigned int>(mCopySources.size());
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    void PLYImporter::ReleaseSeamBookkeeping() {
+        // swapped, not cleared: clear() would keep the storage of the vectors for the life of the importer
+        std::vector<bool>().swap(mHasFaceTexCoord);
+        mVertexCopies.clear();
+        std::vector<unsigned int>().swap(mCopySources);
+        std::vector<aiVector3D>().swap(mCopyTexCoords);
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -925,6 +1020,10 @@ namespace Assimp {
         if (mGeneratedMesh->mFaces != nullptr) {
             delete[] mGeneratedMesh->mFaces;
         }
+        // the faces that asked for vertex copies are gone, and the strip uses none
+        mVertexCopies.clear();
+        mCopySources.clear();
+        mCopyTexCoords.clear();
         mGeneratedMesh->mNumFaces = static_cast<unsigned int>(cache.size());
         mGeneratedMesh->mFaces = new aiFace[mGeneratedMesh->mNumFaces];
         std::copy(cache.begin(), cache.end(), mGeneratedMesh->mFaces);

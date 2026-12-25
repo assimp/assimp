@@ -652,6 +652,20 @@ bool MD3Importer::ReadMultipartFile() {
 
 // ------------------------------------------------------------------------------------------------
 // Convert a MD3 path to a proper value
+// ------------------------------------------------------------------------------------------------
+// MD3 NAME fields are fixed-size char[AI_MD3_MAXQPATH] arrays that are not
+// guaranteed to be NUL-terminated. Build a std::string from one without ever
+// reading past the end of the array (treating a missing terminator as a name
+// that fills the whole field).
+static std::string MD3NameToString(const char *name) {
+    size_t len = 0;
+    while (len < AI_MD3_MAXQPATH && name[len] != '\0') {
+        ++len;
+    }
+    return std::string(name, len);
+}
+
+// ------------------------------------------------------------------------------------------------
 void MD3Importer::ConvertPath(const char *texture_name, const char *header_name, std::string &out) const {
     // If the MD3's internal path itself and the given path are using
     // the same directory, remove it completely to get right output paths.
@@ -795,7 +809,8 @@ void MD3Importer::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
     }
 
     // Adjust all texture paths in the shader
-    const char *header_name = pcHeader->NAME;
+    const std::string header_name_str = MD3NameToString(pcHeader->NAME);
+    const char *header_name = header_name_str.c_str();
     if (!shaders.blocks.empty()) {
         for (std::list<Q3Shader::ShaderDataBlock>::iterator dit = shaders.blocks.begin(); dit != shaders.blocks.end(); ++dit) {
             ConvertPath((*dit).name.c_str(), header_name, (*dit).name);
@@ -857,19 +872,23 @@ void MD3Importer::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
         std::string _texture_name;
         const char *texture_name = nullptr;
 
+        // The surface NAME is a fixed-size field that may be unterminated.
+        const std::string surface_name = MD3NameToString(pcSurfaces->NAME);
+
         // Check whether we have a texture record for this surface in the .skin file
         std::list<Q3Shader::SkinData::TextureEntry>::iterator it = std::find(
-                skins.textures.begin(), skins.textures.end(), pcSurfaces->NAME);
+                skins.textures.begin(), skins.textures.end(), surface_name.c_str());
 
         if (it != skins.textures.end()) {
             texture_name = &*(_texture_name = (*it).second).begin();
-            ASSIMP_LOG_VERBOSE_DEBUG("MD3: Assigning skin texture ", (*it).second, " to surface ", pcSurfaces->NAME);
+            ASSIMP_LOG_VERBOSE_DEBUG("MD3: Assigning skin texture ", (*it).second, " to surface ", surface_name);
             (*it).resolved = true; // mark entry as resolved
         }
 
         // Get the first shader (= texture?) assigned to the surface
         if (!texture_name && pcSurfaces->NUM_SHADER) {
-            texture_name = pcShaders->NAME;
+            _texture_name = MD3NameToString(pcShaders->NAME);
+            texture_name = _texture_name.c_str();
         }
 
         std::string convertedPath;
@@ -919,7 +938,7 @@ void MD3Importer::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
 
         // use surface name + skin_name as material name
         aiString name;
-        name.Set("MD3_[" + configSkinFile + "][" + pcSurfaces->NAME + "]");
+        name.Set("MD3_[" + configSkinFile + "][" + surface_name + "]");
         pcHelper->AddProperty(&name, AI_MATKEY_NAME);
 
         if (!shader) {
@@ -1043,7 +1062,7 @@ void MD3Importer::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
                 throw DeadlyImportError("MD3 tag is outside the file");
             }
 
-            nd->mName.Set((const char *)pcTags->NAME);
+            nd->mName.Set(pcTags->NAME, AI_MD3_MAXQPATH);
             nd->mParent = pScene->mRootNode;
 
             AI_SWAP4(pcTags->origin.x);

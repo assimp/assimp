@@ -6,3 +6,7 @@ smoothing-group chunk; the third explicitly stores zero for all faces.
 The opt-in topology-aware path should keep the first UV seam hard; the two
 fallback meshes retain positional smoothing. All three strips are smoothed
 positionally with the default settings.
+
+From the repository root, regenerate with:
+  python3 test/models/3DS/generate_smoothing_fixtures.py
+Verify existing fixtures without writing using the same command with --check.

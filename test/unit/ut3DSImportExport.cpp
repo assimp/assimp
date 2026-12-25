@@ -147,7 +147,10 @@ TEST_F(ut3DSImportExport, smoothingPreservesExistingMaskMatching) {
     // In each mesh, all faces share one source vertex and have orthogonal
     // unit face normals. The mask permutations vary which face bridges the
     // other two, using either overlapping bits or the historical zero wildcard.
-    // Preserve the existing order-dependent write-back behavior in both modes.
+    // The bridge indices follow the fixture's lexicographic permutations of
+    // (1, 2, 3), then (0, 1, 2). These expected normals intentionally lock the
+    // legacy positional importer's order-dependent write-back behavior in both
+    // modes, rather than asserting general 3DS smoothing-group semantics.
     const unsigned int bridge[] = { 2, 1, 2, 1, 0, 0, 0, 0, 1, 2, 1, 2 };
     const aiVector3D axis[] = { aiVector3D(0, 0, 1), aiVector3D(0, 1, 0), aiVector3D(1, 0, 0) };
     constexpr ai_real tolerance = static_cast<ai_real>(1e-5);

@@ -179,24 +179,17 @@ void CSMImporter::InternReadFile( const std::string& pFile,
                     // re-init if the file has last frame data
                     alloc = last-first;
                     alloc += alloc>>2u; // + 25%
-                    for (unsigned int i = 0; i < anim->mNumChannels; ++i) {
-                        if (anim->mChannels[i]->mPositionKeys != nullptr) delete[] anim->mChannels[i]->mPositionKeys;
-                        anim->mChannels[i]->mPositionKeys = new aiVectorKey[alloc];
-                        // A $points section (re)starts its channels. Reset the key count
-                        // so a second section cannot keep the (potentially large) count
-                        // from the first one and index past a smaller re-allocated buffer
-                        // (heap out-of-bounds write).
-                        anim->mChannels[i]->mNumPositionKeys = 0;
-                    }
-                } else {
-                    // default init
-                    for (unsigned int i = 0; i < anim->mNumChannels; ++i) {
-                        // Reset the key count first: a reused buffer must restart at 0
-                        // even when the existing allocation is kept (see note above).
-                        anim->mChannels[i]->mNumPositionKeys = 0;
-                        if (anim->mChannels[i]->mPositionKeys != nullptr) continue;
-                        anim->mChannels[i]->mPositionKeys = new aiVectorKey[alloc];
-                    }
+                }
+
+                // A $points section (re)starts its channels. Always allocate new
+                // buffers and reset the key count: a buffer kept from an earlier
+                // section can be smaller than the capacity assumed below (heap
+                // out-of-bounds write).
+                for (unsigned int i = 0; i < anim->mNumChannels; ++i) {
+                    delete[] anim->mChannels[i]->mPositionKeys;
+                    anim->mChannels[i]->mPositionKeys = nullptr;
+                    anim->mChannels[i]->mNumPositionKeys = 0;
+                    anim->mChannels[i]->mPositionKeys = new aiVectorKey[alloc];
                 }
 
                 // Track every channel's own buffer capacity. A single shared counter

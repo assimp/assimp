@@ -72,6 +72,7 @@ SET( COMMON
   unit/utIOSystem.cpp
   unit/utIOStreamBuffer.cpp
   unit/utIssues.cpp
+  unit/utJassimpOverflow.cpp
   unit/utAnim.cpp
   unit/AssimpAPITest.cpp
   unit/AssimpAPITest_aiMatrix3x3.cpp

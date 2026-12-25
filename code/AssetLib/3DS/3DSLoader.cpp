@@ -49,10 +49,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "3DSLoader.h"
 #include <assimp/StringComparison.h>
+#include <assimp/config.h>
 #include <assimp/importerdesc.h>
 #include <assimp/scene.h>
 #include <assimp/DefaultLogger.hpp>
 #include <assimp/IOSystem.hpp>
+#include <assimp/Importer.hpp>
 
 #include <algorithm>
 
@@ -122,8 +124,8 @@ const aiImporterDesc *Discreet3DSImporter::GetInfo() const {
 
 // ------------------------------------------------------------------------------------------------
 // Setup configuration properties
-void Discreet3DSImporter::SetupProperties(const Importer * /*pImp*/) {
-    // nothing to be done for the moment
+void Discreet3DSImporter::SetupProperties(const Importer *pImp) {
+    mUseSourceVertexIndices = pImp->GetPropertyBool(AI_CONFIG_IMPORT_3DS_SMOOTHING_USE_SOURCE_VERTEX_INDICES, false);
 }
 
 // Compute per-corner normals before MakeUnique discards the original indices.
@@ -217,14 +219,15 @@ void Discreet3DSImporter::InternReadFile(const std::string &pFile, aiScene *pSce
             throw DeadlyImportError("3DS file contains faces but no vertices: ", pFile);
         }
         CheckIndices(mesh);
-        const bool hasSmoothingGroups = std::any_of(mesh.mFaces.begin(), mesh.mFaces.end(),
-                [](const Face &face) { return face.iSmoothGroup != 0; });
-        if (hasSmoothingGroups) {
+        const bool useIndexedNormals = mUseSourceVertexIndices &&
+                                       std::any_of(mesh.mFaces.begin(), mesh.mFaces.end(),
+                                               [](const Face &face) { return face.iSmoothGroup != 0; });
+        if (useIndexedNormals) {
             ComputeIndexedNormals(mesh);
         }
         MakeUnique(mesh);
-        if (!hasSmoothingGroups) {
-            // Preserve the positional fallback for meshes without smoothing groups.
+        if (!useIndexedNormals) {
+            // Preserve the historical default and the ungrouped positional fallback.
             ComputeNormalsWithSmoothingsGroups<Face>(mesh);
         }
     }

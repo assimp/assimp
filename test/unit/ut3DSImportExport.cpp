@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "UnitTestPCH.h"
 
 #include <assimp/postprocess.h>
+#include <assimp/config.h>
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 
@@ -64,67 +65,122 @@ public:
 #ifndef ASSIMP_BUILD_NO_3DS_IMPORTER
 TEST_F(ut3DSImportExport, smoothingUsesOriginalVertexIndices) {
     Importer importer;
-    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/smoothing_topology.3ds", aiProcess_ValidateDataStructure);
-    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
-    ASSERT_EQ(1u, scene->mNumMeshes);
-    const aiMesh *mesh = scene->mMeshes[0];
-    ASSERT_EQ(6u, mesh->mNumFaces);
-    ASSERT_TRUE(mesh->HasNormals());
+    // Reuse the importer across its default, opt-in and explicitly disabled modes.
+    for (const int mode : { -1, 1, 0 }) {
+        SCOPED_TRACE(mode);
+        if (mode >= 0) {
+            importer.SetPropertyBool(AI_CONFIG_IMPORT_3DS_SMOOTHING_USE_SOURCE_VERTEX_INDICES, mode == 1);
+        }
+        const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/smoothing_topology.3ds", aiProcess_ValidateDataStructure);
+        ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+        ASSERT_EQ(1u, scene->mNumMeshes);
+        const aiMesh *mesh = scene->mMeshes[0];
+        ASSERT_EQ(6u, mesh->mNumFaces);
+        ASSERT_TRUE(mesh->HasNormals());
 
-    // Three right-angle hinges: split indices, shared indices, and disjoint masks.
-    const aiVector3D z(0, 0, 1), y(0, 1, 0);
-    const aiVector3D smooth = aiVector3D(0, 1, 1).Normalize();
-    for (unsigned int face = 0; face < mesh->mNumFaces; ++face) {
-        const bool smoothHinge = face / 2 == 1;
-        const aiFace &triangle = mesh->mFaces[face];
-        ASSERT_EQ(3u, triangle.mNumIndices);
-        for (unsigned int corner = 0; corner < 3; ++corner) {
-            const auto &expected = smoothHinge && corner < 2 ? smooth : (face % 2 == 0 ? z : y);
-            EXPECT_TRUE(mesh->mNormals[triangle.mIndices[corner]].Equal(expected, static_cast<ai_real>(1e-5)))
-                    << "face " << face << ", corner " << corner;
+        // Three right-angle hinges: split indices, shared indices, and disjoint masks.
+        const aiVector3D z(0, 0, 1), y(0, 1, 0);
+        const aiVector3D smooth = aiVector3D(0, 1, 1).Normalize();
+        for (unsigned int face = 0; face < mesh->mNumFaces; ++face) {
+            const bool smoothHinge = face / 2 == 1 || (mode != 1 && face / 2 == 0);
+            const aiFace &triangle = mesh->mFaces[face];
+            ASSERT_EQ(3u, triangle.mNumIndices);
+            for (unsigned int corner = 0; corner < 3; ++corner) {
+                const auto &expected = smoothHinge && corner < 2 ? smooth : (face % 2 == 0 ? z : y);
+                EXPECT_TRUE(mesh->mNormals[triangle.mIndices[corner]].Equal(expected, static_cast<ai_real>(1e-5)))
+                        << "face " << face << ", corner " << corner;
+            }
         }
     }
 }
 
 TEST_F(ut3DSImportExport, smoothingRespectsUvSeamsAndUngroupedFallback) {
     Importer importer;
-    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/smoothing_uv_seam.3ds", aiProcess_ValidateDataStructure);
-    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
-    ASSERT_EQ(3u, scene->mNumMeshes);
+    for (const int mode : { -1, 1, 0 }) {
+        SCOPED_TRACE(mode);
+        if (mode >= 0) {
+            importer.SetPropertyBool(AI_CONFIG_IMPORT_3DS_SMOOTHING_USE_SOURCE_VERTEX_INDICES, mode == 1);
+        }
+        const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/smoothing_uv_seam.3ds", aiProcess_ValidateDataStructure);
+        ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+        ASSERT_EQ(3u, scene->mNumMeshes);
 
-    // Three identical eight-sided cylindrical strips: nonzero groups, no list,
-    // and an explicit all-zero list, respectively. U=0 and U=1 are different
-    // source vertices at the same position.
-    const aiVector3D positive(0.9238795f, 0.3826834f, 0);
-    const aiVector3D negative(0.9238795f, -0.3826834f, 0);
-    // The triangulation contributes two faces from one side and one from the other.
-    const aiVector3D bottom = (positive + negative + negative).Normalize();
-    const aiVector3D top = (positive + positive + negative).Normalize();
+        // Three identical eight-sided cylindrical strips: nonzero groups, no list,
+        // and an explicit all-zero list, respectively. U=0 and U=1 are different
+        // source vertices at the same position.
+        const aiVector3D positive(0.9238795f, 0.3826834f, 0);
+        const aiVector3D negative(0.9238795f, -0.3826834f, 0);
+        // The triangulation contributes two faces from one side and one from the other.
+        const aiVector3D bottom = (positive + negative + negative).Normalize();
+        const aiVector3D top = (positive + positive + negative).Normalize();
+        constexpr ai_real tolerance = static_cast<ai_real>(1e-5);
+
+        const aiMesh *grouped = scene->mMeshes[0];
+        for (unsigned int m = 0; m < scene->mNumMeshes; ++m) {
+            const aiMesh *mesh = scene->mMeshes[m];
+            ASSERT_EQ(16u, mesh->mNumFaces);
+            ASSERT_EQ(48u, mesh->mNumVertices);
+            ASSERT_TRUE(mesh->HasNormals());
+            ASSERT_TRUE(mesh->HasTextureCoords(0));
+            unsigned int seamCorners = 0;
+            for (unsigned int v = 0; v < mesh->mNumVertices; ++v) {
+                const aiVector3D &uv = mesh->mTextureCoords[0][v];
+                EXPECT_TRUE(uv.Equal(grouped->mTextureCoords[0][v], tolerance));
+                EXPECT_TRUE(mesh->mVertices[v].Equal(grouped->mVertices[v], tolerance));
+
+                if (uv.x == 0 || uv.x == 1) {
+                    ++seamCorners;
+                    const auto &expected = m == 0 && mode == 1 ? (uv.x == 0 ? positive : negative) : (uv.y == 0 ? bottom : top);
+                    EXPECT_TRUE(mesh->mNormals[v].Equal(expected, tolerance)) << "mesh " << m << ", corner " << v;
+                } else {
+                    // The topology change is confined to duplicated seam vertices.
+                    EXPECT_TRUE(mesh->mNormals[v].Equal(grouped->mNormals[v], tolerance));
+                }
+            }
+            EXPECT_EQ(6u, seamCorners);
+        }
+    }
+}
+
+TEST_F(ut3DSImportExport, smoothingPreservesExistingMaskMatching) {
+    Importer importer;
+    // In each mesh, all faces share one source vertex and have orthogonal
+    // unit face normals. The mask permutations vary which face bridges the
+    // other two, using either overlapping bits or the historical zero wildcard.
+    // Preserve the existing order-dependent write-back behavior in both modes.
+    const unsigned int bridge[] = { 2, 1, 2, 1, 0, 0, 0, 0, 1, 2, 1, 2 };
+    const aiVector3D axis[] = { aiVector3D(0, 0, 1), aiVector3D(0, 1, 0), aiVector3D(1, 0, 0) };
     constexpr ai_real tolerance = static_cast<ai_real>(1e-5);
-
-    const aiMesh *grouped = scene->mMeshes[0];
-    for (unsigned int m = 0; m < scene->mNumMeshes; ++m) {
-        const aiMesh *mesh = scene->mMeshes[m];
-        ASSERT_EQ(16u, mesh->mNumFaces);
-        ASSERT_EQ(48u, mesh->mNumVertices);
-        ASSERT_TRUE(mesh->HasNormals());
-        ASSERT_TRUE(mesh->HasTextureCoords(0));
-        unsigned int seamCorners = 0;
-        for (unsigned int v = 0; v < mesh->mNumVertices; ++v) {
-            const aiVector3D &uv = mesh->mTextureCoords[0][v];
-            EXPECT_TRUE(uv.Equal(grouped->mTextureCoords[0][v], tolerance));
-            EXPECT_TRUE(mesh->mVertices[v].Equal(grouped->mVertices[v], tolerance));
-
-            if (uv.x == 0 || uv.x == 1) {
-                ++seamCorners;
-                const auto &expected = m == 0 ? (uv.x == 0 ? positive : negative) : (uv.y == 0 ? bottom : top);
-                EXPECT_TRUE(mesh->mNormals[v].Equal(expected, tolerance)) << "mesh " << m << ", corner " << v;
-            } else {
-                // The topology change is confined to duplicated seam vertices.
-                EXPECT_TRUE(mesh->mNormals[v].Equal(grouped->mNormals[v], tolerance));
+    for (const bool useIndices : { false, true }) {
+        SCOPED_TRACE(useIndices);
+        importer.SetPropertyBool(AI_CONFIG_IMPORT_3DS_SMOOTHING_USE_SOURCE_VERTEX_INDICES, useIndices);
+        const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/smoothing_group_masks.3ds", aiProcess_ValidateDataStructure);
+        ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+        ASSERT_EQ(12u, scene->mNumMeshes);
+        for (unsigned int m = 0; m < scene->mNumMeshes; ++m) {
+            SCOPED_TRACE(m);
+            const aiMesh *mesh = scene->mMeshes[m];
+            ASSERT_TRUE(mesh->HasNormals());
+            ASSERT_EQ(3u, mesh->mNumFaces);
+            for (unsigned int f = 0; f < mesh->mNumFaces; ++f) {
+                const aiFace &face = mesh->mFaces[f];
+                ASSERT_EQ(3u, face.mNumIndices);
+                for (unsigned int c = 0; c < face.mNumIndices; ++c) {
+                    aiVector3D expected = axis[f];
+                    if (c == 0) {
+                        if (bridge[m] == 0) {
+                            expected = (axis[0] + axis[1] + axis[2]).Normalize();
+                        } else if (f == 0) {
+                            expected = (axis[0] + axis[bridge[m]]).Normalize();
+                        } else {
+                            expected = (axis[1] + axis[2]).Normalize();
+                        }
+                    }
+                    EXPECT_TRUE(mesh->mNormals[face.mIndices[c]].Equal(expected, tolerance))
+                            << "face " << f << ", corner " << c;
+                }
             }
         }
-        EXPECT_EQ(6u, seamCorners);
     }
 }
 #endif

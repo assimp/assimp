@@ -843,6 +843,21 @@ enum aiComponent
     "IMPORT_TER_MAKE_UVS"
 
 // ---------------------------------------------------------------------------
+/** @brief  Limits grouped 3DS normal smoothing to shared source vertex indices.
+ *
+ * By default, the 3DS importer smooths nearby positions with compatible
+ * smoothing groups, including coincident vertices with different indices.
+ * Set this property to true to restrict smoothing to corners that share the
+ * same source vertex index in meshes containing nonzero smoothing groups.
+ * This can introduce hard normals at UV seams with duplicated vertices.
+ * Meshes with no nonzero smoothing groups retain positional smoothing, and
+ * the existing zero-mask and overlapping-mask matching rules are unchanged.
+ * Property type: bool. Default value: false.
+ */
+#define AI_CONFIG_IMPORT_3DS_SMOOTHING_USE_SOURCE_VERTEX_INDICES \
+    "IMPORT_3DS_SMOOTHING_USE_SOURCE_VERTEX_INDICES"
+
+// ---------------------------------------------------------------------------
 /** @brief  Configures the ASE loader to always reconstruct normal vectors
  *  basing on the smoothing groups loaded from the file.
  *

@@ -207,6 +207,9 @@ VertexWeightTable *ComputeVertexBoneWeightTable(const aiMesh *pMesh) {
         aiBone *bone = pMesh->mBones[i];
         for (unsigned int a = 0; a < bone->mNumWeights; ++a) {
             const aiVertexWeight &weight = bone->mWeights[a];
+            if (weight.mVertexId >= pMesh->mNumVertices) {
+                continue;
+            }
             avPerVertexWeights[weight.mVertexId].emplace_back(i, weight.mWeight);
         }
     }
@@ -328,6 +331,9 @@ aiMesh *MakeSubmesh(const aiMesh *pMesh, const std::vector<unsigned int> &subMes
             const aiBone *bone = pMesh->mBones[a];
 
             for (unsigned int b = 0; b < bone->mNumWeights; b++) {
+                if (bone->mWeights[b].mVertexId >= pMesh->mNumVertices) {
+                    continue;
+                }
                 unsigned int v = vMap[bone->mWeights[b].mVertexId];
 
                 if (v != UINT_MAX) {
@@ -362,6 +368,9 @@ aiMesh *MakeSubmesh(const aiMesh *pMesh, const std::vector<unsigned int> &subMes
                 newBone->mWeights = new aiVertexWeight[subBones[a]];
 
                 for (unsigned int b = 0; b < bone->mNumWeights; b++) {
+                    if (bone->mWeights[b].mVertexId >= pMesh->mNumVertices) {
+                        continue;
+                    }
                     const unsigned int v = vMap[bone->mWeights[b].mVertexId];
 
                     if (v != UINT_MAX) {

@@ -176,7 +176,7 @@ bool DeboneProcess::ConsiderMesh(const aiMesh* pMesh) {
             }
 
             unsigned int vid = pMesh->mBones[i]->mWeights[j].mVertexId;
-            if (w >= mThreshold)   {
+            if (w >= mThreshold && vid < vertexBones.size())   {
                 if (vertexBones[vid] != cUnowned) {
                     //double entry
                     if(vertexBones[vid]==i)  {
@@ -250,7 +250,7 @@ void DeboneProcess::SplitMesh( const aiMesh* pMesh, std::vector< std::pair< aiMe
 
             unsigned int vid = pMesh->mBones[i]->mWeights[j].mVertexId;
 
-            if(w>=mThreshold) {
+            if(w>=mThreshold && vid<vertexBones.size()) {
                 if(vertexBones[vid]!=cUnowned)  {
                     if(vertexBones[vid]==i) //double entry
                     {

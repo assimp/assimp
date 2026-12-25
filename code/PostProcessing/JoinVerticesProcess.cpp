@@ -338,6 +338,11 @@ int JoinVerticesProcess::ProcessMesh( aiMesh* pMesh, unsigned int meshIndex) {
         if (nullptr != bone->mWeights) {
             for ( unsigned int b = 0; b < bone->mNumWeights; b++ ) {
                 const aiVertexWeight& ow = bone->mWeights[ b ];
+                // a weight can reference a vertex the mesh does not have, so
+                // only translate the ones that are in range.
+                if ( ow.mVertexId >= replaceIndex.size() ) {
+                    continue;
+                }
                 // if the vertex is a unique one, translate it
 				// filter out joined vertices by JOINED_VERTICES_MARK.
                 if ( !( replaceIndex[ ow.mVertexId ] & JOINED_VERTICES_MARK ) ) {

@@ -183,3 +183,38 @@ TEST_F(utJoinVertices, testBoneWeightsOnJoinedVertices) {
         EXPECT_LT(mesh->mBones[0]->mWeights[i].mVertexId, mesh->mNumVertices);
     }
 }
+
+// ------------------------------------------------------------------------------------------------
+TEST_F(utJoinVertices, testBoneWeightOutsideTheMesh) {
+    std::unique_ptr<aiMesh> mesh(new aiMesh());
+
+    mesh->mNumVertices = 3;
+    mesh->mVertices = new aiVector3D[3];
+    mesh->mVertices[0] = aiVector3D(0.f, 0.f, 0.f);
+    mesh->mVertices[1] = aiVector3D(1.f, 0.f, 0.f);
+    mesh->mVertices[2] = aiVector3D(0.f, 1.f, 0.f);
+
+    mesh->mNumFaces = 1;
+    mesh->mFaces = new aiFace[1];
+    aiFace &face = mesh->mFaces[0];
+    face.mIndices = new unsigned int[face.mNumIndices = 3];
+    for (unsigned int a = 0; a < 3; ++a) {
+        face.mIndices[a] = a;
+    }
+
+    // the second weight names a vertex the mesh does not have
+    mesh->mNumBones = 1;
+    mesh->mBones = new aiBone *[1];
+    aiBone *bone = mesh->mBones[0] = new aiBone();
+    bone->mName.Set("out-of-range");
+    bone->mWeights = new aiVertexWeight[bone->mNumWeights = 2];
+    bone->mWeights[0] = aiVertexWeight(0, 1.f);
+    bone->mWeights[1] = aiVertexWeight(0x7fffffff, 1.f);
+
+    piProcess->ProcessMesh(mesh.get(), 0);
+
+    ASSERT_EQ(3U, mesh->mNumVertices);
+    ASSERT_EQ(1U, mesh->mNumBones);
+    ASSERT_EQ(1U, mesh->mBones[0]->mNumWeights);
+    EXPECT_EQ(0U, mesh->mBones[0]->mWeights[0].mVertexId);
+}

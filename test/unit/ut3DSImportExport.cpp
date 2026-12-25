@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <assimp/postprocess.h>
 #include <assimp/Importer.hpp>
+#include <assimp/scene.h>
 
 using namespace Assimp;
 
@@ -59,6 +60,32 @@ public:
 #endif // ASSIMP_BUILD_NO_3DS_IMPORTER
     }
 };
+
+#ifndef ASSIMP_BUILD_NO_3DS_IMPORTER
+TEST_F(ut3DSImportExport, smoothingUsesOriginalVertexIndices) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/smoothing_topology.3ds", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(6u, mesh->mNumFaces);
+    ASSERT_TRUE(mesh->HasNormals());
+
+    // Three right-angle hinges: split indices, shared indices, and disjoint masks.
+    const aiVector3D z(0, 0, 1), y(0, 1, 0);
+    const aiVector3D smooth = aiVector3D(0, 1, 1).Normalize();
+    for (unsigned int face = 0; face < mesh->mNumFaces; ++face) {
+        const bool smoothHinge = face / 2 == 1;
+        const aiFace &triangle = mesh->mFaces[face];
+        ASSERT_EQ(3u, triangle.mNumIndices);
+        for (unsigned int corner = 0; corner < 3; ++corner) {
+            const auto &expected = smoothHinge && corner < 2 ? smooth : (face % 2 == 0 ? z : y);
+            EXPECT_TRUE(mesh->mNormals[triangle.mIndices[corner]].Equal(expected, static_cast<ai_real>(1e-5)))
+                    << "face " << face << ", corner " << corner;
+        }
+    }
+}
+#endif
 
 TEST_F(ut3DSImportExport, import3DSFromFileTest) {
     EXPECT_TRUE(importerTest());

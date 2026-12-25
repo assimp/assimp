@@ -128,6 +128,8 @@ void Discreet3DSImporter::SetupProperties(const Importer * /*pImp*/) {
 
 // Compute per-corner normals before MakeUnique discards the original indices.
 // Coincident positions need not be connected in a 3DS mesh.
+// This also applies to vertices split by a texture seam: 3DS stores only one
+// UV coordinate per source vertex.
 static void ComputeIndexedNormals(Mesh &mesh) {
     std::vector<std::vector<unsigned int>> cornersByVertex(mesh.mPositions.size());
     std::vector<aiVector3D> faceNormals(mesh.mFaces.size());

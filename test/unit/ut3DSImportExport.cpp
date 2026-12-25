@@ -85,6 +85,48 @@ TEST_F(ut3DSImportExport, smoothingUsesOriginalVertexIndices) {
         }
     }
 }
+
+TEST_F(ut3DSImportExport, smoothingRespectsUvSeamsAndUngroupedFallback) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/smoothing_uv_seam.3ds", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(3u, scene->mNumMeshes);
+
+    // Three identical eight-sided cylindrical strips: nonzero groups, no list,
+    // and an explicit all-zero list, respectively. U=0 and U=1 are different
+    // source vertices at the same position.
+    const aiVector3D positive(0.9238795f, 0.3826834f, 0);
+    const aiVector3D negative(0.9238795f, -0.3826834f, 0);
+    // The triangulation contributes two faces from one side and one from the other.
+    const aiVector3D bottom = (positive + negative + negative).Normalize();
+    const aiVector3D top = (positive + positive + negative).Normalize();
+    constexpr ai_real tolerance = static_cast<ai_real>(1e-5);
+
+    const aiMesh *grouped = scene->mMeshes[0];
+    for (unsigned int m = 0; m < scene->mNumMeshes; ++m) {
+        const aiMesh *mesh = scene->mMeshes[m];
+        ASSERT_EQ(16u, mesh->mNumFaces);
+        ASSERT_EQ(48u, mesh->mNumVertices);
+        ASSERT_TRUE(mesh->HasNormals());
+        ASSERT_TRUE(mesh->HasTextureCoords(0));
+        unsigned int seamCorners = 0;
+        for (unsigned int v = 0; v < mesh->mNumVertices; ++v) {
+            const aiVector3D &uv = mesh->mTextureCoords[0][v];
+            EXPECT_TRUE(uv.Equal(grouped->mTextureCoords[0][v], tolerance));
+            EXPECT_TRUE(mesh->mVertices[v].Equal(grouped->mVertices[v], tolerance));
+
+            if (uv.x == 0 || uv.x == 1) {
+                ++seamCorners;
+                const auto &expected = m == 0 ? (uv.x == 0 ? positive : negative) : (uv.y == 0 ? bottom : top);
+                EXPECT_TRUE(mesh->mNormals[v].Equal(expected, tolerance)) << "mesh " << m << ", corner " << v;
+            } else {
+                // The topology change is confined to duplicated seam vertices.
+                EXPECT_TRUE(mesh->mNormals[v].Equal(grouped->mNormals[v], tolerance));
+            }
+        }
+        EXPECT_EQ(6u, seamCorners);
+    }
+}
 #endif
 
 TEST_F(ut3DSImportExport, import3DSFromFileTest) {

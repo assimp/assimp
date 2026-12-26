@@ -565,13 +565,13 @@ void ColladaExporter::WriteSpotLight(const aiLight *const light) {
     mOutput << startstr << "<falloff_angle sid=\"fall_off_angle\">"
             << fallOffAngle
             << "</falloff_angle>" << endstr;
-    double temp = light->mAngleOuterCone - light->mAngleInnerCone;
 
-    temp = std::cos(temp);
-    temp = std::log(temp) / std::log(0.1);
-    temp = 1 / temp;
+    const double coneWidth = light->mAngleOuterCone - light->mAngleInnerCone;
+    const double cosine = std::cos(coneWidth);
+    // A hard edge has no falloff and log(1) would make the divisor zero.
+    const double exponent = cosine == 1.0 ? 0.0 : std::log(0.1) / std::log(cosine);
     mOutput << startstr << "<falloff_exponent sid=\"fall_off_exponent\">"
-            << temp
+            << exponent
             << "</falloff_exponent>" << endstr;
 
     PopTag();

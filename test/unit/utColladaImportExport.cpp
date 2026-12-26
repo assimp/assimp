@@ -44,10 +44,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/ColladaMetaData.h>
 #include <assimp/SceneCombiner.h>
 #include <assimp/commonMetaData.h>
+#include <assimp/config.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 #include <assimp/Exporter.hpp>
 #include <assimp/Importer.hpp>
+#include <cmath>
 
 using namespace Assimp;
 
@@ -384,6 +386,48 @@ TEST_F(utColladaImportExport, importLights) {
     ASSERT_NE(scene, nullptr);
 }
 
+TEST_F(utColladaImportExport, spotLightFalloff) {
+    static constexpr char dae[] = R"(<COLLADA version="1.4.1">
+        <library_lights>
+            <light id="hard"><technique_common><spot>
+                <color>1 1 1</color><falloff_angle>20</falloff_angle>
+            </spot></technique_common></light>
+            <light id="soft"><technique_common><spot>
+                <color>1 1 1</color><falloff_angle>20</falloff_angle><falloff_exponent>2</falloff_exponent>
+            </spot></technique_common></light>
+        </library_lights>
+        <library_visual_scenes><visual_scene id="Scene">
+            <node id="A"><instance_light url="#hard"/></node>
+            <node id="B"><instance_light url="#soft"/></node>
+        </visual_scene></library_visual_scenes>
+        <scene><instance_visual_scene url="#Scene"/></scene>
+    </COLLADA>)";
+
+    Importer importer;
+    importer.SetPropertyBool(AI_CONFIG_IMPORT_NO_SKELETON_MESHES, true);
+    const aiScene *scene = importer.ReadFileFromMemory(dae, sizeof(dae) - 1, 0, "dae");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(2u, scene->mNumLights);
+    const auto angle = AI_DEG_TO_RAD(20.0f);
+    const auto softOuter = angle + std::acos(std::sqrt(0.1f));
+    EXPECT_NEAR(angle, scene->mLights[0]->mAngleInnerCone, 1e-6);
+    EXPECT_NEAR(angle, scene->mLights[0]->mAngleOuterCone, 1e-6);
+    EXPECT_NEAR(softOuter, scene->mLights[1]->mAngleOuterCone, 1e-6);
+
+#if !defined(ASSIMP_BUILD_NO_EXPORT) && !defined(ASSIMP_BUILD_NO_COLLADA_EXPORTER)
+    Exporter exporter;
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "collada");
+    ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+    const std::string xml(static_cast<const char *>(blob->data), blob->size);
+    EXPECT_NE(std::string::npos, xml.find(">0</falloff_exponent>"));
+
+    const aiScene *roundTrip = importer.ReadFileFromMemory(blob->data, blob->size, 0, "dae");
+    ASSERT_NE(nullptr, roundTrip) << importer.GetErrorString();
+    ASSERT_EQ(2u, roundTrip->mNumLights);
+    EXPECT_NEAR(angle, roundTrip->mLights[0]->mAngleOuterCone, 1e-6);
+    EXPECT_NEAR(softOuter, roundTrip->mLights[1]->mAngleOuterCone, 1e-6);
+#endif
+}
 
 TEST_F(utColladaImportExport, importRegr01) {
     Importer importer;

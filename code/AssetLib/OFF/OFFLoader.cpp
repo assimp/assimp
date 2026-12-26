@@ -327,14 +327,28 @@ void OFFImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
         }
         faces->mNumIndices = idx;
         faces->mIndices = new unsigned int[faces->mNumIndices];
+        bool complete = true;
         for (unsigned int m = 0; m < faces->mNumIndices; ++m) {
             SkipSpaces(&sz, lineEnd);
+            if (*sz < '0' || *sz > '9') {
+                complete = false;
+                break;
+            }
             idx = strtoul10(sz, &sz);
             if (idx >= numVertices) {
                 ASSIMP_LOG_ERROR("OFF: Vertex index is out of range");
                 idx = numVertices - 1;
             }
             faces->mIndices[m] = idx;
+        }
+        if (!complete) {
+            ASSIMP_LOG_ERROR("OFF: Face has fewer indices than announced");
+            delete[] faces->mIndices;
+            faces->mIndices = nullptr;
+            faces->mNumIndices = 0;
+            --mesh->mNumFaces;
+            ++i;
+            continue;
         }
         ++i;
         ++faces;

@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "UnitTestPCH.h"
 
 #include <assimp/postprocess.h>
+#include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
 using namespace Assimp;
@@ -72,4 +73,23 @@ TEST_F(utCSMImportExport, importDropoutBufferOverflow) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/CSM/invalid/DropoutBufferOverflow.csm", 0);
     EXPECT_NE(nullptr, scene);
+}
+
+TEST_F(utCSMImportExport, importSecondPointsSectionDefaultSize) {
+    // The first $points section allocates two keys, because the frame range is
+    // known. The second one uses the default size of 100 keys. It must not keep
+    // the small buffer of the first section.
+    const std::string model =
+            "$firstframe 0\n$lastframe 2\n$order\nA\n"
+            "$points\n0 1 2 3\n"
+            "$lastframe 0\n"
+            "$points\n0 1 2 3\n1 4 5 6\n2 7 8 9\n3 10 11 12\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(model.data(), model.size(), 0, "csm");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumAnimations);
+    ASSERT_EQ(1u, scene->mAnimations[0]->mNumChannels);
+    const aiNodeAnim *channel = scene->mAnimations[0]->mChannels[0];
+    ASSERT_EQ(4u, channel->mNumPositionKeys);
+    EXPECT_FLOAT_EQ(12.0f, channel->mPositionKeys[3].mValue.z);
 }

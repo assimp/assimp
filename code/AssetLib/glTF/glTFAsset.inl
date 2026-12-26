@@ -503,6 +503,10 @@ inline void Image::Read(Value &obj, Asset &r) {
                 if (ReadMember(*ext, "bufferView", bufferViewId)) {
                     Ref<BufferView> bv = r.bufferViews.Get(bufferViewId);
                     if (bv) {
+                        if (!bv->buffer || bv->byteOffset > bv->buffer->byteLength ||
+                                bv->byteLength > bv->buffer->byteLength - bv->byteOffset) {
+                            throw DeadlyImportError("GLTF: image \"", id, "\": bufferView is out of range");
+                        }
                         mDataLength = bv->byteLength;
                         mData.reset(new uint8_t[mDataLength]);
                         memcpy(mData.get(), bv->buffer->GetPointer() + bv->byteOffset, mDataLength);

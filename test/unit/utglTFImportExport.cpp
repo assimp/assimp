@@ -102,6 +102,43 @@ TEST_F(utglTFImportExport, importEmissionColorAndTexture) {
     EXPECT_EQ('\0', scene->mTextures[0]->achFormatHint[0]);
 }
 
+TEST_F(utglTFImportExport, rejectImageBufferViewOutOfRange) {
+    // The image asks for 8 bytes of a 4 byte buffer. Emission is what reaches it.
+    const std::string head = R"({
+        "asset": {"version": "1.0"},
+        "extensionsUsed": ["KHR_binary_glTF"],
+        "scene": "s", "scenes": {"s": {"nodes": ["n"]}}, "nodes": {"n": {"meshes": ["m"]}},
+        "meshes": {"m": {"primitives": [{"attributes": {"POSITION": "p"}, "mode": 0, "material": "mat"}]}},
+        "buffers": {
+            "b": {"byteLength": 12, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAA"},
+            "i": {"byteLength": 4, "uri": "data:application/octet-stream;base64,AAAAAA=="}
+        },
+        "bufferViews": {
+            "v": {"buffer": "b", "byteOffset": 0, "byteLength": 12},
+            "iv": )";
+    const std::string tail = R"(
+        },
+        "accessors": {"p": {"bufferView": "v", "byteOffset": 0, "componentType": 5126, "count": 1, "type": "VEC3"}},
+        "images": {"image": {"extensions": {"KHR_binary_glTF": {"bufferView": "iv", "mimeType": "image/png"}}}},
+        "textures": {"glow": {"source": "image"}},
+        "materials": {"mat": {"values": {"emission": "glow"}}}
+    })";
+
+    Assimp::Importer importer;
+    const std::string inside = head + R"({"buffer": "i", "byteOffset": 0, "byteLength": 4})" + tail;
+    const aiScene *scene = importer.ReadFileFromMemory(inside.data(), inside.size(), 0, "gltf");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumTextures);
+    EXPECT_EQ(4u, scene->mTextures[0]->mWidth);
+
+    for (const char *view : { R"({"buffer": "i", "byteOffset": 0, "byteLength": 8})",
+                 R"({"buffer": "i", "byteOffset": 5, "byteLength": 1})",
+                 R"({"byteOffset": 0, "byteLength": 4})" }) {
+        const std::string outside = head + view + tail;
+        EXPECT_EQ(nullptr, importer.ReadFileFromMemory(outside.data(), outside.size(), 0, "gltf")) << view;
+    }
+}
+
 TEST_F(utglTFImportExport, incorrect_vertex_arrays) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/IncorrectVertexArrays/Cube_v1.gltf",

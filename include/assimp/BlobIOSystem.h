@@ -287,6 +287,12 @@ public:
     }
 
     // -------------------------------------------------------------------
+    bool CreateDirectory(const std::string &path) override {
+        // Blob paths are virtual, just like the streams opened below.
+        return !path.empty() && created.insert(path).second;
+    }
+
+    // -------------------------------------------------------------------
     char getOsSeparator() const override {
         return '/';
     }

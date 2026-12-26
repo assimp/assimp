@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/config.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
+#include <assimp/BlobIOSystem.h>
 #include <assimp/Importer.hpp>
 #include <assimp/Exporter.hpp>
 
@@ -66,6 +67,14 @@ public:
 
 TEST_F(utPbrtImportExport, exportTest_Success) {
     EXPECT_TRUE(exporterTest());
+}
+
+TEST_F(utPbrtImportExport, textureDirectoryBelongsToBlob) {
+    Assimp::BlobIOSystem output;
+    ASSERT_TRUE(output.CreateDirectory("virtual/textures"));
+    EXPECT_TRUE(output.Exists("virtual/textures"));
+    Assimp::BlobIOSystem other;
+    EXPECT_FALSE(other.Exists("virtual/textures"));
 }
 
 TEST_F(utPbrtImportExport, preserveOutputPath) {

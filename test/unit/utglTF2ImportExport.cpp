@@ -165,6 +165,39 @@ TEST_F(utglTF2ImportExport, importglTF2_KHR_materials_pbrSpecularGlossiness) {
     EXPECT_TRUE(importerMatTest(ASSIMP_TEST_MODELS_DIR "/glTF2/BoxTextured-glTF-pbrSpecularGlossiness/BoxTextured.gltf", true, true));
 }
 
+TEST_F(utglTF2ImportExport, importSpecularGlossinessOpacity) {
+    const char gltf[] = R"({
+        "asset": {"version": "2.0"},
+        "extensionsUsed": ["KHR_materials_pbrSpecularGlossiness"],
+        "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [
+            {"attributes": {"POSITION": 0}, "mode": 0, "material": 0},
+            {"attributes": {"POSITION": 0}, "mode": 0, "material": 1}
+        ]}],
+        "materials": [
+            {
+                "alphaMode": "BLEND",
+                "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 0.75]},
+                "extensions": {"KHR_materials_pbrSpecularGlossiness": {"diffuseFactor": [1, 1, 1, 0.38]}}
+            },
+            {"alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 0.75]}}
+        ],
+        "buffers": [{"byteLength": 12, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAA"}],
+        "bufferViews": [{"buffer": 0, "byteLength": 12}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3", "min": [0,0,0], "max": [0,0,0]}]
+    })";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(gltf, sizeof(gltf) - 1, 0, "gltf");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_GE(scene->mNumMaterials, 2u);
+
+    ai_real opacity = 0;
+    ASSERT_EQ(aiReturn_SUCCESS, scene->mMaterials[0]->Get(AI_MATKEY_OPACITY, opacity));
+    EXPECT_FLOAT_EQ(0.38f, opacity);
+    ASSERT_EQ(aiReturn_SUCCESS, scene->mMaterials[1]->Get(AI_MATKEY_OPACITY, opacity));
+    EXPECT_FLOAT_EQ(0.75f, opacity);
+}
+
 void VerifyClearCoatScene(const aiScene *scene) {
         ASSERT_NE(nullptr, scene);
 

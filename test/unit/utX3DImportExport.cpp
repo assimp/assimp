@@ -47,6 +47,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 
+#include <functional>
 #include <memory>
 
 using namespace Assimp;
@@ -215,11 +216,15 @@ TEST_F(utX3DImportExport, importX3DEmptyScene) {
 TEST_F(utX3DImportExport, importX3DInlineWithMetadata) {
     // An Inline node with a metadata child must not re-enter the current group
     // element or pop the parent Scene node before subsequent siblings.
+    // Valueless metadata entries must also be omitted before aiMetadata::Alloc.
     const std::string xml =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
         "<X3D profile=\"Interchange\" version=\"3.3\">\n"
         "  <Scene>\n"
-        "    <Inline><MetadataString name=\"a\"/></Inline>\n"
+        "    <Inline>\n"
+        "      <MetadataString name=\"a\"/>\n"
+        "      <MetadataString name=\"b\" value=\"ok\"/>\n"
+        "    </Inline>\n"
         "    <Shape><Box/></Shape>\n"
         "  </Scene>\n"
         "</X3D>\n";
@@ -228,6 +233,23 @@ TEST_F(utX3DImportExport, importX3DInlineWithMetadata) {
     ASSERT_NE(nullptr, scene);
     ASSERT_EQ(1u, scene->mNumMeshes);
     ASSERT_EQ(24u, scene->mMeshes[0]->mNumVertices);
+
+    // Every metadata slot created across the scene must be populated.
+    size_t validMetaCount = 0;
+    std::function<void(const aiNode *)> checkNode = [&](const aiNode *node) {
+        if (node->mMetaData != nullptr) {
+            for (unsigned int i = 0; i < node->mMetaData->mNumProperties; ++i) {
+                EXPECT_LT(node->mMetaData->mValues[i].mType, AI_META_MAX);
+                EXPECT_NE(nullptr, node->mMetaData->mValues[i].mData);
+                ++validMetaCount;
+            }
+        }
+        for (unsigned int i = 0; i < node->mNumChildren; ++i) {
+            checkNode(node->mChildren[i]);
+        }
+    };
+    checkNode(scene->mRootNode);
+    EXPECT_EQ(1u, validMetaCount);
 }
 
 #ifndef ASSIMP_BUILD_NO_EXPORT

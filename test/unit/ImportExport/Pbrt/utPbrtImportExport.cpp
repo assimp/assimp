@@ -43,9 +43,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/config.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
-#include <assimp/BlobIOSystem.h>
 #include <assimp/Importer.hpp>
 #include <assimp/Exporter.hpp>
+#include <memory>
 
 using namespace Assimp;
 
@@ -69,12 +69,28 @@ TEST_F(utPbrtImportExport, exportTest_Success) {
     EXPECT_TRUE(exporterTest());
 }
 
-TEST_F(utPbrtImportExport, textureDirectoryBelongsToBlob) {
-    Assimp::BlobIOSystem output;
-    ASSERT_TRUE(output.CreateDirectory("virtual/textures"));
-    EXPECT_TRUE(output.Exists("virtual/textures"));
-    Assimp::BlobIOSystem other;
-    EXPECT_FALSE(other.Exists("virtual/textures"));
+TEST_F(utPbrtImportExport, exportEmbeddedTextureToBlob) {
+    Assimp::Importer importer;
+    ASSERT_NE(nullptr, importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/OBJ/box.obj", 0)) << importer.GetErrorString();
+    std::unique_ptr<aiScene> scene(importer.GetOrphanedScene());
+    ASSERT_EQ(0u, scene->mNumTextures);
+    auto texture = std::make_unique<aiTexture>();
+    texture->mFilename.Set("albedo.png");
+    texture->mWidth = sizeof(aiTexel);
+    texture->pcData = new aiTexel[1]{};
+    texture->pcData[0].b = 42;
+    scene->mTextures = new aiTexture *[1]{ texture.release() };
+    scene->mNumTextures = 1;
+
+    Assimp::Exporter exporter;
+    Assimp::ExportProperties properties;
+    properties.SetPropertyString(AI_CONFIG_EXPORT_BLOB_NAME, "scene.pbrt");
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene.get(), "pbrt", 0, &properties);
+    ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+    ASSERT_NE(nullptr, blob->next);
+    EXPECT_STREQ("textures/albedo.png", blob->next->name.C_Str());
+    ASSERT_EQ(sizeof(aiTexel), blob->next->size);
+    EXPECT_EQ(42, static_cast<const aiTexel *>(blob->next->data)->b);
 }
 
 TEST_F(utPbrtImportExport, preserveOutputPath) {

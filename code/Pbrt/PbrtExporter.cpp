@@ -99,16 +99,6 @@ void ExportScenePbrt(const char *pFile, IOSystem *pIOSystem, const aiScene *pSce
 
 } // end of namespace Assimp
 
-static void create_embedded_textures_folder(const aiScene *scene, IOSystem *pIOSystem, const std::string &texturesPath) {
-    if (scene->mNumTextures > 0) {
-        if (!pIOSystem->Exists(texturesPath)) {
-            if (!pIOSystem->CreateDirectory(texturesPath)) {
-                throw DeadlyExportError("Could not create textures/ directory.");
-            }
-        }
-    }
-}
-
 PbrtExporter::PbrtExporter(
         const aiScene *pScene, IOSystem *pIOSystem,
         const std::string &outputPath, const std::string &file, const std::string &texturesPath) :
@@ -133,8 +123,6 @@ PbrtExporter::PbrtExporter(
     ) * mRootTransform;
 
     // Export embedded textures.
-    create_embedded_textures_folder(mScene, mIOSystem, mTexturesPath);
-
     for (unsigned int i = 0; i < mScene->mNumTextures; ++i) {
         aiTexture* tex = mScene->mTextures[i];
         std::string fn = CleanTextureFilename(tex->mFilename, false);
@@ -142,6 +130,11 @@ PbrtExporter::PbrtExporter(
                   << fn << "\n";
 
         std::unique_ptr<IOStream> outfile(mIOSystem->Open(fn, "wb"));
+        // Blob streams need no directory and must not create one on disk.
+        if (!outfile && !mIOSystem->Exists(mTexturesPath)) {
+            mIOSystem->CreateDirectory(mTexturesPath);
+            outfile.reset(mIOSystem->Open(fn, "wb"));
+        }
         if (!outfile) {
             throw DeadlyExportError("could not open output texture file: " + fn);
         }

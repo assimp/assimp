@@ -187,6 +187,47 @@ TEST_F(utSceneCombiner, OptimizeGraphOnExportKeepsBoneArmature) {
 }
 #endif
 
+#if !defined(ASSIMP_BUILD_NO_EXPORT) && !defined(ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS) && !defined(ASSIMP_BUILD_NO_FINDINSTANCES_PROCESS)
+TEST_F(utSceneCombiner, FindInstancesPreservesDistinctBoneLinks) {
+    aiScene scene;
+    scene.mRootNode = new aiNode("root");
+    std::array<aiNode *, 2> rigs = { new aiNode("rig"), new aiNode("rig") };
+    scene.mRootNode->addChildren(2, rigs.data());
+    scene.mNumMeshes = 2;
+    scene.mMeshes = new aiMesh *[2]{};
+    for (unsigned int i = 0; i < 2; ++i) {
+        rigs[i]->mNumMeshes = 1;
+        rigs[i]->mMeshes = new unsigned int[1]{ i };
+        aiMesh *mesh = scene.mMeshes[i] = new aiMesh();
+        mesh->mPrimitiveTypes = aiPrimitiveType_TRIANGLE;
+        mesh->mNumVertices = 3;
+        mesh->mVertices = new aiVector3D[3]{ { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 } };
+        mesh->mNumFaces = 1;
+        mesh->mFaces = new aiFace[1];
+        mesh->mFaces[0].mNumIndices = 3;
+        mesh->mFaces[0].mIndices = new unsigned int[3]{ 0, 1, 2 };
+        mesh->mNumBones = 1;
+        mesh->mBones = new aiBone *[1]{ new aiBone() };
+        mesh->mBones[0]->mArmature = rigs[i];
+    }
+
+    Exporter exporter;
+    static bool checked = false;
+    checked = false;
+    const auto check = [](const char *, IOSystem *, const aiScene *copy, const ExportProperties *) {
+        checked = true;
+        ASSERT_EQ(2u, copy->mNumMeshes);
+        for (unsigned int i = 0; i < 2; ++i) {
+            const aiNode *rig = copy->mRootNode->mChildren[i];
+            EXPECT_EQ(rig, copy->mMeshes[rig->mMeshes[0]]->mBones[0]->mArmature);
+        }
+    };
+    ASSERT_EQ(AI_SUCCESS, exporter.RegisterExporter(Exporter::ExportFormatEntry("rigs", "check rigs", "txt", check)));
+    exporter.ExportToBlob(&scene, "rigs", aiProcess_FindInstances);
+    EXPECT_TRUE(checked) << exporter.GetErrorString();
+}
+#endif
+
 // Copying a mesh must give the copy its own UV and color buffers for every
 // populated channel, even when the channel is not the first one or when the
 // mesh reports zero vertices. Otherwise the copy aliases the source arrays and

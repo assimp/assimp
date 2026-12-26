@@ -154,6 +154,21 @@ void FindInstancesProcess::Execute( aiScene* pScene)
                         orig->mPrimitiveTypes != inst->mPrimitiveTypes)
                         continue;
 
+#ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
+                    // A shared mesh can only carry one set of bone links, even in speed mode.
+                    bool sameRig = true;
+                    for (unsigned int b = 0; b < orig->mNumBones; ++b) {
+                        const aiBone *lhs = orig->mBones[b];
+                        const aiBone *rhs = inst->mBones[b];
+                        if (lhs->mArmature != rhs->mArmature || lhs->mNode != rhs->mNode) {
+                            sameRig = false;
+                            break;
+                        }
+                    }
+                    if (!sameRig)
+                        continue;
+#endif
+
                     // up to now the meshes are equal. Now compare vertex positions, normals,
                     // tangents and bitangents using this epsilon.
                     if (orig->HasPositions()) {

@@ -93,6 +93,13 @@ TEST_F(utglTFImportExport, importEmissionColorAndTexture) {
     aiString path;
     ASSERT_EQ(aiReturn_SUCCESS, scene->mMaterials[1]->GetTexture(aiTextureType_EMISSIVE, 0, &path));
     EXPECT_STREQ("glow.png", path.C_Str());
+
+    std::string embedded(gltf);
+    embedded.replace(embedded.find("glow.png"), 8, "data:x;base64,AAAA");
+    scene = importer.ReadFileFromMemory(embedded.data(), embedded.size(), 0, "gltf");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumTextures);
+    EXPECT_EQ('\0', scene->mTextures[0]->achFormatHint[0]);
 }
 
 TEST_F(utglTFImportExport, incorrect_vertex_arrays) {

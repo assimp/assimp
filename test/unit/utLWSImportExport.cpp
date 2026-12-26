@@ -163,3 +163,24 @@ TEST_F(utLWSImportExport, importFileWithoutElementsFails) {
     const std::string error = importer.GetErrorString();
     ASSERT_NE(error.find("no elements"), std::string::npos);
 }
+
+TEST_F(utLWSImportExport, importParentCycleFails) {
+    // Two cameras referencing each other as ParentItem alongside a root null
+    // used to pass the "no root" check and leave mCameras unset, crashing in
+    // MakeLeftHandedProcess::ProcessCamera.
+    const std::string data =
+            "LWSC\n"
+            "3\n"
+            "AddNullObject Root\n"
+            "AddCamera CamA\n"
+            "ItemID 30000000\n"
+            "ParentItem 30000001\n"
+            "AddCamera CamB\n"
+            "ItemID 30000001\n"
+            "ParentItem 30000000\n";
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data.data(), data.size(), 0, "lws");
+    ASSERT_EQ(nullptr, scene);
+    const std::string error = importer.GetErrorString();
+    ASSERT_NE(error.find("parent cycle"), std::string::npos);
+}

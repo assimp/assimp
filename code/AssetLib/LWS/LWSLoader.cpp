@@ -874,13 +874,32 @@ void LWSImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
 
     // find out how many nodes have no parent yet
     unsigned int no_parent = 0;
+    std::vector<const LWS::NodeDesc *> visit_stack;
+    visit_stack.reserve(nodes.size());
     for (std::list<LWS::NodeDesc>::iterator ndIt = nodes.begin(); ndIt != nodes.end(); ++ndIt) {
         if (!ndIt->parent_resolved) {
             ++no_parent;
+            visit_stack.push_back(&*ndIt);
         }
     }
     if (!no_parent) {
         throw DeadlyImportError("LWS: Unable to find scene root node");
+    }
+
+    // verify that every node is reachable from a root node (no parent cycles)
+    size_t visited_nodes = 0;
+    while (!visit_stack.empty()) {
+        const LWS::NodeDesc *cur = visit_stack.back();
+        visit_stack.pop_back();
+        if (++visited_nodes > nodes.size()) {
+            throw DeadlyImportError("LWS: Found parent cycle in scene-graph");
+        }
+        for (const LWS::NodeDesc *child : cur->children) {
+            visit_stack.push_back(child);
+        }
+    }
+    if (visited_nodes != nodes.size()) {
+        throw DeadlyImportError("LWS: Found parent cycle in scene-graph");
     }
 
     // Load all subsequent files

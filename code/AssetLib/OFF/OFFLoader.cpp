@@ -54,6 +54,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/DefaultLogger.hpp>
 #include <assimp/importerdesc.h>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 
 namespace Assimp {
@@ -317,8 +318,9 @@ void OFFImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
         sz = line;
         SkipSpaces(&sz, lineEnd);
         idx = strtoul10(sz, &sz);
-        if (!idx || idx > 9) {
-            ASSIMP_LOG_ERROR("OFF: Faces with zero indices aren't allowed");
+        // each index takes at least a separator and a digit
+        if (!idx || idx > strlen(sz) / 2) {
+            ASSIMP_LOG_ERROR("OFF: Invalid number of indices in face: ", idx);
             --mesh->mNumFaces;
             ++i;
             continue;

@@ -453,6 +453,12 @@ void ColladaExporter::WriteCamera(size_t pIndex) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// The falloff exponent only describes an edge that ends less than 90 degrees past the inner cone.
+static bool IsWideSpotEdge(const aiLight &light) {
+    return std::abs(light.mAngleOuterCone - light.mAngleInnerCone) >= AI_MATH_HALF_PI_F;
+}
+
+// ------------------------------------------------------------------------------------------------
 // Write the embedded textures
 void ColladaExporter::WriteLightsLibrary() {
     if (!mScene->HasLights()) {
@@ -505,6 +511,21 @@ void ColladaExporter::WriteLight(size_t pIndex) {
     }
     PopTag();
     mOutput << startstr << "</technique_common>" << endstr;
+
+    if (light->mType == aiLightSource_SPOT && IsWideSpotEdge(*light)) {
+        // No falloff exponent describes this edge. Write the outer angle with the FCOLLADA extension.
+        mOutput << startstr << "<extra>" << endstr;
+        PushTag();
+        mOutput << startstr << "<technique profile=\"FCOLLADA\">" << endstr;
+        PushTag();
+        mOutput << startstr << "<outer_cone>"
+                << AI_RAD_TO_DEG(light->mAngleOuterCone)
+                << "</outer_cone>" << endstr;
+        PopTag();
+        mOutput << startstr << "</technique>" << endstr;
+        PopTag();
+        mOutput << startstr << "</extra>" << endstr;
+    }
 
     PopTag();
     mOutput << startstr << "</light>" << endstr;
@@ -569,7 +590,7 @@ void ColladaExporter::WriteSpotLight(const aiLight *const light) {
     const double coneWidth = light->mAngleOuterCone - light->mAngleInnerCone;
     const double cosine = std::cos(coneWidth);
     // A hard edge has no falloff and log(1) would make the divisor zero.
-    const double exponent = cosine == 1.0 ? 0.0 : std::log(0.1) / std::log(cosine);
+    const double exponent = IsWideSpotEdge(*light) || cosine == 1.0 ? 0.0 : std::log(0.1) / std::log(cosine);
     mOutput << startstr << "<falloff_exponent sid=\"fall_off_exponent\">"
             << exponent
             << "</falloff_exponent>" << endstr;

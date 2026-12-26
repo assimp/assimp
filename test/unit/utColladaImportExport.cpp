@@ -429,6 +429,49 @@ TEST_F(utColladaImportExport, spotLightFalloff) {
 #endif
 }
 
+#if !defined(ASSIMP_BUILD_NO_EXPORT) && !defined(ASSIMP_BUILD_NO_COLLADA_EXPORTER)
+TEST_F(utColladaImportExport, exportWideSpotLightCone) {
+    static constexpr char dae[] = R"(<COLLADA version="1.4.1">
+        <library_lights>
+            <light id="spot"><technique_common><spot>
+                <color>1 1 1</color><falloff_angle>20</falloff_angle>
+            </spot></technique_common></light>
+        </library_lights>
+        <library_visual_scenes><visual_scene id="Scene">
+            <node id="A"><instance_light url="#spot"/></node>
+        </visual_scene></library_visual_scenes>
+        <scene><instance_visual_scene url="#Scene"/></scene>
+    </COLLADA>)";
+
+    Importer importer;
+    importer.SetPropertyBool(AI_CONFIG_IMPORT_NO_SKELETON_MESHES, true);
+    const aiScene *scene = importer.ReadFileFromMemory(dae, sizeof(dae) - 1, 0, "dae");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumLights);
+    const float inner = scene->mLights[0]->mAngleInnerCone;
+
+    // Below 90 degrees an exponent can describe the edge. Past 90 it cannot, and past 270 it would give a wrong one.
+    for (const float width : { 30.0f, 89.0f, 91.0f, 120.0f, 300.0f }) {
+        const float outer = inner + AI_DEG_TO_RAD(width);
+        scene->mLights[0]->mAngleOuterCone = outer;
+        Exporter exporter;
+        const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "collada");
+        ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+        const std::string xml(static_cast<const char *>(blob->data), blob->size);
+        EXPECT_EQ(std::string::npos, xml.find("nan</falloff_exponent>")) << width;
+        EXPECT_EQ(width > 90.0f, xml.find("<outer_cone>") != std::string::npos) << width;
+
+        Importer reader;
+        reader.SetPropertyBool(AI_CONFIG_IMPORT_NO_SKELETON_MESHES, true);
+        const aiScene *roundTrip = reader.ReadFileFromMemory(blob->data, blob->size, 0, "dae");
+        ASSERT_NE(nullptr, roundTrip) << reader.GetErrorString();
+        ASSERT_EQ(1u, roundTrip->mNumLights);
+        EXPECT_NEAR(inner, roundTrip->mLights[0]->mAngleInnerCone, 1e-5) << width;
+        EXPECT_NEAR(outer, roundTrip->mLights[0]->mAngleOuterCone, 1e-5) << width;
+    }
+}
+#endif
+
 TEST_F(utColladaImportExport, importRegr01) {
     Importer importer;
 

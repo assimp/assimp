@@ -97,6 +97,7 @@ void X3DImporter::childrenReadMetadata(XmlNode &node, X3DNodeElementBase *pParen
         pNE = new pMetaClass(mNodeElementCur);                                                                                                 \
         if (!pDEF_Var.empty()) pNE->ID = pDEF_Var;                                                                                             \
                                                                                                                                                \
+        ((pMetaClass *)pNE)->Name = name;                                                                                                      \
         ((pMetaClass *)pNE)->Reference = pReference;                                                                                           \
         ((pMetaClass *)pNE)->Value = pValue;                                                                                                   \
         /* also metadata node can contain childs */                                                                                            \
@@ -217,6 +218,7 @@ void X3DImporter::readMetadataSet(XmlNode &node) {
         ne = new X3DNodeElementMetaSet(mNodeElementCur);
         if (!def.empty()) ne->ID = def;
 
+        ((X3DNodeElementMetaSet *)ne)->Name = name;
         ((X3DNodeElementMetaSet *)ne)->Reference = reference;
         // also metadata node can contain children
         if (!isNodeEmpty(node))

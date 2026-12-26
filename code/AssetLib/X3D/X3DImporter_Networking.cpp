@@ -111,7 +111,13 @@ void X3DImporter::readInline(XmlNode &node) {
         }
 
         // check for X3DMetadataObject childs.
-        if (!isNodeEmpty(node)) childrenReadMetadata(node, mNodeElementCur, "Inline");
+        if (!isNodeEmpty(node)) {
+            for (auto childNode : node.children()) {
+                if (!checkForMetadataNode(childNode)) {
+                    skipUnsupportedNode("Inline", childNode);
+                }
+            }
+        }
 
         // exit from node in that place
         ParseHelper_Node_Exit();

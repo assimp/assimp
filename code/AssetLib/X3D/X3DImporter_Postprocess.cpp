@@ -86,12 +86,43 @@ aiMatrix4x4 X3DImporter::PostprocessHelper_Matrix_GlobalToCurrent() const {
 void X3DImporter::PostprocessHelper_CollectMetadata(const X3DNodeElementBase &pNodeElement, std::list<X3DNodeElementBase *> &pList) const {
     // walk through childs and find for metadata.
     for (std::list<X3DNodeElementBase *>::const_iterator el_it = pNodeElement.Children.begin(); el_it != pNodeElement.Children.end(); ++el_it) {
-        if (((*el_it)->Type == X3DElemType::ENET_MetaBoolean) || ((*el_it)->Type == X3DElemType::ENET_MetaDouble) ||
-                ((*el_it)->Type == X3DElemType::ENET_MetaFloat) || ((*el_it)->Type == X3DElemType::ENET_MetaInteger) ||
-                ((*el_it)->Type == X3DElemType::ENET_MetaString)) {
-            pList.push_back(*el_it);
-        } else if ((*el_it)->Type == X3DElemType::ENET_MetaSet) {
+        if ((*el_it)->Type == X3DElemType::ENET_MetaSet) {
             PostprocessHelper_CollectMetadata(**el_it, pList);
+            continue;
+        }
+        switch ((*el_it)->Type) {
+        case X3DElemType::ENET_MetaBoolean: {
+            const auto *meta = static_cast<const X3DNodeElementMetaBoolean *>(*el_it);
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
+                pList.push_back(*el_it);
+            break;
+        }
+        case X3DElemType::ENET_MetaDouble: {
+            const auto *meta = static_cast<const X3DNodeElementMetaDouble *>(*el_it);
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
+                pList.push_back(*el_it);
+            break;
+        }
+        case X3DElemType::ENET_MetaFloat: {
+            const auto *meta = static_cast<const X3DNodeElementMetaFloat *>(*el_it);
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
+                pList.push_back(*el_it);
+            break;
+        }
+        case X3DElemType::ENET_MetaInteger: {
+            const auto *meta = static_cast<const X3DNodeElementMetaInt *>(*el_it);
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
+                pList.push_back(*el_it);
+            break;
+        }
+        case X3DElemType::ENET_MetaString: {
+            const auto *meta = static_cast<const X3DNodeElementMetaString *>(*el_it);
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
+                pList.push_back(*el_it);
+            break;
+        }
+        default:
+            break;
         }
     } // for(std::list<X3DNodeElementBase*>::const_iterator el_it = pNodeElement.Children.begin(); el_it != pNodeElement.Children.end(); el_it++)
 }

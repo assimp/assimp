@@ -72,3 +72,23 @@ TEST_F(utBVHImportExport, importBoxingToes) {
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/BVH/Boxing_Toes.bvh", aiProcess_ValidateDataStructure);
     ASSERT_NE(nullptr, scene);
 }
+
+
+TEST_F(utBVHImportExport, rejectInvalidCounts) {
+    const char *invalid[] = {
+        // negative channel count
+        "HIERARCHY\nROOT Hips\n{\nOFFSET 0 0 0\nCHANNELS -1 Xposition\n}\n"
+        "MOTION\nFrames: 1\nFrame Time: 0.033\n0\n",
+        // NaN frame count
+        "HIERARCHY\nROOT Hips\n{\nOFFSET 0 0 0\nCHANNELS 1 Xposition\n}\n"
+        "MOTION\nFrames: nan\nFrame Time: 0.033\n0\n",
+        // oversized frame count
+        "HIERARCHY\nROOT Hips\n{\nOFFSET 0 0 0\nCHANNELS 1 Xposition\n}\n"
+        "MOTION\nFrames: 1e30\nFrame Time: 0.033\n0\n",
+    };
+    for (const char *data : invalid) {
+        Assimp::Importer importer;
+        const aiScene *scene = importer.ReadFileFromMemory(data, strlen(data), 0, "bvh");
+        EXPECT_EQ(nullptr, scene);
+    }
+}

@@ -52,6 +52,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/IOSystem.hpp>
 #include <assimp/Importer.hpp>
+#include <cmath>
 #include <map>
 #include <memory>
 
@@ -101,6 +102,12 @@ const aiImporterDesc *BVHLoader::GetInfo() const {
 // Imports the given file into the given scene structure.
 void BVHLoader::InternReadFile(const std::string &pFile, aiScene *pScene, IOSystem *pIOHandler) {
     mFileName = pFile;
+
+    // The loader is reused across imports. Drop node records from a previous
+    // import: their aiNode pointers belong to that scene, and after a failed
+    // hierarchy parse they point at nodes already freed by the RAII cleanup
+    // in ReadNode/ReadEndSite.
+    mNodes.clear();
 
     // read file into memory
     std::unique_ptr<IOStream> file(pIOHandler->Open(pFile));
@@ -177,12 +184,14 @@ aiNode *BVHLoader::ReadNode() {
         ThrowException("Expected opening brace \"{\", but found \"", openBrace, "\".");
     }
 
-    // Create a node
-    auto *node = new aiNode(nodeName);
-    std::vector<aiNode *> childNodes;
+    // Create a node. Ownership stays with the unique_ptr until the whole
+    // sub-hierarchy has been read; a parse error anywhere below then frees
+    // the unfinished hierarchy instead of leaking it.
+    auto node = std::make_unique<aiNode>(nodeName);
+    std::vector<std::unique_ptr<aiNode>> childNodes;
 
     // and create an bone entry for it
-    mNodes.emplace_back(node);
+    mNodes.emplace_back(node.get());
     // Store the index, not a reference: a JOINT child recurses into this
     // function and grows mNodes, which would leave the reference dangling.
     const size_t internNodeIndex = mNodes.size() - 1;
@@ -194,14 +203,13 @@ aiNode *BVHLoader::ReadNode() {
 
         // node offset to parent node
         if (token == "OFFSET") {
-            ReadNodeOffset(node);
+            ReadNodeOffset(node.get());
         } else if (token == "CHANNELS") {
             ReadNodeChannels(mNodes[internNodeIndex]);
         } else if (token == "JOINT") {
             // child node follows
-            aiNode *child = ReadNode();
-            child->mParent = node;
-            childNodes.push_back(child);
+            childNodes.emplace_back(ReadNode());
+            childNodes.back()->mParent = node.get();
         } else if (token == "End") {
             // The real symbol is "End Site". Second part comes in a separate token
             siteToken.clear();
@@ -210,9 +218,8 @@ aiNode *BVHLoader::ReadNode() {
                 ThrowException("Expected \"End Site\" keyword, but found \"", token, " ", siteToken, "\".");
             }
 
-            aiNode *child = ReadEndSite(nodeName);
-            child->mParent = node;
-            childNodes.push_back(child);
+            childNodes.emplace_back(ReadEndSite(nodeName));
+            childNodes.back()->mParent = node.get();
         } else if (token == "}") {
             // we're done with that part of the hierarchy
             break;
@@ -222,15 +229,18 @@ aiNode *BVHLoader::ReadNode() {
         }
     }
 
-    // add the child nodes if there are any
+    // add the child nodes if there are any, transferring ownership to the
+    // parent node (its destructor deletes them recursively)
     if (!childNodes.empty()) {
         node->mNumChildren = static_cast<unsigned int>(childNodes.size());
         node->mChildren = new aiNode *[node->mNumChildren];
-        std::copy(childNodes.begin(), childNodes.end(), node->mChildren);
+        for (unsigned int i = 0; i < node->mNumChildren; ++i) {
+            node->mChildren[i] = childNodes[i].release();
+        }
     }
 
     // and return the sub-hierarchy we built here
-    return node;
+    return node.release();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -242,8 +252,8 @@ aiNode *BVHLoader::ReadEndSite(const std::string &pParentName) {
         ThrowException("Expected opening brace \"{\", but found \"", openBrace, "\".");
     }
 
-    // Create a node
-    auto *node = new aiNode("EndSite_" + pParentName);
+    // Create a node, owned by the unique_ptr until parsing succeeds
+    auto node = std::make_unique<aiNode>("EndSite_" + pParentName);
 
     // now read the node's contents. Only possible entry is "OFFSET"
     std::string token;
@@ -253,7 +263,7 @@ aiNode *BVHLoader::ReadEndSite(const std::string &pParentName) {
 
         // end node's offset
         if (token == "OFFSET") {
-            ReadNodeOffset(node);
+            ReadNodeOffset(node.get());
         } else if (token == "}") {
             // we're done with the end node
             break;
@@ -264,7 +274,7 @@ aiNode *BVHLoader::ReadEndSite(const std::string &pParentName) {
     }
 
     // and return the sub-hierarchy we built here
-    return node;
+    return node.release();
 }
 // ------------------------------------------------------------------------------------------------
 // Reads a node offset for the given node
@@ -283,10 +293,21 @@ void BVHLoader::ReadNodeOffset(aiNode *pNode) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// Validates a count read as float before it is cast to unsigned int. Negative, NaN, infinite
+// or oversized values would be float-cast-overflow UB and drive huge allocations/loops.
+static bool IsValidCount(float value) {
+    return std::isfinite(value) && value >= 0.0f &&
+           value <= static_cast<float>(AI_MAX_ALLOC(float));
+}
+
+// ------------------------------------------------------------------------------------------------
 // Reads the animation channels for the given node
 void BVHLoader::ReadNodeChannels(BVHLoader::Node &pNode) {
     // number of channels. Use the float reader because we're lazy
     const float numChannelsFloat = GetNextTokenAsFloat();
+    if (!IsValidCount(numChannelsFloat)) {
+        ThrowException("Invalid channel count.");
+    }
     const unsigned int numChannels = static_cast<unsigned int>(numChannelsFloat);
 
     for (unsigned int a = 0; a < numChannels; a++) {
@@ -316,6 +337,9 @@ void BVHLoader::ReadMotion(aiScene * /*pScene*/) {
     }
 
     const float numFramesFloat = GetNextTokenAsFloat();
+    if (!IsValidCount(numFramesFloat)) {
+        ThrowException("Invalid frame count.");
+    }
     mAnimNumFrames = static_cast<unsigned int>(numFramesFloat);
 
     // Read frame duration
@@ -329,6 +353,10 @@ void BVHLoader::ReadMotion(aiScene * /*pScene*/) {
 
     // resize value vectors for each node
     for (std::vector<Node>::iterator it = mNodes.begin(); it != mNodes.end(); ++it) {
+        if (!it->mChannels.empty() &&
+                mAnimNumFrames > AI_MAX_ALLOC(float) / it->mChannels.size()) {
+            ThrowException("Invalid frame count.");
+        }
         it->mChannelValues.reserve(it->mChannels.size() * mAnimNumFrames);
     }
 

@@ -120,42 +120,66 @@ TEST_F(utMDLImporter, Quake1MDL3SkinDimensionOverflow) {
     EXPECT_EQ(nullptr, scene);
 }
 
+namespace {
+
+void AppendU16(std::vector<unsigned char> &out, uint16_t v) {
+    out.push_back(static_cast<unsigned char>(v & 0xFF));
+    out.push_back(static_cast<unsigned char>((v >> 8) & 0xFF));
+}
+
+void AppendU32(std::vector<unsigned char> &out, uint32_t v) {
+    out.push_back(static_cast<unsigned char>(v & 0xFF));
+    out.push_back(static_cast<unsigned char>((v >> 8) & 0xFF));
+    out.push_back(static_cast<unsigned char>((v >> 16) & 0xFF));
+    out.push_back(static_cast<unsigned char>((v >> 24) & 0xFF));
+}
+
+void AppendF32(std::vector<unsigned char> &out, float f) {
+    uint32_t u = 0;
+    std::memcpy(&u, &f, sizeof(u));
+    AppendU32(out, u);
+}
+
+std::vector<unsigned char> BuildMinimalMDL7Header(uint32_t dataSize,
+        uint16_t triangleSize, uint16_t mainVertexSize,
+        uint16_t frameVertexSize, uint16_t frameSize,
+        size_t totalBufferSize) {
+    std::vector<unsigned char> buf;
+    buf.reserve(totalBufferSize);
+    buf.push_back('M');
+    buf.push_back('D');
+    buf.push_back('L');
+    buf.push_back('7');
+    AppendU32(buf, 0);               // version
+    AppendU32(buf, 0);               // bones_num
+    AppendU32(buf, 1);               // groups_num
+    AppendU32(buf, dataSize);        // data_size
+    AppendU32(buf, 0);               // entlump_size
+    AppendU32(buf, 0);               // medlump_size
+    AppendU16(buf, 0);               // bone_stc_size
+    AppendU16(buf, 28);              // skin_stc_size
+    AppendU16(buf, 16);              // colorvalue_stc_size
+    AppendU16(buf, 0);               // material_stc_size
+    AppendU16(buf, 8);               // skinpoint_stc_size
+    AppendU16(buf, triangleSize);    // triangle_stc_size
+    AppendU16(buf, mainVertexSize);  // mainvertex_stc_size
+    AppendU16(buf, frameVertexSize); // framevertex_stc_size
+    AppendU16(buf, 0);               // bonetrans_stc_size
+    AppendU16(buf, frameSize);       // frame_stc_size
+    if (totalBufferSize > buf.size()) {
+        buf.resize(totalBufferSize, 0);
+    }
+    return buf;
+}
+
+} // namespace
+
 // Regression test for issue #7209:
 // ValidateHeader_3DGS_MDL7() did not validate mainvertex_stc_size, so a value
 // of 0 passed the vertex table bounds check and let ReadFaces_3DGS_MDL7 read
 // past the end of the file buffer.
 TEST_F(utMDLImporter, MDL7InvalidMainVertexSizeRejected) {
-    // Minimal MDL7 header with valid fixed struct sizes and
-    // mainvertex_stc_size = 0 (only 16 and 26 are supported layouts).
-    // Padded past the minimum file size check in MDLImporter::InternReadFile.
-    static const unsigned char kMalformedMDL7Header[] = {
-        // ident = "MDL7"
-        0x4D, 0x44, 0x4C, 0x37,
-        // version = 0, bones_num = 0, groups_num = 1
-        0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x01, 0x00, 0x00, 0x00,
-        // data_size = 48, entlump_size = 0, medlump_size = 0
-        0x30, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        // bone_stc_size = 0, skin_stc_size = 28, colorvalue_stc_size = 16
-        0x00, 0x00,
-        0x1C, 0x00,
-        0x10, 0x00,
-        // material_stc_size = 0, skinpoint_stc_size = 8, triangle_stc_size = 0
-        0x00, 0x00,
-        0x08, 0x00,
-        0x00, 0x00,
-        // mainvertex_stc_size = 0 (invalid), framevertex_stc_size = 16
-        0x00, 0x00,
-        0x10, 0x00,
-        // bonetrans_stc_size = 0, frame_stc_size = 0
-        0x00, 0x00,
-        0x00, 0x00
-    };
-    std::vector<unsigned char> buffer(256, 0);
-    std::copy(std::begin(kMalformedMDL7Header), std::end(kMalformedMDL7Header), buffer.begin());
+    const auto buffer = BuildMinimalMDL7Header(48, 0, 0, 16, 0, 256);
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFileFromMemory(
             buffer.data(), buffer.size(), 0, "mdl");
@@ -169,34 +193,7 @@ TEST_F(utMDLImporter, MDL7InvalidMainVertexSizeRejected) {
 }
 
 TEST_F(utMDLImporter, MDL7InvalidFrameVertexSizeRejected) {
-    static const unsigned char kMalformedMDL7Header[] = {
-        // ident = "MDL7"
-        0x4D, 0x44, 0x4C, 0x37,
-        // version = 0, bones_num = 0, groups_num = 1
-        0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x01, 0x00, 0x00, 0x00,
-        // data_size = 48, entlump_size = 0, medlump_size = 0
-        0x30, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        // bone_stc_size = 0, skin_stc_size = 28, colorvalue_stc_size = 16
-        0x00, 0x00,
-        0x1C, 0x00,
-        0x10, 0x00,
-        // material_stc_size = 0, skinpoint_stc_size = 8, triangle_stc_size = 0
-        0x00, 0x00,
-        0x08, 0x00,
-        0x00, 0x00,
-        // mainvertex_stc_size = 26, framevertex_stc_size = 0 (invalid)
-        0x1A, 0x00,
-        0x00, 0x00,
-        // bonetrans_stc_size = 0, frame_stc_size = 0
-        0x00, 0x00,
-        0x00, 0x00
-    };
-    std::vector<unsigned char> buffer(256, 0);
-    std::copy(std::begin(kMalformedMDL7Header), std::end(kMalformedMDL7Header), buffer.begin());
+    const auto buffer = BuildMinimalMDL7Header(48, 0, 26, 0, 0, 256);
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFileFromMemory(
             buffer.data(), buffer.size(), 0, "mdl");
@@ -210,22 +207,6 @@ TEST_F(utMDLImporter, MDL7MixedVertexAndFrameStrideUsesFrameLayout) {
     // frame vertex while mainvertex_stc_size is 26. ProcessFrames_3DGS_MDL7
     // must decode normals using framevertex_stc_size (MD2 table) rather than
     // reading 10 bytes past the end of the buffer as float normals.
-    auto appendU16 = [](std::vector<unsigned char> &out, uint16_t v) {
-        out.push_back(static_cast<unsigned char>(v & 0xFF));
-        out.push_back(static_cast<unsigned char>((v >> 8) & 0xFF));
-    };
-    auto appendU32 = [](std::vector<unsigned char> &out, uint32_t v) {
-        out.push_back(static_cast<unsigned char>(v & 0xFF));
-        out.push_back(static_cast<unsigned char>((v >> 8) & 0xFF));
-        out.push_back(static_cast<unsigned char>((v >> 16) & 0xFF));
-        out.push_back(static_cast<unsigned char>((v >> 24) & 0xFF));
-    };
-    auto appendF32 = [&appendU32](std::vector<unsigned char> &out, float f) {
-        uint32_t u = 0;
-        std::memcpy(&u, &f, sizeof(u));
-        appendU32(out, u);
-    };
-
     constexpr uint32_t kHeaderSize = 48;
     constexpr uint32_t kGroupSize = 44;
     constexpr uint16_t kTriSize = 16; // AI_MDL7_TRIANGLE_STD_SIZE_ONE_UV_WITH_MATINDEX
@@ -234,48 +215,26 @@ TEST_F(utMDLImporter, MDL7MixedVertexAndFrameStrideUsesFrameLayout) {
     constexpr uint16_t kFrameSize = 24;
     constexpr uint32_t kTotalSize = kHeaderSize + kGroupSize + kTriSize + 3 * kMainVertSize + kFrameSize + kFrameVertSize;
 
-    std::vector<unsigned char> buf;
+    auto buf = BuildMinimalMDL7Header(kTotalSize, kTriSize, kMainVertSize, kFrameVertSize, kFrameSize, kHeaderSize);
     buf.reserve(kTotalSize);
 
-    // Header_MDL7 (48 bytes)
-    buf.push_back('M');
-    buf.push_back('D');
-    buf.push_back('L');
-    buf.push_back('7');
-    appendU32(buf, 0);          // version
-    appendU32(buf, 0);          // bones_num
-    appendU32(buf, 1);          // groups_num
-    appendU32(buf, kTotalSize); // data_size
-    appendU32(buf, 0);          // entlump_size
-    appendU32(buf, 0);          // medlump_size
-    appendU16(buf, 0);          // bone_stc_size
-    appendU16(buf, 28);         // skin_stc_size
-    appendU16(buf, 16);         // colorvalue_stc_size
-    appendU16(buf, 0);          // material_stc_size
-    appendU16(buf, 8);          // skinpoint_stc_size
-    appendU16(buf, kTriSize);   // triangle_stc_size
-    appendU16(buf, kMainVertSize);
-    appendU16(buf, kFrameVertSize);
-    appendU16(buf, 0);          // bonetrans_stc_size
-    appendU16(buf, kFrameSize); // frame_stc_size
-
     // Group_MDL7 (44 bytes)
-    buf.push_back(1);           // typ = triangle mesh
-    buf.push_back(0);           // deformers
-    buf.push_back(0);           // max_weights
-    buf.push_back(0);           // _unused_
-    appendU32(buf, kTotalSize - kHeaderSize); // groupdata_size
+    buf.push_back(1);                         // typ = triangle mesh
+    buf.push_back(0);                         // deformers
+    buf.push_back(0);                         // max_weights
+    buf.push_back(0);                         // _unused_
+    AppendU32(buf, kTotalSize - kHeaderSize); // groupdata_size
     buf.resize(buf.size() + 16, 0);           // name
-    appendU32(buf, 0);          // numskins
-    appendU32(buf, 0);          // num_stpts
-    appendU32(buf, 1);          // numtris
-    appendU32(buf, 3);          // numverts
-    appendU32(buf, 1);          // numframes
+    AppendU32(buf, 0);                        // numskins
+    AppendU32(buf, 0);                        // num_stpts
+    AppendU32(buf, 1);                        // numtris
+    AppendU32(buf, 3);                        // numverts
+    AppendU32(buf, 1);                        // numframes
 
     // Triangle_MDL7 (16 bytes): vertex indices 0, 1, 2
-    appendU16(buf, 0);
-    appendU16(buf, 1);
-    appendU16(buf, 2);
+    AppendU16(buf, 0);
+    AppendU16(buf, 1);
+    AppendU16(buf, 2);
     buf.resize(buf.size() + 10, 0);
 
     // 3 main vertices (26 bytes each, zeroed)
@@ -283,16 +242,16 @@ TEST_F(utMDLImporter, MDL7MixedVertexAndFrameStrideUsesFrameLayout) {
 
     // Frame_MDL7 (24 bytes)
     buf.resize(buf.size() + 16, 0); // frame_name
-    appendU32(buf, 1);              // vertices_count
-    appendU32(buf, 0);              // transmatrix_count
+    AppendU32(buf, 1);              // vertices_count
+    AppendU32(buf, 0);              // transmatrix_count
 
     // 1 frame vertex (16 bytes): replace vertex 0 with position (5, 0, 0), norm162index = 0
-    appendF32(buf, 5.0f);
-    appendF32(buf, 0.0f);
-    appendF32(buf, 0.0f);
-    appendU16(buf, 0);              // vertindex = 0
-    buf.push_back(0);               // norm162index = 0
-    buf.push_back(0);               // padding to 16 bytes
+    AppendF32(buf, 5.0f);
+    AppendF32(buf, 0.0f);
+    AppendF32(buf, 0.0f);
+    AppendU16(buf, 0); // vertindex = 0
+    buf.push_back(0);  // norm162index = 0
+    buf.push_back(0);  // padding to 16 bytes
 
     ASSERT_EQ(kTotalSize, buf.size());
 

@@ -69,17 +69,13 @@ TEST_F( utPMXImporter, importInvalidUVCount ) {
     EXPECT_EQ( nullptr, scene );
 }
 
-// A material's diffuse texture index is read straight from the file and was only checked
-// against the "no texture" sentinel, so an index past the texture table read a std::string
-// object out of bounds and copied bytes from its garbage data pointer into the material.
-// The import has to succeed with the texture reference dropped instead.
+// A material's diffuse texture index is read straight from the file; an index
+// past the texture table used to read a std::string object out of bounds. It
+// is now rejected with an import error, while -1 stays the valid "no texture"
+// sentinel.
 TEST_F( utPMXImporter, importPMXOutOfRangeDiffuseTextureIndex ) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile( ASSIMP_TEST_MODELS_DIR "/MMD/invalid/OobTextureIndex.pmx", aiProcess_ValidateDataStructure );
 
-    ASSERT_NE( nullptr, scene );
-    ASSERT_EQ( 1u, scene->mNumMaterials );
-
-    aiString path;
-    EXPECT_NE( AI_SUCCESS, scene->mMaterials[ 0 ]->GetTexture( aiTextureType_DIFFUSE, 0, &path ) );
+    EXPECT_EQ( nullptr, scene );
 }

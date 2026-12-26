@@ -46,7 +46,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
+#include "AssetLib/MDL/MDLFileData.h"
 #include "MDL/MDLHL1TestFiles.h"
+
+#include <cstring>
+#include <string>
+#include <vector>
 
 using namespace Assimp;
 
@@ -118,5 +123,26 @@ TEST_F(utMDLImporter, Quake1MDL3SkinDimensionOverflow) {
     const aiScene *scene = importer.ReadFileFromMemory(
         kMalformedMDL3, sizeof(kMalformedMDL3), 0, "mdl");
     EXPECT_EQ(nullptr, scene);
+}
+
+// The overflow check let two negative sizes pass, and skipping the group skin then moved the
+// read pointer far before the buffer.
+TEST_F(utMDLImporter, Quake1NegativeSkinSizeFails) {
+    MDL::Header header = {};
+    ::memcpy(&header.ident, "MDL2", 4);
+    header.num_skins = 3;
+    header.skinwidth = -65536;
+    header.skinheight = -32768;
+    header.num_verts = header.num_tris = header.num_frames = 1;
+
+    // an unsupported skin, which is stepped over, and a group skin with one image
+    const int32_t skins[] = { 4, 1, 1 };
+    std::vector<unsigned char> file(400, 0);
+    ::memcpy(file.data(), &header, sizeof(header));
+    ::memcpy(file.data() + sizeof(header), skins, sizeof(skins));
+
+    Assimp::Importer importer;
+    EXPECT_EQ(nullptr, importer.ReadFileFromMemory(file.data(), file.size(), 0, "mdl"));
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("negative"));
 }
 #endif // ASSIMP_BUILD_NO_MDL_IMPORTER

@@ -132,7 +132,7 @@ protected:
 
     // customized, Writes the animation library
     void WriteAnimationsLibrary();
-    void WriteAnimationLibrary(size_t pIndex);
+    void WriteAnimationLibrary(size_t pIndex, bool &libraryOpen);
     std::string mFoundSkeletonRootNodeID = "skeleton_root"; // will be replaced by found node id in the WriteNode call.
 
     /// Recursively writes the given node
@@ -177,6 +177,7 @@ protected:
 
 private:
     std::unordered_set<std::string> mUniqueIds; // Cache of used unique ids
+    std::map<std::string, std::string> mAnimationTargets; // node name to the id written in the visual scene
     std::map<const void *, std::string> mNodeIdMap; // Cache of encoded node and bone ids
     std::array<IndexIdMap, static_cast<size_t>(AiObjectType::Count)> mObjectIdMap; // Cache of encoded unique IDs
     std::array<IndexIdMap, static_cast<size_t>(AiObjectType::Count)> mObjectNameMap; // Cache of encoded names

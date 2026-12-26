@@ -808,6 +808,36 @@ TEST_F(utglTF2ImportExport, exportglTF2FromFileTest) {
     EXPECT_TRUE(exporterTest());
 }
 
+TEST_F(utglTF2ImportExport, declareNgonEncodingOnlyWhenUsed) {
+    Assimp::Importer importer;
+    if (!importer.IsExtensionSupported("obj")) {
+        GTEST_SKIP() << "OBJ importer is disabled";
+    }
+    const std::string vertices = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\n";
+    for (bool hasQuad : { false, true }) {
+        SCOPED_TRACE(hasQuad);
+        const std::string obj = vertices + (hasQuad ? "o quad\nf 1 2 3 4\n" : "") + "o triangle\nf 1 2 3\n";
+        const aiScene *scene = importer.ReadFileFromMemory(obj.data(), obj.size(), 0, "obj");
+        ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+
+        Assimp::Exporter exporter;
+        const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "gltf2");
+        ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+        rapidjson::Document doc;
+        doc.Parse(static_cast<const char *>(blob->data), blob->size);
+        ASSERT_TRUE(doc.IsObject());
+        bool declared = false;
+        if (doc.HasMember("extensionsUsed")) {
+            for (const auto &name : doc["extensionsUsed"].GetArray()) {
+                if (name == "FB_ngon_encoding") {
+                    declared = true;
+                }
+            }
+        }
+        EXPECT_EQ(hasQuad, declared);
+    }
+}
+
 TEST_F(utglTF2ImportExport, crash_in_anim_mesh_destructor) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/glTF-Sample-Models/AnimatedMorphCube-glTF/AnimatedMorphCube.gltf",

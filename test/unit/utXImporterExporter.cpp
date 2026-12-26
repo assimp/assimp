@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
+#include <array>
 #include <assimp/Exporter.hpp>
 #include <assimp/Importer.hpp>
 
@@ -77,7 +78,7 @@ TEST_F(utXImporterExporter, exportMeshMaterial) {
         const char *uv;
         bool textured;
     };
-    const TestCase cases[] = { { texture, "", false }, { "", uv, false }, { texture, uv, true } };
+    const std::array<TestCase, 3> cases = { { { texture, "", false }, { "", uv, false }, { texture, uv, true } } };
     for (const auto &test : cases) {
         const std::string input = triangle + test.texture + "} }" + test.uv + "}";
         SCOPED_TRACE(input);

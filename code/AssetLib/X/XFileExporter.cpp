@@ -372,8 +372,8 @@ void XFileExporter::WriteMesh(aiMesh* mesh)
 
     mOutput << endstr;
 
-    const aiMaterial *mat = mScene->HasMaterials() && mesh->mMaterialIndex < mScene->mNumMaterials ? mScene->mMaterials[mesh->mMaterialIndex] : nullptr;
-    if (mat != nullptr) {
+    const bool hasMaterial = mScene->HasMaterials() && mesh->mMaterialIndex < mScene->mNumMaterials;
+    if (const aiMaterial *mat = hasMaterial ? mScene->mMaterials[mesh->mMaterialIndex] : nullptr; mat != nullptr) {
         aiColor4D diffuse(1, 1, 1, 1);
         aiColor3D specular;
         aiColor3D emissive;
@@ -405,8 +405,7 @@ void XFileExporter::WriteMesh(aiMesh* mesh)
         mOutput << startstr << specular.r << "; " << specular.g << "; " << specular.b << ";;" << endstr;
         mOutput << startstr << emissive.r << "; " << emissive.g << "; " << emissive.b << ";;" << endstr;
 
-        aiString relpath;
-        if (mesh->HasTextureCoords(0) && mat->GetTexture(aiTextureType_DIFFUSE, 0, &relpath) == AI_SUCCESS && relpath.length > 0) {
+        if (aiString relpath; mesh->HasTextureCoords(0) && mat->GetTexture(aiTextureType_DIFFUSE, 0, &relpath) == AI_SUCCESS && relpath.length > 0) {
             mOutput << startstr << "TextureFilename { \"";
             writePath(relpath);
             mOutput << "\"; }" << endstr;

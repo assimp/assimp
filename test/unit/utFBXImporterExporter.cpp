@@ -503,7 +503,7 @@ TEST_F(utFBXImporterExporter, importSkeletonTest) {
 
 namespace {
 
-std::string fbxTriangleWithLastIndex(const char *lastIndex) {
+std::string fbxTriangleWithLastIndex(const char *lastIndex, const std::string &modelProperties = {}) {
     return std::string(
             "; FBX 7.4.0 project file\n"
             "FBXHeaderExtension:  {\n"
@@ -521,7 +521,8 @@ std::string fbxTriangleWithLastIndex(const char *lastIndex) {
            "\n"
            "\t\t}\n"
            "\t}\n"
-           "\tModel: 20, \"Model::triangle\", \"Mesh\" {\n"
+           "\tModel: 20, \"Model::triangle\", \"Mesh\" {\n" +
+           modelProperties +
            "\t}\n"
            "}\n"
            "Connections:  {\n"
@@ -531,6 +532,27 @@ std::string fbxTriangleWithLastIndex(const char *lastIndex) {
 }
 
 } // namespace
+
+TEST_F(utFBXImporterExporter, importNodeVisibility) {
+    for (const float expected : { 0.0f, 0.5f }) {
+        SCOPED_TRACE(expected);
+        const std::string properties =
+                "Properties70: {\n"
+                "    P: \"Visibility\", \"Visibility\", \"\", \"A\"," +
+                std::to_string(expected) + "\n}\n";
+        const std::string fbx = fbxTriangleWithLastIndex("-3", properties);
+        Assimp::Importer importer;
+        const aiScene *scene = importer.ReadFileFromMemory(fbx.data(), fbx.size(), aiProcess_ValidateDataStructure, "fbx");
+        ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+        const aiNode *node = scene->mRootNode->FindNode("triangle");
+        ASSERT_NE(nullptr, node);
+        EXPECT_EQ(1u, node->mNumMeshes);
+        ASSERT_NE(nullptr, node->mMetaData);
+        float visibility = -1.0f;
+        ASSERT_TRUE(node->mMetaData->Get("Visibility", visibility));
+        EXPECT_FLOAT_EQ(expected, visibility);
+    }
+}
 
 TEST_F(utFBXImporterExporter, importPolygonVertexIndexIntMin) {
     // The last index of a polygon is stored as -(vertex + 1); decoding INT_MIN

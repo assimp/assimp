@@ -86,7 +86,9 @@ TEST_F(utXImporterExporter, exportMeshMaterial) {
         const aiScene *scene = importer.ReadFileFromMemory(input.data(), input.size(), 0, "x");
         ASSERT_NE(nullptr, scene) << importer.GetErrorString();
         ASSERT_EQ(1u, scene->mNumMaterials);
+        const ai_real shininess = test.textured ? 4000000000.0f : 16.0f;
         if (test.textured) {
+            ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->AddProperty(&shininess, 1, AI_MATKEY_SHININESS));
             const ai_real opacity = 0.25f;
             ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->AddProperty(&opacity, 1, AI_MATKEY_OPACITY));
         }
@@ -108,7 +110,10 @@ TEST_F(utXImporterExporter, exportMeshMaterial) {
         ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_DIFFUSE, diffuse));
         EXPECT_EQ(aiColor4D(0.25f, 0.5f, 0.75f, test.textured ? 0.25f : 0.5f), diffuse);
         ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_SHININESS, power));
-        EXPECT_EQ(16, power);
+        EXPECT_FLOAT_EQ(shininess, power);
+        int shading = 0;
+        ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_SHADING_MODEL, shading));
+        EXPECT_EQ(aiShadingMode_Phong, shading);
         ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_SPECULAR, specular));
         EXPECT_EQ(aiColor3D(1, 0, 0), specular);
         ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_EMISSIVE, emissive));

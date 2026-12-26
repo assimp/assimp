@@ -55,6 +55,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/importerdesc.h>
 
 #include <cctype>
+#include <cmath>
 #include <memory>
 
 namespace Assimp {
@@ -605,7 +606,7 @@ void XFileImporter::ConvertMaterials(aiScene *pScene, std::vector<XFile::Materia
         // Shading model: hard-coded to PHONG, there is no such information in an XFile
         // FIX (aramis): If the specular exponent is 0, use gouraud shading. This is a bugfix
         // for some models in the SDK (e.g. good old tiny.x)
-        int shadeMode = (int)oldMat.mSpecularExponent == 0.0f ? aiShadingMode_Gouraud : aiShadingMode_Phong;
+        int shadeMode = std::abs(oldMat.mSpecularExponent) < 1.0f ? aiShadingMode_Gouraud : aiShadingMode_Phong;
 
         mat->AddProperty<int>(&shadeMode, 1, AI_MATKEY_SHADING_MODEL);
         // material colours

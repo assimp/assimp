@@ -42,6 +42,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/SceneCombiner.h>
 #include <assimp/mesh.h>
 #include <assimp/scene.h>
+#include <assimp/Exporter.hpp>
+#include <assimp/postprocess.h>
 #include <array>
 #include <memory>
 
@@ -113,6 +115,75 @@ TEST_F(utSceneCombiner, CopySceneRemapsBoneNodes) {
     EXPECT_EQ(nullptr, copiedMesh->mBones[1]->mNode);
     EXPECT_EQ(rigs[1], mesh->mBones[0]->mArmature);
     EXPECT_EQ(joint, mesh->mBones[0]->mNode);
+}
+#endif
+
+#if !defined(ASSIMP_BUILD_NO_EXPORT) && !defined(ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS) && !defined(ASSIMP_BUILD_NO_OPTIMIZEGRAPH_PROCESS)
+namespace {
+
+bool sArmatureInTree = false;
+
+bool isInTree(const aiNode *node, const aiNode *wanted) {
+    if (node == wanted) {
+        return true;
+    }
+    for (unsigned int i = 0; i < node->mNumChildren; ++i) {
+        if (isInTree(node->mChildren[i], wanted)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void checkArmature(const char *, IOSystem *, const aiScene *scene, const ExportProperties *) {
+    // Compare addresses only: a stale link must not be dereferenced.
+    sArmatureInTree = isInTree(scene->mRootNode, scene->mMeshes[0]->mBones[0]->mArmature);
+}
+
+} // namespace
+
+// Exporting runs the steps on a copy. OptimizeGraph must not delete the armature the copied bones point at,
+// which it would do here: "helper" is not locked, so it moves up and leaves "rig" without children.
+TEST_F(utSceneCombiner, OptimizeGraphOnExportKeepsBoneArmature) {
+    aiScene scene;
+    scene.mRootNode = std::make_unique<aiNode>("root").release();
+    std::array<aiNode *, 2> children = { std::make_unique<aiNode>("rig").release(), std::make_unique<aiNode>("body").release() };
+    scene.mRootNode->addChildren(2, children.data());
+    aiNode *helper = std::make_unique<aiNode>("helper").release();
+    children[0]->addChildren(1, &helper);
+    aiNode *joint = std::make_unique<aiNode>("joint").release();
+    helper->addChildren(1, &joint);
+    children[1]->mNumMeshes = 1;
+    children[1]->mMeshes = std::make_unique<unsigned int[]>(1).release();
+
+    scene.mNumMaterials = 1;
+    scene.mMaterials = std::make_unique<aiMaterial *[]>(1).release();
+    scene.mMaterials[0] = std::make_unique<aiMaterial>().release();
+
+    scene.mNumMeshes = 1;
+    scene.mMeshes = std::make_unique<aiMesh *[]>(1).release();
+    aiMesh *mesh = std::make_unique<aiMesh>().release();
+    scene.mMeshes[0] = mesh;
+    mesh->mPrimitiveTypes = aiPrimitiveType_TRIANGLE;
+    mesh->mNumVertices = 3;
+    mesh->mVertices = new aiVector3D[3]{ { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 } };
+    mesh->mNumFaces = 1;
+    mesh->mFaces = new aiFace[1];
+    mesh->mFaces[0].mNumIndices = 3;
+    mesh->mFaces[0].mIndices = new unsigned int[3]{ 0, 1, 2 };
+    mesh->mNumBones = 1;
+    mesh->mBones = std::make_unique<aiBone *[]>(1).release();
+    mesh->mBones[0] = std::make_unique<aiBone>().release();
+    mesh->mBones[0]->mName = joint->mName;
+    mesh->mBones[0]->mArmature = children[0];
+    mesh->mBones[0]->mNode = joint;
+
+    Exporter exporter;
+    const Exporter::ExportFormatEntry entry("armaturecheck", "checks bone links", "txt", &checkArmature);
+    ASSERT_EQ(AI_SUCCESS, exporter.RegisterExporter(entry));
+    sArmatureInTree = false;
+    exporter.ExportToBlob(&scene, "armaturecheck", aiProcess_OptimizeGraph);
+    EXPECT_TRUE(sArmatureInTree) << exporter.GetErrorString();
 }
 #endif
 

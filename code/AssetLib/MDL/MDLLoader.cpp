@@ -409,6 +409,11 @@ void MDLImporter::InternReadFile_Quake1() {
 
     ValidateHeader_Quake1(pcHeader);
 
+    // The skin size is used to skip skins, a negative one would move the cursor backwards
+    if (pcHeader->skinwidth < 0 || pcHeader->skinheight < 0) {
+        throw DeadlyImportError("[Quake 1 MDL] Skin width or height is negative");
+    }
+
     // current cursor position in the file
     const unsigned char *szCurrent = (const unsigned char *)(pcHeader + 1);
 

@@ -373,7 +373,12 @@ void OgreBinarySerializer::ReadSubMesh(Mesh *mesh) {
 
     // Index buffer
     if (submesh->indexData->count > 0) {
-        uint32_t numBytes = submesh->indexData->count * (submesh->indexData->is32bit ? sizeof(uint32_t) : sizeof(uint16_t));
+        // The count comes from the file: compute the size in 64-bit and check it before allocating.
+        const uint64_t indexBytes = static_cast<uint64_t>(submesh->indexData->count) * (submesh->indexData->is32bit ? sizeof(uint32_t) : sizeof(uint16_t));
+        if (indexBytes > m_reader->GetRemainingSize()) {
+            throw DeadlyImportError("Index buffer of M_SUBMESH is larger than the remaining data");
+        }
+        const auto numBytes = static_cast<size_t>(indexBytes);
         uint8_t *indexBuffer = ReadBytes(numBytes);
         submesh->indexData->buffer = MemoryStreamPtr(new Assimp::MemoryIOStream(indexBuffer, numBytes, true));
 

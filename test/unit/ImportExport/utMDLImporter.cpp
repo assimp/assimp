@@ -119,4 +119,37 @@ TEST_F(utMDLImporter, Quake1MDL3SkinDimensionOverflow) {
         kMalformedMDL3, sizeof(kMalformedMDL3), 0, "mdl");
     EXPECT_EQ(nullptr, scene);
 }
+
+// Faces using two skins get a combined material. There can be more combined materials than skins.
+TEST_F(utMDLImporter, MDL7MoreCombinedMaterialsThanSkins) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MDL/MDL7_CombinedMaterials.mdl", 0);
+    ASSERT_NE(nullptr, scene);
+    // four faces, each with its own combination of the three skins
+    ASSERT_EQ(4u, scene->mNumMeshes);
+    for (unsigned int i = 0; i < scene->mNumMeshes; ++i) {
+        EXPECT_EQ(1u, scene->mMeshes[i]->mNumFaces);
+        EXPECT_LT(scene->mMeshes[i]->mMaterialIndex, scene->mNumMaterials);
+    }
+}
+
+// The combined material is created by the second group, the skins belong to the first one.
+TEST_F(utMDLImporter, MDL7CombinedMaterialInSecondGroup) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MDL/MDL7_CombinedMaterialsSecondGroup.mdl", 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_LT(scene->mMeshes[0]->mMaterialIndex, scene->mNumMaterials);
+}
+
+// Skins: A, reference to A, B. The only face combines A and B, so the materials are A, B, AB
+// after the reference has been removed.
+TEST_F(utMDLImporter, MDL7CombinedMaterialWithReferenceSkin) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MDL/MDL7_CombinedMaterialsReferenceSkin.mdl", 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(3u, scene->mNumMaterials);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(2u, scene->mMeshes[0]->mMaterialIndex);
+}
 #endif // ASSIMP_BUILD_NO_MDL_IMPORTER

@@ -45,6 +45,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/DefaultLogger.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <list>
 #include <map>
 #include <stdexcept>
@@ -355,13 +356,25 @@ struct ReadHelper<int64_t> {
 #ifdef __APPLE__
 
 // On Mac size_t and uint64_t are not the same, so we need a specialized version
-// here to properly parse byteOffset and other parameters > 2^31
-// On Windows and Linux the types match andno additional specialization is required
+// here to properly parse byteOffset and other parameters > 2^31.
+// On Windows and Linux the types match and no additional specialization is required.
+// Parse it the same way the uint64_t helper does, so an offset above INT64_MAX
+// is not silently replaced by the default value.
 
 template <>
 struct ReadHelper<size_t> {
     static bool Read(Value &val, size_t &out) {
-        return val.IsInt64() ? out = val.GetInt64(), true : false;
+        uint64_t value = 0;
+        if (!ReadHelper<uint64_t>::Read(val, value)) {
+            return false;
+        }
+        // A 32-bit size_t cannot hold every uint64_t. Refuse the value rather
+        // than truncating it into an offset that looks valid.
+        if (value > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
+            return false;
+        }
+        out = static_cast<size_t>(value);
+        return true;
     }
 };
 
@@ -396,6 +409,21 @@ inline Value *FindMember(Value &val, const char *id) {
     }
     Value::MemberIterator it = val.FindMember(id);
     return (it != val.MemberEnd()) ? &it->value : nullptr;
+}
+
+//! Reads an optional size that must be a non-negative integer. An absent
+//! member leaves out at zero; a member that is present but malformed is
+//! reported as false instead of being replaced by the default.
+inline bool ReadOptionalSize(Value &obj, const char *id, size_t &out) {
+    out = 0;
+    Value *value = FindMember(obj, id);
+    if (!value) {
+        return true;
+    }
+    if (value->IsInt64() && value->GetInt64() < 0) {
+        return false;
+    }
+    return ReadValue(*value, out);
 }
 
 template <int N>

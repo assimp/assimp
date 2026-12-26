@@ -453,6 +453,18 @@ void ColladaExporter::WriteCamera(size_t pIndex) {
 }
 
 // ------------------------------------------------------------------------------------------------
+// The falloff exponent only describes an edge that ends less than 90 degrees past the inner cone.
+static double SpotFalloffExponent(const aiLight &light) {
+    const double width = light.mAngleOuterCone - light.mAngleInnerCone;
+    if (std::abs(width) >= AI_MATH_HALF_PI_F)
+        return 0.0;
+
+    // Even a nonzero width can round to cosine 1, making log(cosine) zero.
+    const double cosine = std::cos(width);
+    return cosine == 1.0 ? 0.0 : std::log(0.1) / std::log(cosine);
+}
+
+// ------------------------------------------------------------------------------------------------
 // Write the embedded textures
 void ColladaExporter::WriteLightsLibrary() {
     if (!mScene->HasLights()) {
@@ -505,6 +517,21 @@ void ColladaExporter::WriteLight(size_t pIndex) {
     }
     PopTag();
     mOutput << startstr << "</technique_common>" << endstr;
+
+    // Older readers treat a zero exponent as a soft edge unless the outer angle is explicit.
+    if (light->mType == aiLightSource_SPOT && SpotFalloffExponent(*light) == 0.0) {
+        mOutput << startstr << "<extra>" << endstr;
+        PushTag();
+        mOutput << startstr << "<technique profile=\"FCOLLADA\">" << endstr;
+        PushTag();
+        mOutput << startstr << "<outer_cone>"
+                << AI_RAD_TO_DEG(light->mAngleOuterCone)
+                << "</outer_cone>" << endstr;
+        PopTag();
+        mOutput << startstr << "</technique>" << endstr;
+        PopTag();
+        mOutput << startstr << "</extra>" << endstr;
+    }
 
     PopTag();
     mOutput << startstr << "</light>" << endstr;
@@ -565,13 +592,9 @@ void ColladaExporter::WriteSpotLight(const aiLight *const light) {
     mOutput << startstr << "<falloff_angle sid=\"fall_off_angle\">"
             << fallOffAngle
             << "</falloff_angle>" << endstr;
-    double temp = light->mAngleOuterCone - light->mAngleInnerCone;
 
-    temp = std::cos(temp);
-    temp = std::log(temp) / std::log(0.1);
-    temp = 1 / temp;
     mOutput << startstr << "<falloff_exponent sid=\"fall_off_exponent\">"
-            << temp
+            << SpotFalloffExponent(*light)
             << "</falloff_exponent>" << endstr;
 
     PopTag();

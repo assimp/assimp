@@ -47,6 +47,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 #include "FindInstancesProcess.h"
+#include <cmath>
 #include <memory>
 #include <stdio.h>
 
@@ -83,7 +84,8 @@ bool CompareBones(const aiMesh* orig, const aiMesh* inst)
         aiBone* aha = orig->mBones[i];
         aiBone* oha = inst->mBones[i];
 
-        if (aha->mNumWeights   != oha->mNumWeights   ||
+        if (aha->mName != oha->mName ||
+            aha->mNumWeights   != oha->mNumWeights   ||
             aha->mOffsetMatrix != oha->mOffsetMatrix) {
             return false;
         }
@@ -91,7 +93,7 @@ bool CompareBones(const aiMesh* orig, const aiMesh* inst)
         // compare weight per weight ---
         for (unsigned int n = 0; n < aha->mNumWeights;++n) {
             if  (aha->mWeights[n].mVertexId != oha->mWeights[n].mVertexId ||
-                (aha->mWeights[n].mWeight - oha->mWeights[n].mWeight) < 10e-3f) {
+                std::abs(aha->mWeights[n].mWeight - oha->mWeights[n].mWeight) >= 10e-3f) {
                 return false;
             }
         }

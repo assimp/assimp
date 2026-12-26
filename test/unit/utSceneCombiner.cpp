@@ -212,19 +212,47 @@ TEST_F(utSceneCombiner, FindInstancesPreservesDistinctBoneLinks) {
     }
 
     Exporter exporter;
-    static bool checked = false;
-    checked = false;
+    static unsigned int exportedMeshes;
+    static bool distinctRigs;
+    distinctRigs = true;
     const auto check = [](const char *, IOSystem *, const aiScene *copy, const ExportProperties *) {
-        checked = true;
-        ASSERT_EQ(2u, copy->mNumMeshes);
+        exportedMeshes = copy->mNumMeshes;
+        if (!distinctRigs || exportedMeshes != 2) {
+            return;
+        }
         for (unsigned int i = 0; i < 2; ++i) {
             const aiNode *rig = copy->mRootNode->mChildren[i];
             EXPECT_EQ(rig, copy->mMeshes[rig->mMeshes[0]]->mBones[0]->mArmature);
         }
     };
     ASSERT_EQ(AI_SUCCESS, exporter.RegisterExporter(Exporter::ExportFormatEntry("rigs", "check rigs", "txt", check)));
-    exporter.ExportToBlob(&scene, "rigs", aiProcess_FindInstances);
-    EXPECT_TRUE(checked) << exporter.GetErrorString();
+    const auto meshCount = [&]() {
+        exportedMeshes = 0;
+        exporter.ExportToBlob(&scene, "rigs", aiProcess_FindInstances);
+        return exportedMeshes;
+    };
+    EXPECT_EQ(2u, meshCount());
+
+    // On the same rig, identical weights allow sharing, different weights do not.
+    for (aiMesh *mesh : { scene.mMeshes[0], scene.mMeshes[1] }) {
+        aiBone *bone = mesh->mBones[0];
+        bone->mArmature = rigs[0];
+        bone->mNumWeights = 1;
+        bone->mWeights = new aiVertexWeight[1]{ aiVertexWeight(0, 0.9f) };
+    }
+    distinctRigs = false;
+    EXPECT_EQ(1u, meshCount());
+    scene.mMeshes[1]->mBones[0]->mWeights[0].mWeight = 0.1f;
+    EXPECT_EQ(2u, meshCount());
+
+    // Without populated links, the bone name still identifies the joint.
+    for (aiMesh *mesh : { scene.mMeshes[0], scene.mMeshes[1] }) {
+        mesh->mBones[0]->mArmature = nullptr;
+        mesh->mBones[0]->mWeights[0].mWeight = 0.9f;
+    }
+    scene.mMeshes[0]->mBones[0]->mName.Set("left");
+    scene.mMeshes[1]->mBones[0]->mName.Set("right");
+    EXPECT_EQ(2u, meshCount());
 }
 #endif
 

@@ -86,10 +86,24 @@ namespace o3dgc
                                             return O3DGC_ERROR_NON_SUPPORTED_FEATURE;
                                         }
                                         unsigned long maxSizeV2T = bstream.ReadUInt32(iterator, m_streamType);
-                                        Init(triangles, numTriangles, numVertices, maxSizeV2T);
-                                        m_ctfans.Load(bstream, iterator, m_decodeTrianglesOrder, m_streamType);
-                                        Decompress();
-                                        return O3DGC_OK;
+                                        if (bstream.IsCorrupted() ||
+                                            numTriangles <= 0 || numVertices <= 0 ||
+                                            maxSizeV2T > static_cast<unsigned long>(numTriangles))
+                                        {
+                                            return O3DGC_ERROR_CORRUPTED_STREAM;
+                                        }
+                                        O3DGCErrorCode ret = Init(triangles, numTriangles, numVertices, static_cast<long>(maxSizeV2T));
+                                        if (ret != O3DGC_OK)
+                                        {
+                                            return ret;
+                                        }
+                                        ret = m_ctfans.Load(bstream, iterator, m_decodeTrianglesOrder, m_streamType);
+                                        if (ret != O3DGC_OK)
+                                        {
+                                            return ret;
+                                        }
+                                        ret = Decompress();
+                                        return ret;
                                     }
         O3DGCErrorCode              Reorder();
 

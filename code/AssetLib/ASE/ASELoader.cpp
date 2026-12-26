@@ -157,19 +157,37 @@ void ASEImporter::InternReadFile(const std::string &pFile,
         bool tookNormals = false;
         std::vector<aiMesh *> avOutMeshes;
         avOutMeshes.reserve(mParser->m_vMeshes.size() * 2);
-        for (std::vector<ASE::Mesh>::iterator i = mParser->m_vMeshes.begin(); i != mParser->m_vMeshes.end(); ++i) {
-            if ((*i).bSkip) {
-                continue;
-            }
-            BuildUniqueRepresentation(*i);
 
-            // Need to generate proper vertex normals if necessary
-            if (GenerateNormals(*i)) {
-                tookNormals = true;
-            }
+        // The converted meshes are owned by avOutMeshes until they are handed
+        // over to the scene. Channels 2 and 3 hold the source mesh pointer and
+        // the material index, not color arrays, so they must not be freed.
+        const auto deleteMesh = [](aiMesh *mesh) {
+            mesh->mColors[2] = nullptr;
+            mesh->mColors[3] = nullptr;
+            delete mesh;
+        };
 
-            // Convert all meshes to aiMesh objects
-            ConvertMeshes(*i, avOutMeshes);
+        try {
+            for (std::vector<ASE::Mesh>::iterator i = mParser->m_vMeshes.begin(); i != mParser->m_vMeshes.end(); ++i) {
+                if ((*i).bSkip) {
+                    continue;
+                }
+                BuildUniqueRepresentation(*i);
+
+                // Need to generate proper vertex normals if necessary
+                if (GenerateNormals(*i)) {
+                    tookNormals = true;
+                }
+
+                // Convert all meshes to aiMesh objects
+                ConvertMeshes(*i, avOutMeshes);
+            }
+        } catch (...) {
+            // A later mesh failed: release the ones that were already built.
+            for (aiMesh *mesh : avOutMeshes) {
+                deleteMesh(mesh);
+            }
+            throw;
         }
         if (tookNormals) {
             ASSIMP_LOG_DEBUG("ASE: Taking normals from the file. Use "
@@ -182,16 +200,18 @@ void ASEImporter::InternReadFile(const std::string &pFile,
         aiMesh **pp = pScene->mMeshes = new aiMesh *[pScene->mNumMeshes];
         for (std::vector<aiMesh *>::const_iterator i = avOutMeshes.begin(); i != avOutMeshes.end(); ++i) {
             if (!(*i)->mNumFaces) {
-                // Channels 2 and 3 hold the source mesh pointer and the
-                // material index, not color arrays, so they must not be freed.
-                (*i)->mColors[2] = nullptr;
-                (*i)->mColors[3] = nullptr;
-                delete *i;
+                deleteMesh(*i);
                 continue;
             }
             *pp++ = *i;
         }
         pScene->mNumMeshes = (unsigned int)(pp - pScene->mMeshes);
+        if (!pScene->mNumMeshes) {
+            // Nothing is left, and the skeleton fallback below allocates its
+            // own mesh array in place of this one.
+            delete[] pScene->mMeshes;
+            pScene->mMeshes = nullptr;
+        }
 
         // Build final material indices (remove submaterials and setup
         // the final list)

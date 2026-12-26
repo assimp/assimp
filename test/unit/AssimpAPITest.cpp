@@ -40,6 +40,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #include "UnitTestPCH.h"
 #include <assimp/importerdesc.h>
+#include <assimp/postprocess.h>
+#include <assimp/scene.h>
+
+#include <string>
 
 using namespace Assimp;
 
@@ -68,4 +72,31 @@ TEST_F(AssimpAPITest, aiImportFileFromMemoryTest) {
     char buffer[1024] = {'\0'};
     const aiScene *scene_null_size = aiImportFileFromMemory(buffer, 0u, 0u, nullptr);
     EXPECT_EQ(nullptr, scene_null_size);
+}
+
+// A failing post-processing step deletes the scene (see BaseProcess::ExecuteOnScene),
+// so aiApplyPostProcessing() must not use the scene pointer afterwards.
+TEST_F(AssimpAPITest, aiApplyPostProcessingFailureReleasesSafely) {
+    // The mesh ends up without faces: the import succeeds, but the validation step fails.
+    const aiScene *scene = aiImportFile(ASSIMP_TEST_MODELS_DIR "/glTF2/DegeneratePrimitives/LineLoopOneIndex.gltf", 0u);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_GT(scene->mNumMeshes, 0u);
+
+    EXPECT_EQ(nullptr, aiApplyPostProcessing(scene, aiProcess_ValidateDataStructure));
+}
+
+// aiGetErrorString() must describe the post-processing failure, not an earlier error.
+TEST_F(AssimpAPITest, aiApplyPostProcessingFailureReportsItsOwnError) {
+    // Leave an unrelated error behind first.
+    EXPECT_EQ(nullptr, aiImportFile(ASSIMP_TEST_MODELS_DIR "/does_not_exist.obj", 0u));
+    const std::string staleError = aiGetErrorString();
+    ASSERT_FALSE(staleError.empty());
+
+    const aiScene *scene = aiImportFile(ASSIMP_TEST_MODELS_DIR "/glTF2/DegeneratePrimitives/LineLoopOneIndex.gltf", 0u);
+    ASSERT_NE(nullptr, scene);
+    EXPECT_EQ(nullptr, aiApplyPostProcessing(scene, aiProcess_ValidateDataStructure));
+
+    const std::string error = aiGetErrorString();
+    EXPECT_NE(staleError, error);
+    EXPECT_NE(std::string::npos, error.find("no faces")) << error;
 }

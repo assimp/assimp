@@ -1,0 +1,12 @@
+Synthetic regression fixture created for Assimp.
+Twelve meshes each contain three triangles sharing source vertex 0 at the origin.
+Their area-weighted face normals are +Z, +Y, and +X, respectively; all other
+vertices occupy distinct positions. Meshes contain the six lexicographic
+permutations of masks (1, 2, 3), followed by those of (0, 1, 2).
+This captures the legacy overlapping-mask and zero-wildcard behavior without
+asserting that it is the general 3DS specification. Both smoothing modes should
+produce the same normals for these shared source vertices.
+
+From the repository root, regenerate with:
+  python3 test/models/3DS/generate_smoothing_fixtures.py
+Verify existing fixtures without writing using the same command with --check.

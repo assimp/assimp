@@ -1,0 +1,12 @@
+Synthetic regression fixture created for Assimp.
+Three identical eight-sided cylindrical strips (18 source vertices, 16 triangles),
+with distinct source vertices at U=0 and U=1 occupying the same position.
+The first mesh contains smoothing group 1 on every face; the second omits the
+smoothing-group chunk; the third explicitly stores zero for all faces.
+The opt-in topology-aware path should keep the first UV seam hard; the two
+fallback meshes retain positional smoothing. All three strips are smoothed
+positionally with the default settings.
+
+From the repository root, regenerate with:
+  python3 test/models/3DS/generate_smoothing_fixtures.py
+Verify existing fixtures without writing using the same command with --check.

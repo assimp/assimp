@@ -91,16 +91,10 @@ namespace Assimp {
 
 void ExportScenePbrt(const char *pFile, IOSystem *pIOSystem, const aiScene *pScene,
         const ExportProperties *) {
-    std::string path = DefaultIOSystem::absolutePath(std::string(pFile));
-    std::string file = DefaultIOSystem::completeBaseName(std::string(pFile));
-    std::string texturesPath = path;
-    if (!texturesPath.empty()) {
-        texturesPath+=pIOSystem->getOsSeparator(); 
-    }
-    texturesPath+="textures";
-    
-    // initialize the exporter
-    PbrtExporter exporter(pScene, pIOSystem, path, file, texturesPath);
+    const std::string outputPath(pFile);
+    const auto separator = outputPath.find_last_of("/\\");
+    const std::string directory = separator == std::string::npos ? "" : outputPath.substr(0, separator + 1);
+    PbrtExporter exporter(pScene, pIOSystem, outputPath, DefaultIOSystem::completeBaseName(outputPath), directory + "textures");
 }
 
 } // end of namespace Assimp
@@ -117,10 +111,9 @@ static void create_embedded_textures_folder(const aiScene *scene, IOSystem *pIOS
 
 PbrtExporter::PbrtExporter(
         const aiScene *pScene, IOSystem *pIOSystem,
-        const std::string &path, const std::string &file, const std::string &texturesPath) :
+        const std::string &outputPath, const std::string &file, const std::string &texturesPath) :
         mScene(pScene),
         mIOSystem(pIOSystem),
-        mPath(path),
         mFile(file),
         mTexturesPath(texturesPath),
         mRootTransform(
@@ -180,15 +173,9 @@ PbrtExporter::PbrtExporter(
     WriteWorldDefinition();
 
     // And write the file to disk...
-    std::string outputFilePath = mPath;
-    if (!outputFilePath.empty()) {
-        outputFilePath = outputFilePath + mIOSystem->getOsSeparator();
-    }
-    outputFilePath = outputFilePath + mFile +".pbrt";
-
-    std::unique_ptr<IOStream> outfile(mIOSystem->Open(outputFilePath,"wt"));
+    std::unique_ptr<IOStream> outfile(mIOSystem->Open(outputPath, "wt"));
     if (!outfile) {
-        throw DeadlyExportError("could not open output .pbrt file: " + std::string(mFile));
+        throw DeadlyExportError("could not open output .pbrt file: " + outputPath);
     }
     outfile->Write(mOutput.str().c_str(), mOutput.str().length(), 1);
 }

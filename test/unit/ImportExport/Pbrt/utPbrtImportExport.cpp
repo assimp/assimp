@@ -40,6 +40,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #include "AbstractImportExportBase.h"
 #include "UnitTestPCH.h"
+#include <assimp/config.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
@@ -65,6 +66,24 @@ public:
 
 TEST_F(utPbrtImportExport, exportTest_Success) {
     EXPECT_TRUE(exporterTest());
+}
+
+TEST_F(utPbrtImportExport, preserveOutputPath) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/OBJ/box.obj", 0);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+
+    // The blob IO system returns the main file only if the exporter used the requested path.
+    for (const char *path : { "test.pbrt", "/test.pbrt", "out/test.pbrt" }) {
+        SCOPED_TRACE(path);
+        Assimp::Exporter exporter;
+        Assimp::ExportProperties properties;
+        properties.SetPropertyString(AI_CONFIG_EXPORT_BLOB_NAME, path);
+        const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "pbrt", 0, &properties);
+        ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+        EXPECT_STREQ(path, blob->name.C_Str());
+        EXPECT_GT(blob->size, 0u);
+    }
 }
 
 #endif // ASSIMP_BUILD_NO_EXPORT

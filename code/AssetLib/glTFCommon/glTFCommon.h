@@ -231,6 +231,9 @@ struct DataURI {
 //! Check if a uri is a data URI
 bool ParseDataURI(const char *const_uri, size_t uriLen, DataURI &out);
 
+//! Check that a uri names a file at or below the asset's folder: not absolute, no scheme or drive, no ".." segment
+bool IsLocalRelativeURI(const char *uri);
+
 } // namespace Util
 
 #define CHECK_EXT(EXT) \

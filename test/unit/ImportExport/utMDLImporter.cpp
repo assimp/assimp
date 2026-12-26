@@ -119,4 +119,52 @@ TEST_F(utMDLImporter, Quake1MDL3SkinDimensionOverflow) {
         kMalformedMDL3, sizeof(kMalformedMDL3), 0, "mdl");
     EXPECT_EQ(nullptr, scene);
 }
+
+// Regression test for issue #7209:
+// ValidateHeader_3DGS_MDL7() did not validate mainvertex_stc_size, so a value
+// of 0 passed the vertex table bounds check and let ReadFaces_3DGS_MDL7 read
+// past the end of the file buffer.
+TEST_F(utMDLImporter, MDL7InvalidMainVertexSizeRejected) {
+    // Minimal MDL7 header with valid fixed struct sizes and
+    // mainvertex_stc_size = 0 (only 16 and 26 are supported layouts).
+    // Padded past the minimum file size check in MDLImporter::InternReadFile.
+    static const unsigned char kMalformedMDL7Header[] = {
+        // ident = "MDL7"
+        0x4D, 0x44, 0x4C, 0x37,
+        // version = 0, bones_num = 0, groups_num = 1
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x01, 0x00, 0x00, 0x00,
+        // data_size = 48, entlump_size = 0, medlump_size = 0
+        0x30, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        // bone_stc_size = 0, skin_stc_size = 28, colorvalue_stc_size = 16
+        0x00, 0x00,
+        0x1C, 0x00,
+        0x10, 0x00,
+        // material_stc_size = 0, skinpoint_stc_size = 8, triangle_stc_size = 0
+        0x00, 0x00,
+        0x08, 0x00,
+        0x00, 0x00,
+        // mainvertex_stc_size = 0 (invalid), framevertex_stc_size = 0
+        0x00, 0x00,
+        0x00, 0x00,
+        // bonetrans_stc_size = 0, frame_stc_size = 0
+        0x00, 0x00,
+        0x00, 0x00
+    };
+    std::vector<unsigned char> buffer(256, 0);
+    std::copy(std::begin(kMalformedMDL7Header), std::end(kMalformedMDL7Header), buffer.begin());
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(
+            buffer.data(), buffer.size(), 0, "mdl");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string(importer.GetErrorString()).find("Unsupported mainvertex_stc_size"),
+            std::string::npos);
+
+    // Existing valid MDL7 test assets must continue to load.
+    EXPECT_NE(nullptr, importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MDL/MDL7 (3DGS A7)/PhosphoricAcid_MDl7.mdl", 0));
+    EXPECT_NE(nullptr, importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MDL/MDL7 (3DGS A7)/Sphere_DiffPinkBlueSpec_Alpha90.mdl", 0));
+}
 #endif // ASSIMP_BUILD_NO_MDL_IMPORTER

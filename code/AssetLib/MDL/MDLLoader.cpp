@@ -953,6 +953,11 @@ void MDLImporter::ValidateHeader_3DGS_MDL7(const MDL::Header_MDL7 *pcHeader) {
         throw DeadlyImportError(
                 "sizeof(MDL::Skin_MDL7) != pcHeader->skin_stc_size");
     }
+    if (AI_MDL7_FRAMEVERTEX120503_STCSIZE != pcHeader->mainvertex_stc_size &&
+            AI_MDL7_FRAMEVERTEX030305_STCSIZE != pcHeader->mainvertex_stc_size) {
+        throw DeadlyImportError(
+                "[3DGS MDL7] Unsupported mainvertex_stc_size");
+    }
 
     // if there are no groups ... how should we load such a file?
     if (!pcHeader->groups_num) {

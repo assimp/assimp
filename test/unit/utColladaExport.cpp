@@ -228,4 +228,27 @@ TEST_F(utColladaExport, testExportLight) {
     EXPECT_EQ(0, std::remove(file));
 }
 
+// A bone weight may reference a vertex that does not exist. It used to be
+// used as an index into the per-vertex influence array, which wrote (and
+// later read) past its end. Issue #7017.
+TEST_F(utColladaExport, testExportOutOfRangeBoneWeight) {
+    const aiScene *pTest = im->ReadFile(ASSIMP_TEST_MODELS_DIR "/MD5/SimpleCube.md5mesh", 0);
+    ASSERT_NE(nullptr, pTest);
+    ASSERT_NE(0u, pTest->mNumMeshes);
+    ASSERT_NE(0u, pTest->mMeshes[0]->mNumBones);
+    ASSERT_NE(0u, pTest->mMeshes[0]->mBones[0]->mNumWeights);
+
+    aiScene *copy = nullptr;
+    aiCopyScene(pTest, &copy);
+    ASSERT_NE(nullptr, copy);
+
+    aiMesh *mesh = copy->mMeshes[0];
+    mesh->mBones[0]->mWeights[0].mVertexId = mesh->mNumVertices + 100;
+
+    const aiExportDataBlob *blob = ex->ExportToBlob(copy, "collada", 0, nullptr);
+    EXPECT_NE(nullptr, blob);
+
+    aiFreeScene(copy);
+}
+
 #endif // ASSIMP_BUILD_NO_EXPORT

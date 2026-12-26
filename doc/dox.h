@@ -99,6 +99,12 @@ If you want to use assimp on Ubuntu you can install it via the following command
 sudo apt-get install assimp
 @endcode
 
+If you want to use assimp on openSUSE you can install it via the following command:
+
+@code
+sudo zypper install assimp-devel
+@endcode
+
 If you want to use the python-assimp-port just follow these instructions: https://github.com/assimp/assimp/tree/master/port/PyAssimp
 
 @section main_usage Usage

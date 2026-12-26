@@ -146,6 +146,10 @@ void FindInstancesProcess::Execute( aiScene* pScene)
                     if (!orig)
                         continue;
 
+                    // The comparisons below cover only the base mesh, not its morph targets.
+                    if (orig->mNumAnimMeshes || inst->mNumAnimMeshes)
+                        continue;
+
                     // check for hash collision .. we needn't check
                     // the vertex format, it *must* match due to the
                     // (brilliant) construction of the hash

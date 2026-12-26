@@ -253,6 +253,16 @@ TEST_F(utSceneCombiner, FindInstancesPreservesDistinctBoneLinks) {
     scene.mMeshes[0]->mBones[0]->mName.Set("left");
     scene.mMeshes[1]->mBones[0]->mName.Set("right");
     EXPECT_EQ(2u, meshCount());
+
+    scene.mMeshes[1]->mBones[0]->mName.Set("left");
+    EXPECT_EQ(1u, meshCount());
+    // Identical skinning must not discard a morph target on the second mesh.
+    aiMesh *animated = scene.mMeshes[1];
+    animated->mNumAnimMeshes = 1;
+    animated->mAnimMeshes = new aiAnimMesh *[1]{ new aiAnimMesh() };
+    animated->mAnimMeshes[0]->mNumVertices = 3;
+    animated->mAnimMeshes[0]->mVertices = new aiVector3D[3]{ { 0, 0, 0 }, { 2, 0, 0 }, { 0, 1, 0 } };
+    EXPECT_EQ(2u, meshCount());
 }
 #endif
 

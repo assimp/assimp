@@ -59,49 +59,72 @@ bool ParseDataURI(const char *const_uri, size_t uriLen, DataURI &out) {
     out.charset = "US-ASCII";
     out.base64 = false;
 
+    // The offsets of the parts are kept in bytes 1 to 4 of the URI itself, so each must fit in an unsigned char: a
+    // header longer than that is rejected rather than wrapped to an offset outside the string.
     char *uri = const_cast<char *>(const_uri);
+    auto offset = [uri](int k) { return static_cast<size_t>(static_cast<unsigned char>(uri[k])); };
     if (uri[0] != 0x10) {
-        uri[0] = 0x10;
-        uri[1] = uri[2] = uri[3] = uri[4] = 0;
-
+        if (uriLen < 5) {
+            return false;
+        }
+        // find the parts first, and change the string only once they are known to fit
+        size_t parts[5] = { 0, 0, 0, 0, 0 };
         size_t i = 5, j;
-        if (uri[i] != ';' && uri[i] != ',') { // has media type?
-            uri[1] = char(i);
+        if (i < uriLen && uri[i] != ';' && uri[i] != ',') { // has media type?
+            parts[1] = i;
             for (;i < uriLen && uri[i] != ';' && uri[i] != ','; ++i) {
                 // nothing to do!
             }
         }
         while (i < uriLen && uri[i] == ';') {
-            uri[i++] = '\0';
+            ++i;
             for (j = i; i < uriLen && uri[i] != ';' && uri[i] != ','; ++i) {
                 // nothing to do!
             }
 
-            if (strncmp(uri + j, "charset=", 8) == 0) {
-                uri[2] = char(j + 8);
-            } else if (strncmp(uri + j, "base64", 6) == 0) {
-                uri[3] = char(j);
+            if (i - j >= 8 && strncmp(uri + j, "charset=", 8) == 0) {
+                parts[2] = j + 8;
+            } else if (i - j >= 6 && strncmp(uri + j, "base64", 6) == 0) {
+                parts[3] = j;
             }
         }
+        const size_t headerEnd = i; // the ',' that ends the header, or the end of the URI
         if (i < uriLen) {
-            uri[i++] = '\0';
-            uri[4] = char(i);
+            parts[4] = i + 1;
         } else {
-            uri[1] = uri[2] = uri[3] = 0;
-            uri[4] = 5;
+            parts[1] = parts[2] = parts[3] = 0;
+            parts[4] = 5;
+        }
+        for (int k = 1; k <= 4; ++k) {
+            if (parts[k] > 0xFF) {
+                return false;
+            }
+        }
+        // every ';' before the end of the header separates its parts: none can be within a part
+        for (size_t s = 5; s < headerEnd; ++s) {
+            if (uri[s] == ';') {
+                uri[s] = '\0';
+            }
+        }
+        if (headerEnd < uriLen) {
+            uri[headerEnd] = '\0';
+        }
+        uri[0] = 0x10;
+        for (int k = 1; k <= 4; ++k) {
+            uri[k] = static_cast<char>(parts[k]);
         }
     }
 
-    if (uri[1] != 0) {
-        out.mediaType = uri + uri[1];
+    if (offset(1) != 0) {
+        out.mediaType = uri + offset(1);
     }
-    if (uri[2] != 0) {
-        out.charset = uri + uri[2];
+    if (offset(2) != 0) {
+        out.charset = uri + offset(2);
     }
-    if (uri[3] != 0) {
+    if (offset(3) != 0) {
         out.base64 = true;
     }
-    out.data = uri + uri[4];
+    out.data = uri + offset(4);
     out.dataLength = (uri + uriLen) - out.data;
 
     return true;

@@ -754,7 +754,11 @@ void ASEImporter::BuildUniqueRepresentation(ASE::Mesh &mesh) {
             }
             // add normal vectors
             if (!mesh.mNormals.empty()) {
-                mNormals[iCurrent] = mesh.mNormals[fi * 3 + n];
+                const size_t normalIndex = static_cast<size_t>(fi) * 3 + n;
+                if (normalIndex >= mesh.mNormals.size()) {
+                    throw DeadlyImportError("ASE: Invalid normal index in face ", fi, ".");
+                }
+                mNormals[iCurrent] = mesh.mNormals[normalIndex];
                 mNormals[iCurrent].Normalize();
             }
 

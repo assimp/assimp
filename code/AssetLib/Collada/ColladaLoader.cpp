@@ -58,6 +58,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/DefaultLogger.hpp>
 #include <assimp/Importer.hpp>
 
+#include <algorithm>
 #include <numeric>
 
 namespace Assimp {
@@ -365,10 +366,9 @@ void ColladaLoader::BuildLightsForNode(const ColladaParser &pParser, const Node 
             if (srcLight->mOuterAngle < unsetAngle) {
                 out->mAngleOuterCone = AI_DEG_TO_RAD(srcLight->mOuterAngle);
             } else if (srcLight->mPenumbraAngle < unsetAngle) {
-                out->mAngleOuterCone = out->mAngleInnerCone + AI_DEG_TO_RAD(srcLight->mPenumbraAngle);
-                if (out->mAngleOuterCone < out->mAngleInnerCone) {
-                    std::swap(out->mAngleInnerCone, out->mAngleOuterCone);
-                }
+                const float edge = static_cast<float>(out->mAngleInnerCone + AI_DEG_TO_RAD(srcLight->mPenumbraAngle));
+                out->mAngleOuterCone = std::max(out->mAngleInnerCone, edge);
+                out->mAngleInnerCone = std::min(out->mAngleInnerCone, edge);
             } else if (srcLight->mFalloffExponent > 0.0f) {
                 // Approximate the outer cone at 10% intensity.
                 const float f = 1.0f / srcLight->mFalloffExponent;

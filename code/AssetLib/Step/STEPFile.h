@@ -200,10 +200,12 @@ public:
     /// @brief Parse a variable from a string and set 'inout' to the character behind the last consumed character.
     ///
     ///  An optional schema enables, if specified, automatic conversion of custom data types.
+    ///  'depth' is the number of enclosing lists, used to limit the recursion on nested lists.
     ///
     /// @throw SyntaxError
     static std::shared_ptr<const EXPRESS::DataType> Parse(const char *&inout, const char *end,
-            uint64_t line = SyntaxError::LINE_NOT_SPECIFIED, const EXPRESS::ConversionSchema *schema = nullptr);
+            uint64_t line = SyntaxError::LINE_NOT_SPECIFIED, const EXPRESS::ConversionSchema *schema = nullptr,
+            unsigned int depth = 0);
 };
 
 typedef DataType SELECT;
@@ -296,7 +298,8 @@ public:
      */
     static std::shared_ptr<const EXPRESS::LIST> Parse(const char *&inout, const char *end,
             uint64_t line = SyntaxError::LINE_NOT_SPECIFIED,
-            const EXPRESS::ConversionSchema *schema = nullptr);
+            const EXPRESS::ConversionSchema *schema = nullptr,
+            unsigned int depth = 0);
 
 private:
     typedef std::vector<std::shared_ptr<const DataType>> MemberList;

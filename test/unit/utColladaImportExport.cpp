@@ -423,7 +423,15 @@ TEST_F(utColladaImportExport, spotLightFalloff) {
     // Readers that treat zero as a missing exponent need an explicit outer angle.
     const auto hard = xml.find("<light id=\"A-light\"");
     ASSERT_NE(std::string::npos, hard);
-    EXPECT_LT(xml.find("<outer_cone>20</outer_cone>", hard), xml.find("</light>", hard));
+    const auto hardEnd = xml.find("</light>", hard);
+    ASSERT_NE(std::string::npos, hardEnd);
+    const std::string tag = "<outer_cone>";
+    const auto outer = xml.find(tag, hard);
+    ASSERT_LT(outer, hardEnd);
+    const auto value = outer + tag.size();
+    const auto end = xml.find("</outer_cone>", value);
+    ASSERT_LT(end, hardEnd);
+    EXPECT_NEAR(20.0, std::stod(xml.substr(value, end - value)), 1e-5);
 
     // A nonzero width can also have a cosine that rounds to one.
     scene->mLights[0]->mAngleInnerCone = 0.0625f;

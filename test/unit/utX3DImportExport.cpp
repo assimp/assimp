@@ -94,6 +94,46 @@ TEST_F(utX3DImportExport, importX3DMalformedColorIndex) {
     ASSERT_EQ(scene->mMeshes[0]->mNumVertices, 3u);
 }
 
+TEST_F(utX3DImportExport, importX3DIndexedLineSetWithShortPolyline) {
+    // The second polyline has a single index, so the line set is rejected after
+    // faces for the first polyline were already created. Those faces were freed twice.
+    const std::string xml =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<X3D profile=\"Interchange\" version=\"3.0\">\n"
+        "  <Scene>\n"
+        "    <Shape>\n"
+        "      <IndexedLineSet coordIndex=\"0 1 2 -1 3 -1\">\n"
+        "        <Coordinate point=\"1 0 0, 1 1 0, 0 1 0, 0 0 0\"/>\n"
+        "      </IndexedLineSet>\n"
+        "    </Shape>\n"
+        "  </Scene>\n"
+        "</X3D>\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(xml.c_str(), xml.length(), aiProcess_ValidateDataStructure, "x3d");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("faces list is empty"));
+}
+
+TEST_F(utX3DImportExport, importX3DIndexedFaceSetWithEmptyFace) {
+    // An empty face after a valid one rejects the face set. The faces created
+    // before it were freed twice.
+    const std::string xml =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<X3D profile=\"Interchange\" version=\"3.0\">\n"
+        "  <Scene>\n"
+        "    <Shape>\n"
+        "      <IndexedFaceSet coordIndex=\"0 1 2 -1 -1\">\n"
+        "        <Coordinate point=\"0 0 0, 1 0 0, 0 1 0\"/>\n"
+        "      </IndexedFaceSet>\n"
+        "    </Shape>\n"
+        "  </Scene>\n"
+        "</X3D>\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(xml.c_str(), xml.length(), aiProcess_ValidateDataStructure, "x3d");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("faces list is empty"));
+}
+
 TEST_F(utX3DImportExport, importX3DChevyTahoe) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_NONBSD_DIR "/X3D/Chevy/ChevyTahoe.x3d", aiProcess_ValidateDataStructure);

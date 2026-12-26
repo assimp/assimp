@@ -47,6 +47,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 #include "FindInstancesProcess.h"
+#include <cmath>
 #include <memory>
 #include <stdio.h>
 
@@ -83,7 +84,8 @@ bool CompareBones(const aiMesh* orig, const aiMesh* inst)
         aiBone* aha = orig->mBones[i];
         aiBone* oha = inst->mBones[i];
 
-        if (aha->mNumWeights   != oha->mNumWeights   ||
+        if (aha->mName != oha->mName ||
+            aha->mNumWeights   != oha->mNumWeights   ||
             aha->mOffsetMatrix != oha->mOffsetMatrix) {
             return false;
         }
@@ -91,7 +93,7 @@ bool CompareBones(const aiMesh* orig, const aiMesh* inst)
         // compare weight per weight ---
         for (unsigned int n = 0; n < aha->mNumWeights;++n) {
             if  (aha->mWeights[n].mVertexId != oha->mWeights[n].mVertexId ||
-                (aha->mWeights[n].mWeight - oha->mWeights[n].mWeight) < 10e-3f) {
+                std::abs(aha->mWeights[n].mWeight - oha->mWeights[n].mWeight) >= 10e-3f) {
                 return false;
             }
         }
@@ -144,6 +146,10 @@ void FindInstancesProcess::Execute( aiScene* pScene)
                     if (!orig)
                         continue;
 
+                    // The comparisons below cover only the base mesh, not its morph targets.
+                    if (orig->mNumAnimMeshes || inst->mNumAnimMeshes)
+                        continue;
+
                     // check for hash collision .. we needn't check
                     // the vertex format, it *must* match due to the
                     // (brilliant) construction of the hash
@@ -153,6 +159,23 @@ void FindInstancesProcess::Execute( aiScene* pScene)
                         orig->mMaterialIndex  != inst->mMaterialIndex ||
                         orig->mPrimitiveTypes != inst->mPrimitiveTypes)
                         continue;
+
+#ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
+                    // A shared mesh can only carry one set of bone links, even in speed mode.
+                    bool sameRig = true;
+                    for (unsigned int b = 0; b < orig->mNumBones; ++b) {
+                        const aiBone *lhs = orig->mBones[b];
+                        const aiBone *rhs = inst->mBones[b];
+                        // Before armature population, two null links do not establish a shared rig.
+                        if ((!lhs->mArmature && !lhs->mNode) ||
+                                lhs->mArmature != rhs->mArmature || lhs->mNode != rhs->mNode) {
+                            sameRig = false;
+                            break;
+                        }
+                    }
+                    if (!sameRig)
+                        continue;
+#endif
 
                     // up to now the meshes are equal. Now compare vertex positions, normals,
                     // tangents and bitangents using this epsilon.

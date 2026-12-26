@@ -601,6 +601,7 @@ inline void Material::Read(Value &material, Asset &r) {
         ReadMaterialProperty(r, *values, "ambient", this->ambient);
         ReadMaterialProperty(r, *values, "diffuse", this->diffuse);
         ReadMaterialProperty(r, *values, "specular", this->specular);
+        ReadMaterialProperty(r, *values, "emission", this->emission);
 
         ReadMember(*values, "transparency", transparency);
         ReadMember(*values, "shininess", shininess);
@@ -625,6 +626,7 @@ inline void Material::Read(Value &material, Asset &r) {
                     ReadMaterialProperty(r, *values, "ambient", this->ambient);
                     ReadMaterialProperty(r, *values, "diffuse", this->diffuse);
                     ReadMaterialProperty(r, *values, "specular", this->specular);
+                    ReadMaterialProperty(r, *values, "emission", this->emission);
 
                     ReadMember(*values, "doubleSided", doubleSided);
                     ReadMember(*values, "transparent", transparent);

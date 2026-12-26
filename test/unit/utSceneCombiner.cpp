@@ -41,6 +41,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "UnitTestPCH.h"
 #include <assimp/SceneCombiner.h>
 #include <assimp/mesh.h>
+#include <assimp/scene.h>
 #include <memory>
 
 using namespace ::Assimp;
@@ -75,6 +76,44 @@ TEST_F(utSceneCombiner, CopySceneWithNullptr_AI_NO_EXCEPTion) {
     EXPECT_NO_THROW(SceneCombiner::CopyScene(nullptr, nullptr));
     EXPECT_NO_THROW(SceneCombiner::CopySceneFlat(nullptr, nullptr));
 }
+
+#ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
+TEST_F(utSceneCombiner, CopySceneRemapsBoneNodes) {
+    aiScene scene;
+    scene.mRootNode = std::make_unique<aiNode>("root").release();
+    aiNode *rigs[] = { std::make_unique<aiNode>("rig").release(), std::make_unique<aiNode>("rig").release() };
+    scene.mRootNode->addChildren(2, rigs);
+    aiNode *joint = std::make_unique<aiNode>("joint").release();
+    rigs[1]->addChildren(1, &joint);
+
+    scene.mNumMeshes = 1;
+    scene.mMeshes = std::make_unique<aiMesh *[]>(1).release();
+    scene.mMeshes[0] = std::make_unique<aiMesh>().release();
+    aiMesh *mesh = scene.mMeshes[0];
+    mesh->mNumBones = 2;
+    mesh->mBones = std::make_unique<aiBone *[]>(2).release();
+    mesh->mBones[0] = std::make_unique<aiBone>().release();
+    mesh->mBones[0]->mName = joint->mName;
+    mesh->mBones[0]->mArmature = rigs[1];
+    mesh->mBones[0]->mNode = joint;
+    mesh->mBones[1] = std::make_unique<aiBone>().release();
+
+    aiScene *result = nullptr;
+    SceneCombiner::CopyScene(&result, &scene);
+    std::unique_ptr<aiScene> copy(result);
+    ASSERT_NE(nullptr, copy);
+    const aiNode *copiedRig = copy->mRootNode->mChildren[1];
+    const aiMesh *copiedMesh = copy->mMeshes[0];
+    EXPECT_NE(rigs[1], copiedRig);
+    EXPECT_NE(joint, copiedRig->mChildren[0]);
+    EXPECT_EQ(copiedRig, copiedMesh->mBones[0]->mArmature);
+    EXPECT_EQ(copiedRig->mChildren[0], copiedMesh->mBones[0]->mNode);
+    EXPECT_EQ(nullptr, copiedMesh->mBones[1]->mArmature);
+    EXPECT_EQ(nullptr, copiedMesh->mBones[1]->mNode);
+    EXPECT_EQ(rigs[1], mesh->mBones[0]->mArmature);
+    EXPECT_EQ(joint, mesh->mBones[0]->mNode);
+}
+#endif
 
 // Copying a mesh must give the copy its own UV and color buffers for every
 // populated channel, even when the channel is not the first one or when the

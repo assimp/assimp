@@ -61,9 +61,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/DefaultLogger.hpp>
 
-#include <unordered_set>
-#include <ctime>
 #include <cstdio>
+#include <ctime>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace Assimp {
 
@@ -1019,6 +1020,16 @@ void SceneCombiner::CopySceneFlat(aiScene **_dest, const aiScene *src) {
 }
 
 // ------------------------------------------------------------------------------------------------
+#ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
+static void MapCopiedNodes(const aiNode *src, aiNode *dest, std::unordered_map<const aiNode *, aiNode *> &nodes) {
+    nodes.emplace(src, dest);
+    for (unsigned int i = 0; i < src->mNumChildren; ++i) {
+        MapCopiedNodes(src->mChildren[i], dest->mChildren[i], nodes);
+    }
+}
+#endif
+
+// ------------------------------------------------------------------------------------------------
 void SceneCombiner::CopyScene(aiScene **_dest, const aiScene *src, bool allocate) {
     if (nullptr == _dest || nullptr == src) {
         return;
@@ -1067,6 +1078,35 @@ void SceneCombiner::CopyScene(aiScene **_dest, const aiScene *src, bool allocate
 
     // now - copy the root node of the scene (deep copy, too)
     Copy(&dest->mRootNode, src->mRootNode);
+
+#ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
+    // Node names can repeat. Build the pointer map lazily for scenes with populated bone links.
+    std::unordered_map<const aiNode *, aiNode *> copiedNodes;
+    const auto copiedNode = [&](const aiNode *node) -> aiNode * {
+        if (!node) {
+            return nullptr;
+        }
+        if (copiedNodes.empty()) {
+            MapCopiedNodes(src->mRootNode, dest->mRootNode, copiedNodes);
+        }
+        const auto it = copiedNodes.find(node);
+        return it == copiedNodes.end() ? nullptr : it->second;
+    };
+    for (unsigned int i = 0; i < src->mNumMeshes; ++i) {
+        const aiMesh *mesh = src->mMeshes[i];
+        if (!mesh) {
+            continue;
+        }
+        for (unsigned int j = 0; j < mesh->mNumBones; ++j) {
+            const aiBone *bone = mesh->mBones[j];
+            if (bone) {
+                aiBone *copy = dest->mMeshes[i]->mBones[j];
+                copy->mArmature = copiedNode(bone->mArmature);
+                copy->mNode = copiedNode(bone->mNode);
+            }
+        }
+    }
+#endif
 
     // and keep the flags ...
     dest->mFlags = src->mFlags;

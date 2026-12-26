@@ -512,8 +512,8 @@ void ColladaExporter::WriteLight(size_t pIndex) {
     PopTag();
     mOutput << startstr << "</technique_common>" << endstr;
 
-    if (light->mType == aiLightSource_SPOT && IsWideSpotEdge(*light)) {
-        // No falloff exponent describes this edge. Write the outer angle with the FCOLLADA extension.
+    // Older readers treat a zero exponent as a soft edge unless the outer angle is explicit.
+    if (light->mType == aiLightSource_SPOT && (light->mAngleInnerCone == light->mAngleOuterCone || IsWideSpotEdge(*light))) {
         mOutput << startstr << "<extra>" << endstr;
         PushTag();
         mOutput << startstr << "<technique profile=\"FCOLLADA\">" << endstr;

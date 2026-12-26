@@ -420,6 +420,8 @@ TEST_F(utColladaImportExport, spotLightFalloff) {
     ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
     const std::string xml(static_cast<const char *>(blob->data), blob->size);
     EXPECT_NE(std::string::npos, xml.find(">0</falloff_exponent>"));
+    // Readers that treat zero as a missing exponent need an explicit outer angle.
+    EXPECT_NE(std::string::npos, xml.find("<outer_cone>"));
 
     const aiScene *roundTrip = importer.ReadFileFromMemory(blob->data, blob->size, 0, "dae");
     ASSERT_NE(nullptr, roundTrip) << importer.GetErrorString();

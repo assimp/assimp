@@ -372,11 +372,18 @@ void XFileExporter::WriteMesh(aiMesh* mesh)
 
     mOutput << endstr;
 
-    if (mesh->HasTextureCoords(0))
-    {
-        const aiMaterial* mat = mScene->mMaterials[mesh->mMaterialIndex];
-        aiString relpath;
-        mat->Get(_AI_MATKEY_TEXTURE_BASE, aiTextureType_DIFFUSE, 0, relpath);
+    const aiMaterial *mat = mScene->HasMaterials() && mesh->mMaterialIndex < mScene->mNumMaterials ? mScene->mMaterials[mesh->mMaterialIndex] : nullptr;
+    if (mat != nullptr) {
+        aiColor4D diffuse(1, 1, 1, 1);
+        aiColor3D specular;
+        aiColor3D emissive;
+        ai_real power = 1;
+        mat->Get(AI_MATKEY_COLOR_DIFFUSE, diffuse);
+        mat->Get(AI_MATKEY_COLOR_SPECULAR, specular);
+        mat->Get(AI_MATKEY_COLOR_EMISSIVE, emissive);
+        mat->Get(AI_MATKEY_SHININESS, power);
+        ai_real opacity = diffuse.a;
+        mat->Get(AI_MATKEY_OPACITY, opacity);
 
         mOutput << startstr << "MeshMaterialList {" << endstr;
         PushTag();
@@ -393,15 +400,17 @@ void XFileExporter::WriteMesh(aiMesh* mesh)
         }
         mOutput << startstr << "Material {" << endstr;
         PushTag();
-        mOutput << startstr << "1.0; 1.0; 1.0; 1.000000;;" << endstr;
-        mOutput << startstr << "1.000000;" << endstr; // power
-        mOutput << startstr << "0.000000; 0.000000; 0.000000;;" << endstr; // specularity
-        mOutput << startstr << "0.000000; 0.000000; 0.000000;;" << endstr; // emission
-        mOutput << startstr << "TextureFilename { \"";
+        mOutput << startstr << diffuse.r << "; " << diffuse.g << "; " << diffuse.b << "; " << opacity << ";;" << endstr;
+        mOutput << startstr << power << ";" << endstr;
+        mOutput << startstr << specular.r << "; " << specular.g << "; " << specular.b << ";;" << endstr;
+        mOutput << startstr << emissive.r << "; " << emissive.g << "; " << emissive.b << ";;" << endstr;
 
-        writePath(relpath);
-
-        mOutput << "\"; }" << endstr;
+        aiString relpath;
+        if (mesh->HasTextureCoords(0) && mat->GetTexture(aiTextureType_DIFFUSE, 0, &relpath) == AI_SUCCESS && relpath.length > 0) {
+            mOutput << startstr << "TextureFilename { \"";
+            writePath(relpath);
+            mOutput << "\"; }" << endstr;
+        }
         PopTag();
         mOutput << startstr << "}" << endstr;
         PopTag();

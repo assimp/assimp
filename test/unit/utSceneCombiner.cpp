@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/SceneCombiner.h>
 #include <assimp/mesh.h>
 #include <assimp/scene.h>
+#include <array>
 #include <memory>
 
 using namespace ::Assimp;
@@ -81,8 +82,8 @@ TEST_F(utSceneCombiner, CopySceneWithNullptr_AI_NO_EXCEPTion) {
 TEST_F(utSceneCombiner, CopySceneRemapsBoneNodes) {
     aiScene scene;
     scene.mRootNode = std::make_unique<aiNode>("root").release();
-    aiNode *rigs[] = { std::make_unique<aiNode>("rig").release(), std::make_unique<aiNode>("rig").release() };
-    scene.mRootNode->addChildren(2, rigs);
+    std::array<aiNode *, 2> rigs = { std::make_unique<aiNode>("rig").release(), std::make_unique<aiNode>("rig").release() };
+    scene.mRootNode->addChildren(2, rigs.data());
     aiNode *joint = std::make_unique<aiNode>("joint").release();
     rigs[1]->addChildren(1, &joint);
 

@@ -454,8 +454,14 @@ void ColladaExporter::WriteCamera(size_t pIndex) {
 
 // ------------------------------------------------------------------------------------------------
 // The falloff exponent only describes an edge that ends less than 90 degrees past the inner cone.
-static bool IsWideSpotEdge(const aiLight &light) {
-    return std::abs(light.mAngleOuterCone - light.mAngleInnerCone) >= AI_MATH_HALF_PI_F;
+static double SpotFalloffExponent(const aiLight &light) {
+    const double width = light.mAngleOuterCone - light.mAngleInnerCone;
+    if (std::abs(width) >= AI_MATH_HALF_PI_F)
+        return 0.0;
+
+    // Even a nonzero width can round to cosine 1, making log(cosine) zero.
+    const double cosine = std::cos(width);
+    return cosine == 1.0 ? 0.0 : std::log(0.1) / std::log(cosine);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -513,7 +519,7 @@ void ColladaExporter::WriteLight(size_t pIndex) {
     mOutput << startstr << "</technique_common>" << endstr;
 
     // Older readers treat a zero exponent as a soft edge unless the outer angle is explicit.
-    if (light->mType == aiLightSource_SPOT && (light->mAngleInnerCone == light->mAngleOuterCone || IsWideSpotEdge(*light))) {
+    if (light->mType == aiLightSource_SPOT && SpotFalloffExponent(*light) == 0.0) {
         mOutput << startstr << "<extra>" << endstr;
         PushTag();
         mOutput << startstr << "<technique profile=\"FCOLLADA\">" << endstr;
@@ -587,12 +593,8 @@ void ColladaExporter::WriteSpotLight(const aiLight *const light) {
             << fallOffAngle
             << "</falloff_angle>" << endstr;
 
-    const double coneWidth = light->mAngleOuterCone - light->mAngleInnerCone;
-    const double cosine = std::cos(coneWidth);
-    // A hard edge has no falloff and log(1) would make the divisor zero.
-    const double exponent = IsWideSpotEdge(*light) || cosine == 1.0 ? 0.0 : std::log(0.1) / std::log(cosine);
     mOutput << startstr << "<falloff_exponent sid=\"fall_off_exponent\">"
-            << exponent
+            << SpotFalloffExponent(*light)
             << "</falloff_exponent>" << endstr;
 
     PopTag();

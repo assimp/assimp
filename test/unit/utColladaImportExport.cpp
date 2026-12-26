@@ -421,7 +421,18 @@ TEST_F(utColladaImportExport, spotLightFalloff) {
     const std::string xml(static_cast<const char *>(blob->data), blob->size);
     EXPECT_NE(std::string::npos, xml.find(">0</falloff_exponent>"));
     // Readers that treat zero as a missing exponent need an explicit outer angle.
-    EXPECT_NE(std::string::npos, xml.find("<outer_cone>"));
+    const auto hard = xml.find("<light id=\"A-light\"");
+    ASSERT_NE(std::string::npos, hard);
+    EXPECT_LT(xml.find("<outer_cone>20</outer_cone>", hard), xml.find("</light>", hard));
+
+    // A nonzero width can also have a cosine that rounds to one.
+    scene->mLights[0]->mAngleInnerCone = 0.0625f;
+    scene->mLights[0]->mAngleOuterCone = std::nextafter(ai_real(0.0625), ai_real(1));
+    Exporter narrowExporter;
+    const auto *narrow = narrowExporter.ExportToBlob(scene, "collada");
+    ASSERT_NE(nullptr, narrow);
+    const std::string narrowXml(static_cast<const char *>(narrow->data), narrow->size);
+    EXPECT_NE(std::string::npos, narrowXml.find("<outer_cone>"));
 
     const aiScene *roundTrip = importer.ReadFileFromMemory(blob->data, blob->size, 0, "dae");
     ASSERT_NE(nullptr, roundTrip) << importer.GetErrorString();

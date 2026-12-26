@@ -93,31 +93,31 @@ void X3DImporter::PostprocessHelper_CollectMetadata(const X3DNodeElementBase &pN
         switch ((*el_it)->Type) {
         case X3DElemType::ENET_MetaBoolean: {
             const auto *meta = static_cast<const X3DNodeElementMetaBoolean *>(*el_it);
-            if (!meta->Name.empty() && !meta->Value.empty())
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
                 pList.push_back(*el_it);
             break;
         }
         case X3DElemType::ENET_MetaDouble: {
             const auto *meta = static_cast<const X3DNodeElementMetaDouble *>(*el_it);
-            if (!meta->Name.empty() && !meta->Value.empty())
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
                 pList.push_back(*el_it);
             break;
         }
         case X3DElemType::ENET_MetaFloat: {
             const auto *meta = static_cast<const X3DNodeElementMetaFloat *>(*el_it);
-            if (!meta->Name.empty() && !meta->Value.empty())
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
                 pList.push_back(*el_it);
             break;
         }
         case X3DElemType::ENET_MetaInteger: {
             const auto *meta = static_cast<const X3DNodeElementMetaInt *>(*el_it);
-            if (!meta->Name.empty() && !meta->Value.empty())
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
                 pList.push_back(*el_it);
             break;
         }
         case X3DElemType::ENET_MetaString: {
             const auto *meta = static_cast<const X3DNodeElementMetaString *>(*el_it);
-            if (!meta->Name.empty() && !meta->Value.empty())
+            if (!meta->Name.empty() && meta->Name.size() < AI_MAXLEN && !meta->Value.empty())
                 pList.push_back(*el_it);
             break;
         }

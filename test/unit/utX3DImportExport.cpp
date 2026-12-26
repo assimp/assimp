@@ -252,6 +252,43 @@ TEST_F(utX3DImportExport, importX3DInlineWithMetadata) {
     EXPECT_EQ(1u, validMetaCount);
 }
 
+TEST_F(utX3DImportExport, importX3DMetadataNameTooLong) {
+    // aiString::Set(const std::string&) silently ignores strings with length >= AI_MAXLEN.
+    // Such metadata names must be skipped so aiMetadata::Set never stores values under an empty key.
+    const std::string tooLongName(AI_MAXLEN, 'k');
+    const std::string xml =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<X3D profile=\"Interchange\" version=\"3.3\">\n"
+        "  <Scene>\n"
+        "    <Inline>\n"
+        "      <MetadataString name=\"" + tooLongName + "\" value=\"skip\"/>\n"
+        "      <MetadataString name=\"ok_key\" value=\"ok_val\"/>\n"
+        "    </Inline>\n"
+        "    <Shape><Box/></Shape>\n"
+        "  </Scene>\n"
+        "</X3D>\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(xml.c_str(), xml.length(), aiProcess_ValidateDataStructure, "x3d");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+
+    size_t validMetaCount = 0;
+    std::function<void(const aiNode *)> checkNode = [&](const aiNode *node) {
+        if (node->mMetaData != nullptr) {
+            for (unsigned int i = 0; i < node->mMetaData->mNumProperties; ++i) {
+                EXPECT_STREQ("ok_key", node->mMetaData->mKeys[i].C_Str());
+                EXPECT_NE(nullptr, node->mMetaData->mValues[i].mData);
+                ++validMetaCount;
+            }
+        }
+        for (unsigned int i = 0; i < node->mNumChildren; ++i) {
+            checkNode(node->mChildren[i]);
+        }
+    };
+    checkNode(scene->mRootNode);
+    EXPECT_EQ(1u, validMetaCount);
+}
+
 #ifndef ASSIMP_BUILD_NO_EXPORT
 TEST_F(utX3DImportExport, exportNodeWithoutMatchingLight) {
     // A named node that matches none of the lights used to run the light lookup

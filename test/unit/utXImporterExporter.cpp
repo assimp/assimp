@@ -77,8 +77,10 @@ TEST_F(utXImporterExporter, exportMeshMaterial) {
         const char *texture;
         const char *uv;
         bool textured;
+        ai_real shininess;
     };
-    const std::array<TestCase, 3> cases = { { { texture, "", false }, { "", uv, false }, { texture, uv, true } } };
+    const std::array<TestCase, 4> cases = { { { texture, "", false, 16.0f }, { "", uv, false, 0.0f },
+            { texture, uv, true, 0.5f }, { texture, uv, true, 4000000000.0f } } };
     for (const auto &test : cases) {
         const std::string input = triangle + test.texture + "} }" + test.uv + "}";
         SCOPED_TRACE(input);
@@ -86,9 +88,8 @@ TEST_F(utXImporterExporter, exportMeshMaterial) {
         const aiScene *scene = importer.ReadFileFromMemory(input.data(), input.size(), 0, "x");
         ASSERT_NE(nullptr, scene) << importer.GetErrorString();
         ASSERT_EQ(1u, scene->mNumMaterials);
-        const ai_real shininess = test.textured ? 4000000000.0f : 16.0f;
+        ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->AddProperty(&test.shininess, 1, AI_MATKEY_SHININESS));
         if (test.textured) {
-            ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->AddProperty(&shininess, 1, AI_MATKEY_SHININESS));
             const ai_real opacity = 0.25f;
             ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->AddProperty(&opacity, 1, AI_MATKEY_OPACITY));
         }
@@ -110,10 +111,10 @@ TEST_F(utXImporterExporter, exportMeshMaterial) {
         ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_DIFFUSE, diffuse));
         EXPECT_EQ(aiColor4D(0.25f, 0.5f, 0.75f, test.textured ? 0.25f : 0.5f), diffuse);
         ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_SHININESS, power));
-        EXPECT_FLOAT_EQ(shininess, power);
+        EXPECT_FLOAT_EQ(test.shininess, power);
         int shading = 0;
         ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_SHADING_MODEL, shading));
-        EXPECT_EQ(aiShadingMode_Phong, shading);
+        EXPECT_EQ(test.shininess == 0.0f ? aiShadingMode_Gouraud : aiShadingMode_Phong, shading);
         ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_SPECULAR, specular));
         EXPECT_EQ(aiColor3D(1, 0, 0), specular);
         ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_EMISSIVE, emissive));

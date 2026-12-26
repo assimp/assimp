@@ -166,7 +166,9 @@ void FindInstancesProcess::Execute( aiScene* pScene)
                     for (unsigned int b = 0; b < orig->mNumBones; ++b) {
                         const aiBone *lhs = orig->mBones[b];
                         const aiBone *rhs = inst->mBones[b];
-                        if (lhs->mArmature != rhs->mArmature || lhs->mNode != rhs->mNode) {
+                        // Before armature population, two null links do not establish a shared rig.
+                        if ((!lhs->mArmature && !lhs->mNode) ||
+                                lhs->mArmature != rhs->mArmature || lhs->mNode != rhs->mNode) {
                             sameRig = false;
                             break;
                         }

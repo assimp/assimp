@@ -245,9 +245,8 @@ TEST_F(utSceneCombiner, FindInstancesPreservesDistinctBoneLinks) {
     scene.mMeshes[1]->mBones[0]->mWeights[0].mWeight = 0.1f;
     EXPECT_EQ(2u, meshCount());
 
-    // Without populated links, the bone name still identifies the joint.
+    // Even on a shared rig, the joint names must match.
     for (aiMesh *mesh : { scene.mMeshes[0], scene.mMeshes[1] }) {
-        mesh->mBones[0]->mArmature = nullptr;
         mesh->mBones[0]->mWeights[0].mWeight = 0.9f;
     }
     scene.mMeshes[0]->mBones[0]->mName.Set("left");
@@ -256,6 +255,13 @@ TEST_F(utSceneCombiner, FindInstancesPreservesDistinctBoneLinks) {
 
     scene.mMeshes[1]->mBones[0]->mName.Set("left");
     EXPECT_EQ(1u, meshCount());
+    // Before armature population, identical names and weights can belong to different rigs.
+    scene.mMeshes[0]->mBones[0]->mArmature = nullptr;
+    scene.mMeshes[1]->mBones[0]->mArmature = nullptr;
+    EXPECT_EQ(2u, meshCount());
+    scene.mMeshes[0]->mBones[0]->mArmature = rigs[0];
+    scene.mMeshes[1]->mBones[0]->mArmature = rigs[0];
+
     // Identical skinning must not discard a morph target on the second mesh.
     aiMesh *animated = scene.mMeshes[1];
     animated->mNumAnimMeshes = 1;

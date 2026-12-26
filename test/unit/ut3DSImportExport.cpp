@@ -108,8 +108,16 @@ TEST_F(ut3DSImportExport, smoothingRespectsUvSeamsAndUngroupedFallback) {
         // Three identical eight-sided cylindrical strips: nonzero groups, no list,
         // and an explicit all-zero list, respectively. U=0 and U=1 are different
         // source vertices at the same position.
-        const aiVector3D positive(0.9238795f, 0.3826834f, 0);
-        const aiVector3D negative(0.9238795f, -0.3826834f, 0);
+        // The outward normals of the octagon's eight equal-area side panels
+        // are at 22.5, 67.5, ... degrees in the XY plane.
+        constexpr ai_real c = static_cast<ai_real>(0.9238795);
+        constexpr ai_real s = static_cast<ai_real>(0.3826834);
+        const aiVector3D panelNormals[] = {
+            { c, s, 0 }, { s, c, 0 }, { -s, c, 0 }, { -c, s, 0 },
+            { -c, -s, 0 }, { -s, -c, 0 }, { s, -c, 0 }, { c, -s, 0 }
+        };
+        const aiVector3D &positive = panelNormals[0];
+        const aiVector3D &negative = panelNormals[7];
         // The triangulation contributes two faces from one side and one from the other.
         const aiVector3D bottom = (positive + negative + negative).Normalize();
         const aiVector3D top = (positive + positive + negative).Normalize();
@@ -133,6 +141,19 @@ TEST_F(ut3DSImportExport, smoothingRespectsUvSeamsAndUngroupedFallback) {
                     const auto &expected = m == 0 && mode == 1 ? (uv.x == 0 ? positive : negative) : (uv.y == 0 ? bottom : top);
                     EXPECT_TRUE(mesh->mNormals[v].Equal(expected, tolerance)) << "mesh " << m << ", corner " << v;
                 } else {
+                    // At ring index i, the bottom corner belongs to two triangles
+                    // in panel i-1 and one in panel i; the top corner is the reverse.
+                    ASSERT_GT(uv.x, 0);
+                    ASSERT_LT(uv.x, 1);
+                    const unsigned int i = static_cast<unsigned int>(uv.x * 8);
+                    ASSERT_GT(i, 0u);
+                    ASSERT_LT(i, 8u);
+                    ASSERT_EQ(uv.x, static_cast<ai_real>(i) / 8);
+                    ASSERT_TRUE(uv.y == 0 || uv.y == 1);
+                    const aiVector3D &previous = panelNormals[i - 1];
+                    const aiVector3D &next = panelNormals[i];
+                    const aiVector3D expected = (uv.y == 0 ? previous + previous + next : previous + next + next).Normalize();
+                    EXPECT_TRUE(mesh->mNormals[v].Equal(expected, tolerance)) << "mesh " << m << ", corner " << v;
                     // The topology change is confined to duplicated seam vertices.
                     EXPECT_TRUE(mesh->mNormals[v].Equal(grouped->mNormals[v], tolerance));
                 }
@@ -182,6 +203,36 @@ TEST_F(ut3DSImportExport, smoothingPreservesExistingMaskMatching) {
                     EXPECT_TRUE(mesh->mNormals[face.mIndices[c]].Equal(expected, tolerance))
                             << "face " << f << ", corner " << c;
                 }
+            }
+        }
+    }
+}
+
+TEST_F(ut3DSImportExport, smoothingPreservesAreaWeightedNormals) {
+    Importer importer;
+    // The two triangles share source indices 0 and 1 and have the same
+    // smoothing mask. Their cross products are +Z and 3 * +Y, so averaging
+    // unit normals instead would produce a different direction at the hinge.
+    const aiVector3D shared = aiVector3D(0, 3, 1).Normalize();
+    const aiVector3D axis[] = { aiVector3D(0, 0, 1), aiVector3D(0, 1, 0) };
+    constexpr ai_real tolerance = static_cast<ai_real>(1e-5);
+    for (const bool useIndices : { false, true }) {
+        SCOPED_TRACE(useIndices);
+        importer.SetPropertyBool(AI_CONFIG_IMPORT_3DS_SMOOTHING_USE_SOURCE_VERTEX_INDICES, useIndices);
+        const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3DS/smoothing_area_weights.3ds", aiProcess_ValidateDataStructure);
+        ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+        ASSERT_EQ(1u, scene->mNumMeshes);
+        const aiMesh *mesh = scene->mMeshes[0];
+        ASSERT_EQ(2u, mesh->mNumFaces);
+        ASSERT_EQ(6u, mesh->mNumVertices);
+        ASSERT_TRUE(mesh->HasNormals());
+        for (unsigned int f = 0; f < mesh->mNumFaces; ++f) {
+            const aiFace &face = mesh->mFaces[f];
+            ASSERT_EQ(3u, face.mNumIndices);
+            for (unsigned int corner = 0; corner < face.mNumIndices; ++corner) {
+                const aiVector3D &expected = corner < 2 ? shared : axis[f];
+                EXPECT_TRUE(mesh->mNormals[face.mIndices[corner]].Equal(expected, tolerance))
+                        << "face " << f << ", corner " << corner;
             }
         }
     }

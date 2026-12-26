@@ -158,6 +158,14 @@ def smoothing_group_masks():
     return scene(meshes)
 
 
+def smoothing_area_weights():
+    # Two right-angle triangles share edge (0, 1), with the same mask.
+    # Their unnormalized cross products are +Z and 3 * +Y, respectively.
+    vertices = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 3)]
+    faces = [(0, 1, 2), (1, 0, 3)]
+    return scene([mesh("area_weights", vertices, faces, masks=[1, 1])])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="verify without writing")
@@ -171,6 +179,7 @@ def main():
         "smoothing_topology.3ds": smoothing_topology(),
         "smoothing_uv_seam.3ds": smoothing_uv_seam(),
         "smoothing_group_masks.3ds": smoothing_group_masks(),
+        "smoothing_area_weights.3ds": smoothing_area_weights(),
     }
     ok = True
     if not args.check:

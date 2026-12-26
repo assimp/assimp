@@ -953,6 +953,16 @@ void MDLImporter::ValidateHeader_3DGS_MDL7(const MDL::Header_MDL7 *pcHeader) {
         throw DeadlyImportError(
                 "sizeof(MDL::Skin_MDL7) != pcHeader->skin_stc_size");
     }
+    if (AI_MDL7_FRAMEVERTEX120503_STCSIZE != pcHeader->mainvertex_stc_size &&
+            AI_MDL7_FRAMEVERTEX030305_STCSIZE != pcHeader->mainvertex_stc_size) {
+        throw DeadlyImportError(
+                "[3DGS MDL7] Unsupported mainvertex_stc_size");
+    }
+    if (AI_MDL7_FRAMEVERTEX120503_STCSIZE != pcHeader->framevertex_stc_size &&
+            AI_MDL7_FRAMEVERTEX030305_STCSIZE != pcHeader->framevertex_stc_size) {
+        throw DeadlyImportError(
+                "[3DGS MDL7] Unsupported framevertex_stc_size");
+    }
 
     // if there are no groups ... how should we load such a file?
     if (!pcHeader->groups_num) {
@@ -1276,7 +1286,7 @@ bool MDLImporter::ProcessFrames_3DGS_MDL7(const MDL::IntGroupInfo_MDL7 &groupInf
                 AI_SWAP4(vPosition.z);
 
                 // now read the normal vector
-                if (AI_MDL7_FRAMEVERTEX030305_STCSIZE <= pcHeader->mainvertex_stc_size) {
+                if (AI_MDL7_FRAMEVERTEX030305_STCSIZE <= pcHeader->framevertex_stc_size) {
                     // read the full normal vector
                     vNormal.x = _AI_MDL7_ACCESS_VERT(pcFrameVertices, qq, pcHeader->framevertex_stc_size).norm[0];
                     AI_SWAP4(vNormal.x);
@@ -1284,7 +1294,7 @@ bool MDLImporter::ProcessFrames_3DGS_MDL7(const MDL::IntGroupInfo_MDL7 &groupInf
                     AI_SWAP4(vNormal.y);
                     vNormal.z = _AI_MDL7_ACCESS_VERT(pcFrameVertices, qq, pcHeader->framevertex_stc_size).norm[2];
                     AI_SWAP4(vNormal.z);
-                } else if (AI_MDL7_FRAMEVERTEX120503_STCSIZE <= pcHeader->mainvertex_stc_size) {
+                } else if (AI_MDL7_FRAMEVERTEX120503_STCSIZE <= pcHeader->framevertex_stc_size) {
                     // read the normal vector from Quake2's smart table
                     MD2::LookupNormalIndex(_AI_MDL7_ACCESS_VERT(pcFrameVertices, qq,
                                                    pcHeader->framevertex_stc_size)

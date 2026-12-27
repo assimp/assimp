@@ -70,3 +70,63 @@ TEST(utNDOImportExport, importDanglingVertexIndex) {
         }
     }
 }
+
+TEST(utNDOImportExport, importCyclicFaceEdgeLoop) {
+    std::vector<uint8_t> data;
+    auto pushU1 = [&data](uint8_t v) { data.push_back(v); };
+    auto pushU4 = [&data](uint32_t v) {
+        data.push_back(static_cast<uint8_t>((v >> 24) & 0xff));
+        data.push_back(static_cast<uint8_t>((v >> 16) & 0xff));
+        data.push_back(static_cast<uint8_t>((v >> 8) & 0xff));
+        data.push_back(static_cast<uint8_t>(v & 0xff));
+    };
+    auto pushEdge = [&](uint32_t faceKey, uint32_t nextEdge) {
+        pushU4(0); // v0
+        pushU4(0); // v1
+        pushU4(faceKey);
+        pushU4(faceKey);
+        pushU4(nextEdge);
+        pushU4(nextEdge);
+        pushU4(0);
+        pushU4(0);
+        pushU1(0); // hard
+        for (int i = 0; i < 8; ++i) {
+            pushU1(0); // color
+        }
+    };
+
+    const char header[] = "nendo 1.2";
+    data.insert(data.end(), header, header + sizeof(header) - 1);
+    pushU4(0); // flags + v1.2 extra flags
+    pushU1(1); // 1 object
+
+    pushU1(1); // non-empty object
+    pushU4(4); // name length
+    const char name[] = "test";
+    data.insert(data.end(), name, name + sizeof(name) - 1);
+    data.resize(data.size() + 76, 0); // skipped bytes
+
+    pushU4(2); // 2 edges
+    pushEdge(0, 1); // edge 0 -> edge 1
+    pushEdge(1, 1); // edge 1 -> edge 1 (cycle not returning to edge 0)
+
+    pushU4(0); // 0 faces
+    pushU4(1); // 1 vertex
+    pushU4(0); // vertex id
+    pushU4(0); // x
+    pushU4(0); // y
+    pushU4(0); // z
+    pushU4(0); // uv count
+    pushU4(0); // uv count
+    pushU1(0); // no texture
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data.data(), data.size(), 0, "ndo");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(2u, mesh->mNumFaces);
+    EXPECT_EQ(2u, mesh->mFaces[0].mNumIndices);
+    EXPECT_EQ(1u, mesh->mFaces[1].mNumIndices);
+    EXPECT_EQ(3u, mesh->mNumVertices);
+}

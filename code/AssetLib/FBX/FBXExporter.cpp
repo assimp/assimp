@@ -1206,6 +1206,7 @@ void FBXExporter::WriteObjects () {
 
         std::vector<std::vector<double>> uv_data;
         std::vector<std::vector<int32_t>> uv_indices;
+        std::array<const aiString *, AI_MAX_NUMBER_OF_TEXTURECOORDS> uvNames{};
 
         indent = 2;
 
@@ -1294,7 +1295,6 @@ void FBXExporter::WriteObjects () {
           const auto num_uv = static_cast<size_t>(m->GetNumUVChannels());
           uv_indices.resize(std::max(num_uv, uv_indices.size()));
           uv_data.resize(std::max(num_uv, uv_data.size()));
-          std::map<aiVector3D, int32_t> index_by_uv;
 
           // uvs, if any
           for (size_t uvi = 0; uvi < m->GetNumUVChannels(); uvi++) {
@@ -1321,6 +1321,13 @@ void FBXExporter::WriteObjects () {
                 ASSIMP_LOG_WARN(err.str());
             }
 
+            // Meshes on the same node share one FBX layer per UV channel.
+            // Keep the first non-empty name when merging their UV data.
+            if (!uvNames[uvi] || uvNames[uvi]->length == 0) {
+                uvNames[uvi] = m->GetTextureCoordsName(static_cast<unsigned int>(uvi));
+            }
+
+            std::map<aiVector3D, int32_t> index_by_uv;
             int32_t index = static_cast<int32_t>(uv_data[uvi].size()) / nc;
             for (size_t fi = 0; fi < m->mNumFaces; fi++) {
               const aiFace &f = m->mFaces[fi];
@@ -1392,7 +1399,7 @@ void FBXExporter::WriteObjects () {
           uv.BeginChildren(outstream, binary, indent);
           indent = 3;
           FBX::Node::WritePropertyNode("Version", int32_t(101), outstream, binary, indent);
-          FBX::Node::WritePropertyNode("Name", "", outstream, binary, indent);
+          FBX::Node::WritePropertyNode("Name", uvNames[uvi] ? uvNames[uvi]->C_Str() : "", outstream, binary, indent);
           FBX::Node::WritePropertyNode("MappingInformationType", "ByPolygonVertex", outstream, binary, indent);
           FBX::Node::WritePropertyNode("ReferenceInformationType", "IndexToDirect", outstream, binary, indent);
           FBX::Node::WritePropertyNode("UV", uv_data[uvi], outstream, binary, indent);

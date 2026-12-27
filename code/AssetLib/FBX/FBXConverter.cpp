@@ -1437,6 +1437,7 @@ unsigned int FBXConverter::ConvertMeshMultiMaterial(const MeshGeometry &mesh, co
         }
 
         out_mesh->mTextureCoords[i] = new aiVector3D[count_vertices];
+        out_mesh->SetTextureCoordsName(i, aiString(mesh.GetTextureCoordChannelName(i)));
         out_mesh->mNumUVComponents[i] = 2;
     }
 

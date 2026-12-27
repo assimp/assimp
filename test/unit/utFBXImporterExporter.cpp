@@ -47,6 +47,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 #include <assimp/types.h>
+#include <assimp/Exporter.hpp>
 #include <assimp/Importer.hpp>
 
 using namespace Assimp;
@@ -707,3 +708,44 @@ TEST_F(utFBXImporterExporter, importMultiMaterialBlendShapeWithoutUvOrColourCopi
     const aiScene *scene = importer.ReadFileFromMemory(quad.data(), quad.size(), aiProcess_ValidateDataStructure, "fbx");
     expectBlendShapesWithoutUvOrColourCopies(scene, 2u);
 }
+
+#if !defined(ASSIMP_BUILD_NO_EXPORT) && !defined(ASSIMP_BUILD_NO_FBX_EXPORTER)
+TEST_F(utFBXImporterExporter, roundTripUvChannels) {
+    for (bool twoMaterials : { false, true }) {
+        SCOPED_TRACE(twoMaterials);
+        Assimp::Importer importer;
+        const std::string quad = fbxQuadWithBlendShape(twoMaterials);
+        const aiScene *scene = importer.ReadFileFromMemory(quad.data(), quad.size(), 0, "fbx");
+        ASSERT_NE(nullptr, scene);
+        ASSERT_EQ(twoMaterials ? 2u : 1u, scene->mNumMeshes);
+        scene->mMeshes[0]->SetTextureCoordsName(0, aiString("Base Color"));
+        // The first mesh need not name every layer when meshes are merged.
+        scene->mMeshes[scene->mNumMeshes - 1]->SetTextureCoordsName(1, aiString("Lightmap"));
+
+        for (const char *format : { "fbx", "fbxa" }) {
+            SCOPED_TRACE(format);
+            Assimp::Exporter exporter;
+            const aiExportDataBlob *blob = exporter.ExportToBlob(scene, format);
+            ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+
+            Assimp::Importer reader;
+            const aiScene *result = reader.ReadFileFromMemory(blob->data, blob->size, 0, "fbx");
+            ASSERT_NE(nullptr, result) << reader.GetErrorString();
+            ASSERT_EQ(scene->mNumMeshes, result->mNumMeshes);
+            for (unsigned int i = 0; i < result->mNumMeshes; ++i) {
+                const aiMesh *mesh = result->mMeshes[i];
+                ASSERT_EQ(2u, mesh->GetNumUVChannels());
+                const aiString *base = mesh->GetTextureCoordsName(0);
+                const aiString *lightmap = mesh->GetTextureCoordsName(1);
+                EXPECT_STREQ("Base Color", base ? base->C_Str() : nullptr);
+                EXPECT_STREQ("Lightmap", lightmap ? lightmap->C_Str() : nullptr);
+
+                // The second UV layer in the quad is half the size of the first.
+                for (unsigned int v = 0; v < mesh->mNumVertices; ++v) {
+                    EXPECT_EQ(mesh->mTextureCoords[0][v] * ai_real(0.5), mesh->mTextureCoords[1][v]);
+                }
+            }
+        }
+    }
+}
+#endif

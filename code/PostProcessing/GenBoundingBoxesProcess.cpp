@@ -46,6 +46,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 
+#include <array>
 #include <limits>
 
 #if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
@@ -69,27 +70,44 @@ inline ai_real maxVal(ai_real value, ai_real current) {
     return value > current ? value : current;
 }
 
-inline void checkMeshScalarTail(const ai_real *p, unsigned int count, ai_real &minX, ai_real &minY, ai_real &minZ, ai_real &maxX, ai_real &maxY, ai_real &maxZ) {
-    for (unsigned int i = 0; i < count; ++i, p += 3) {
-        const ai_real px = p[0];
-        const ai_real py = p[1];
-        const ai_real pz = p[2];
-        minX = minVal(px, minX);
-        minY = minVal(py, minY);
-        minZ = minVal(pz, minZ);
-        maxX = maxVal(px, maxX);
-        maxY = maxVal(py, maxY);
-        maxZ = maxVal(pz, maxZ);
+inline void checkMeshScalarTail(const aiVector3D *vertices, unsigned int count, aiVector3D &min, aiVector3D &max) {
+    ai_real minX = min.x;
+    ai_real minY = min.y;
+    ai_real minZ = min.z;
+    ai_real maxX = max.x;
+    ai_real maxY = max.y;
+    ai_real maxZ = max.z;
+    for (unsigned int i = 0; i < count; ++i) {
+        const aiVector3D &v = vertices[i];
+        minX = minVal(v.x, minX);
+        minY = minVal(v.y, minY);
+        minZ = minVal(v.z, minZ);
+        maxX = maxVal(v.x, maxX);
+        maxY = maxVal(v.y, maxY);
+        maxZ = maxVal(v.z, maxZ);
     }
+    min.x = minX;
+    min.y = minY;
+    min.z = minZ;
+    max.x = maxX;
+    max.y = maxY;
+    max.z = maxZ;
 }
 
 #if defined(ASSIMP_GENBB_HAS_AVX_DISPATCH)
-__attribute__((target("avx"))) static unsigned int checkMeshAvxFloat(const float *p, unsigned int n, float &minX, float &minY, float &minZ, float &maxX, float &maxY, float &maxZ) {
+__attribute__((target("avx"))) unsigned int checkMeshAvxFloat(const aiVector3D *vertices, unsigned int n, aiVector3D &min, aiVector3D &max) {
     // Process 8 vertices (24 floats) per iteration using 3 unaligned 256-bit loads with zero shuffles.
     // v0: [x0 y0 z0 x1 y1 z1 x2 y2]
     // v1: [z2 x3 y3 z3 x4 y4 z4 x5]
     // v2: [y5 z5 x6 y6 z6 x7 y7 z7]
     // Operand order keeps the loaded value first so _mm256_min_ps/_mm256_max_ps preserve NaN accumulators.
+    const auto *p = reinterpret_cast<const float *>(vertices);
+    const float minX = min.x;
+    const float minY = min.y;
+    const float minZ = min.z;
+    const float maxX = max.x;
+    const float maxY = max.y;
+    const float maxZ = max.z;
     __m256 min0 = _mm256_set_ps(minY, minX, minZ, minY, minX, minZ, minY, minX);
     __m256 min1 = _mm256_set_ps(minX, minZ, minY, minX, minZ, minY, minX, minZ);
     __m256 min2 = _mm256_set_ps(minZ, minY, minX, minZ, minY, minX, minZ, minY);
@@ -110,29 +128,41 @@ __attribute__((target("avx"))) static unsigned int checkMeshAvxFloat(const float
         max2 = _mm256_max_ps(v2, max2);
     }
 
-    alignas(32) float mn0[8], mn1[8], mn2[8], mx0[8], mx1[8], mx2[8];
-    _mm256_store_ps(mn0, min0);
-    _mm256_store_ps(mn1, min1);
-    _mm256_store_ps(mn2, min2);
-    _mm256_store_ps(mx0, max0);
-    _mm256_store_ps(mx1, max1);
-    _mm256_store_ps(mx2, max2);
+    alignas(32) std::array<float, 8> mn0;
+    alignas(32) std::array<float, 8> mn1;
+    alignas(32) std::array<float, 8> mn2;
+    alignas(32) std::array<float, 8> mx0;
+    alignas(32) std::array<float, 8> mx1;
+    alignas(32) std::array<float, 8> mx2;
+    _mm256_store_ps(mn0.data(), min0);
+    _mm256_store_ps(mn1.data(), min1);
+    _mm256_store_ps(mn2.data(), min2);
+    _mm256_store_ps(mx0.data(), max0);
+    _mm256_store_ps(mx1.data(), max1);
+    _mm256_store_ps(mx2.data(), max2);
 
-    minX = minVal(mn2[5], minVal(mn2[2], minVal(mn1[7], minVal(mn1[4], minVal(mn1[1], minVal(mn0[6], minVal(mn0[3], mn0[0])))))));
-    minY = minVal(mn2[6], minVal(mn2[3], minVal(mn2[0], minVal(mn1[5], minVal(mn1[2], minVal(mn0[7], minVal(mn0[4], mn0[1])))))));
-    minZ = minVal(mn2[7], minVal(mn2[4], minVal(mn2[1], minVal(mn1[6], minVal(mn1[3], minVal(mn1[0], minVal(mn0[5], mn0[2])))))));
-    maxX = maxVal(mx2[5], maxVal(mx2[2], maxVal(mx1[7], maxVal(mx1[4], maxVal(mx1[1], maxVal(mx0[6], maxVal(mx0[3], mx0[0])))))));
-    maxY = maxVal(mx2[6], maxVal(mx2[3], maxVal(mx2[0], maxVal(mx1[5], maxVal(mx1[2], maxVal(mx0[7], maxVal(mx0[4], mx0[1])))))));
-    maxZ = maxVal(mx2[7], maxVal(mx2[4], maxVal(mx2[1], maxVal(mx1[6], maxVal(mx1[3], maxVal(mx1[0], maxVal(mx0[5], mx0[2])))))));
+    min.x = minVal(mn2[5], minVal(mn2[2], minVal(mn1[7], minVal(mn1[4], minVal(mn1[1], minVal(mn0[6], minVal(mn0[3], mn0[0])))))));
+    min.y = minVal(mn2[6], minVal(mn2[3], minVal(mn2[0], minVal(mn1[5], minVal(mn1[2], minVal(mn0[7], minVal(mn0[4], mn0[1])))))));
+    min.z = minVal(mn2[7], minVal(mn2[4], minVal(mn2[1], minVal(mn1[6], minVal(mn1[3], minVal(mn1[0], minVal(mn0[5], mn0[2])))))));
+    max.x = maxVal(mx2[5], maxVal(mx2[2], maxVal(mx1[7], maxVal(mx1[4], maxVal(mx1[1], maxVal(mx0[6], maxVal(mx0[3], mx0[0])))))));
+    max.y = maxVal(mx2[6], maxVal(mx2[3], maxVal(mx2[0], maxVal(mx1[5], maxVal(mx1[2], maxVal(mx0[7], maxVal(mx0[4], mx0[1])))))));
+    max.z = maxVal(mx2[7], maxVal(mx2[4], maxVal(mx2[1], maxVal(mx1[6], maxVal(mx1[3], maxVal(mx1[0], maxVal(mx0[5], mx0[2])))))));
 
     return i;
 }
 #endif // ASSIMP_GENBB_HAS_AVX_DISPATCH
 
 #if defined(ASSIMP_GENBB_HAS_SSE2) && !defined(ASSIMP_DOUBLE_PRECISION)
-static unsigned int checkMeshSse2Float(const float *p, unsigned int n, float &minX, float &minY, float &minZ, float &maxX, float &maxY, float &maxZ) {
+unsigned int checkMeshSse2Float(const aiVector3D *vertices, unsigned int n, aiVector3D &min, aiVector3D &max) {
     // Process 4 vertices (12 floats) per 3 loads with zero shuffles (unrolled 2x for ILP).
     // v0: [x0 y0 z0 x1]   v1: [y1 z1 x2 y2]   v2: [z2 x3 y3 z3]
+    const auto *p = reinterpret_cast<const float *>(vertices);
+    const float minX = min.x;
+    const float minY = min.y;
+    const float minZ = min.z;
+    const float maxX = max.x;
+    const float maxY = max.y;
+    const float maxZ = max.z;
     __m128 min0 = _mm_set_ps(minX, minZ, minY, minX);
     __m128 min1 = _mm_set_ps(minY, minX, minZ, minY);
     __m128 min2 = _mm_set_ps(minZ, minY, minX, minZ);
@@ -173,29 +203,41 @@ static unsigned int checkMeshSse2Float(const float *p, unsigned int n, float &mi
         max2 = _mm_max_ps(v2, max2);
     }
 
-    alignas(16) float mn0[4], mn1[4], mn2[4], mx0[4], mx1[4], mx2[4];
-    _mm_store_ps(mn0, min0);
-    _mm_store_ps(mn1, min1);
-    _mm_store_ps(mn2, min2);
-    _mm_store_ps(mx0, max0);
-    _mm_store_ps(mx1, max1);
-    _mm_store_ps(mx2, max2);
+    alignas(16) std::array<float, 4> mn0;
+    alignas(16) std::array<float, 4> mn1;
+    alignas(16) std::array<float, 4> mn2;
+    alignas(16) std::array<float, 4> mx0;
+    alignas(16) std::array<float, 4> mx1;
+    alignas(16) std::array<float, 4> mx2;
+    _mm_store_ps(mn0.data(), min0);
+    _mm_store_ps(mn1.data(), min1);
+    _mm_store_ps(mn2.data(), min2);
+    _mm_store_ps(mx0.data(), max0);
+    _mm_store_ps(mx1.data(), max1);
+    _mm_store_ps(mx2.data(), max2);
 
-    minX = minVal(mn2[1], minVal(mn1[2], minVal(mn0[3], mn0[0])));
-    minY = minVal(mn2[2], minVal(mn1[3], minVal(mn1[0], mn0[1])));
-    minZ = minVal(mn2[3], minVal(mn2[0], minVal(mn1[1], mn0[2])));
-    maxX = maxVal(mx2[1], maxVal(mx1[2], maxVal(mx0[3], mx0[0])));
-    maxY = maxVal(mx2[2], maxVal(mx1[3], maxVal(mx1[0], mx0[1])));
-    maxZ = maxVal(mx2[3], maxVal(mx2[0], maxVal(mx1[1], mx0[2])));
+    min.x = minVal(mn2[1], minVal(mn1[2], minVal(mn0[3], mn0[0])));
+    min.y = minVal(mn2[2], minVal(mn1[3], minVal(mn1[0], mn0[1])));
+    min.z = minVal(mn2[3], minVal(mn2[0], minVal(mn1[1], mn0[2])));
+    max.x = maxVal(mx2[1], maxVal(mx1[2], maxVal(mx0[3], mx0[0])));
+    max.y = maxVal(mx2[2], maxVal(mx1[3], maxVal(mx1[0], mx0[1])));
+    max.z = maxVal(mx2[3], maxVal(mx2[0], maxVal(mx1[1], mx0[2])));
 
     return i;
 }
 #endif // ASSIMP_GENBB_HAS_SSE2 && !ASSIMP_DOUBLE_PRECISION
 
 #if defined(ASSIMP_GENBB_HAS_SSE2) && defined(ASSIMP_DOUBLE_PRECISION)
-static unsigned int checkMeshSse2Double(const double *p, unsigned int n, double &minX, double &minY, double &minZ, double &maxX, double &maxY, double &maxZ) {
+unsigned int checkMeshSse2Double(const aiVector3D *vertices, unsigned int n, aiVector3D &min, aiVector3D &max) {
     // Process 2 vertices (6 doubles) per 3 loads with zero shuffles (unrolled 2x for ILP).
     // v0: [x0 y0]   v1: [z0 x1]   v2: [y1 z1]
+    const auto *p = reinterpret_cast<const double *>(vertices);
+    const double minX = min.x;
+    const double minY = min.y;
+    const double minZ = min.z;
+    const double maxX = max.x;
+    const double maxY = max.y;
+    const double maxZ = max.z;
     __m128d min0 = _mm_set_pd(minY, minX);
     __m128d min1 = _mm_set_pd(minX, minZ);
     __m128d min2 = _mm_set_pd(minZ, minY);
@@ -236,20 +278,25 @@ static unsigned int checkMeshSse2Double(const double *p, unsigned int n, double 
         max2 = _mm_max_pd(v2, max2);
     }
 
-    alignas(16) double mn0[2], mn1[2], mn2[2], mx0[2], mx1[2], mx2[2];
-    _mm_store_pd(mn0, min0);
-    _mm_store_pd(mn1, min1);
-    _mm_store_pd(mn2, min2);
-    _mm_store_pd(mx0, max0);
-    _mm_store_pd(mx1, max1);
-    _mm_store_pd(mx2, max2);
+    alignas(16) std::array<double, 2> mn0;
+    alignas(16) std::array<double, 2> mn1;
+    alignas(16) std::array<double, 2> mn2;
+    alignas(16) std::array<double, 2> mx0;
+    alignas(16) std::array<double, 2> mx1;
+    alignas(16) std::array<double, 2> mx2;
+    _mm_store_pd(mn0.data(), min0);
+    _mm_store_pd(mn1.data(), min1);
+    _mm_store_pd(mn2.data(), min2);
+    _mm_store_pd(mx0.data(), max0);
+    _mm_store_pd(mx1.data(), max1);
+    _mm_store_pd(mx2.data(), max2);
 
-    minX = minVal(mn1[1], mn0[0]);
-    minY = minVal(mn2[0], mn0[1]);
-    minZ = minVal(mn2[1], mn1[0]);
-    maxX = maxVal(mx1[1], mx0[0]);
-    maxY = maxVal(mx2[0], mx0[1]);
-    maxZ = maxVal(mx2[1], mx1[0]);
+    min.x = minVal(mn1[1], mn0[0]);
+    min.y = minVal(mn2[0], mn0[1]);
+    min.z = minVal(mn2[1], mn1[0]);
+    max.x = maxVal(mx1[1], mx0[0]);
+    max.y = maxVal(mx2[0], mx0[1]);
+    max.z = maxVal(mx2[1], mx1[0]);
 
     return i;
 }
@@ -270,39 +317,25 @@ void checkMesh(aiMesh *mesh, aiVector3D &min, aiVector3D &max) {
     }
 
     static_assert(sizeof(aiVector3D) == 3 * sizeof(ai_real), "aiVector3D must be tightly packed");
-    const ai_real *p = &mesh->mVertices[0].x;
-    ai_real minX = min.x;
-    ai_real minY = min.y;
-    ai_real minZ = min.z;
-    ai_real maxX = max.x;
-    ai_real maxY = max.y;
-    ai_real maxZ = max.z;
+    const aiVector3D *vertices = mesh->mVertices;
     unsigned int done = 0;
 
 #if defined(ASSIMP_GENBB_HAS_SSE2) && !defined(ASSIMP_DOUBLE_PRECISION)
 #if defined(ASSIMP_GENBB_HAS_AVX_DISPATCH)
-    static const bool hasAvx = __builtin_cpu_supports("avx");
-    if (hasAvx && numVertices >= 128) {
-        done = checkMeshAvxFloat(p, numVertices, minX, minY, minZ, maxX, maxY, maxZ);
+    if (static const bool hasAvx = __builtin_cpu_supports("avx"); hasAvx && numVertices >= 128) {
+        done = checkMeshAvxFloat(vertices, numVertices, min, max);
     } else
 #endif
             if (numVertices >= 4) {
-        done = checkMeshSse2Float(p, numVertices, minX, minY, minZ, maxX, maxY, maxZ);
+        done = checkMeshSse2Float(vertices, numVertices, min, max);
     }
 #elif defined(ASSIMP_GENBB_HAS_SSE2) && defined(ASSIMP_DOUBLE_PRECISION)
     if (numVertices >= 2) {
-        done = checkMeshSse2Double(p, numVertices, minX, minY, minZ, maxX, maxY, maxZ);
+        done = checkMeshSse2Double(vertices, numVertices, min, max);
     }
 #endif
 
-    checkMeshScalarTail(p + static_cast<size_t>(done) * 3, numVertices - done, minX, minY, minZ, maxX, maxY, maxZ);
-
-    min.x = minX;
-    min.y = minY;
-    min.z = minZ;
-    max.x = maxX;
-    max.y = maxY;
-    max.z = maxZ;
+    checkMeshScalarTail(vertices + done, numVertices - done, min, max);
 }
 
 void GenBoundingBoxesProcess::Execute(aiScene *pScene) {

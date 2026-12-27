@@ -119,4 +119,66 @@ TEST_F(utMDLImporter, Quake1MDL3SkinDimensionOverflow) {
         kMalformedMDL3, sizeof(kMalformedMDL3), 0, "mdl");
     EXPECT_EQ(nullptr, scene);
 }
+
+// Regression test for issue #6632:
+// AddBonesToNodeGraph_3DGS_MDL7() incremented apcBones in the loop and passed
+// the shifted pointer to recursive calls, reading past the end of the bone array
+// when recursing into children.
+TEST_F(utMDLImporter, MDL7BoneHierarchyNoOOB) {
+    constexpr size_t kHeaderSize = 48;
+    constexpr size_t kBoneSize = 36; // AI_MDL7_BONE_STRUCT_SIZE__NAME_IS_20_CHARS
+    constexpr size_t kGroupSize = 44;
+    constexpr size_t kTotalSize = kHeaderSize + 2 * kBoneSize + kGroupSize;
+
+    std::vector<uint8_t> buf(kTotalSize, 0);
+    auto writeU16 = [&buf](size_t off, uint16_t v) {
+        buf[off] = static_cast<uint8_t>(v & 0xFF);
+        buf[off + 1] = static_cast<uint8_t>((v >> 8) & 0xFF);
+    };
+    auto writeU32 = [&buf](size_t off, uint32_t v) {
+        buf[off] = static_cast<uint8_t>(v & 0xFF);
+        buf[off + 1] = static_cast<uint8_t>((v >> 8) & 0xFF);
+        buf[off + 2] = static_cast<uint8_t>((v >> 16) & 0xFF);
+        buf[off + 3] = static_cast<uint8_t>((v >> 24) & 0xFF);
+    };
+    auto writeStr = [&buf](size_t off, const char *s, size_t n) {
+        std::memcpy(buf.data() + off, s, n);
+    };
+
+    // Header_MDL7
+    writeStr(0, "MDL7", 4);
+    writeU32(4, 7);                                  // version
+    writeU32(8, 2);                                  // bones_num
+    writeU32(12, 1);                                 // groups_num
+    writeU32(16, static_cast<uint32_t>(kTotalSize)); // data_size
+    writeU16(28, static_cast<uint16_t>(kBoneSize));  // bone_stc_size
+    writeU16(30, 28);                                // skin_stc_size
+    writeU16(32, 16);                                // colorvalue_stc_size
+    writeU16(36, 8);                                 // skinpoint_stc_size
+
+    // Bone 0: root bone (0xffff)
+    writeU16(kHeaderSize, 0xFFFF);
+    writeStr(kHeaderSize + 16, "root", sizeof("root") - 1);
+
+    // Bone 1: child of bone 0
+    writeU16(kHeaderSize + kBoneSize, 0);
+    writeStr(kHeaderSize + kBoneSize + 16, "child", sizeof("child") - 1);
+
+    // Group 0: minimal empty group
+    const size_t groupOff = kHeaderSize + 2 * kBoneSize;
+    buf[groupOff] = 1; // typ = triangle mesh
+    writeU32(groupOff + 4, static_cast<uint32_t>(kGroupSize));
+    writeStr(groupOff + 8, "g0", sizeof("g0") - 1);
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(buf.data(), buf.size(), 0, "mdl");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_NE(nullptr, scene->mRootNode);
+    const aiNode *skeleton = scene->mRootNode->FindNode("<skeleton_root>");
+    ASSERT_NE(nullptr, skeleton);
+    ASSERT_EQ(1u, skeleton->mNumChildren);
+    EXPECT_STREQ("root", skeleton->mChildren[0]->mName.C_Str());
+    ASSERT_EQ(1u, skeleton->mChildren[0]->mNumChildren);
+    EXPECT_STREQ("child", skeleton->mChildren[0]->mChildren[0]->mName.C_Str());
+}
 #endif // ASSIMP_BUILD_NO_MDL_IMPORTER

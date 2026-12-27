@@ -134,7 +134,7 @@ void X3DImporter::readCone(XmlNode &node) {
 
         // make cone or parts according to flags.
         if (side) {
-            StandardShapes::MakeCone(height, 0, bottomRadius, tess, tvec, !bottom);
+            StandardShapes::MakeCone(height, bottomRadius, 0, tess, tvec, !bottom);
         } else if (bottom) {
             StandardShapes::MakeCircle(bottomRadius, tess, tvec);
             height = -(height / 2);
@@ -211,9 +211,11 @@ void X3DImporter::readCylinder(XmlNode &node) {
             vlist.push_back(*it);
 
         if (top) {
-            for (std::vector<aiVector3D>::iterator it = tcir.begin(); it != tcir.end(); ++it) {
-                (*it).y = height; // y - because circle made in oXZ.
-                vlist.push_back(*it);
+            // MakeCircle() makes faces that look down, the top has to look up: swap two vertices of each triangle.
+            for (size_t i = 0; i + 2 < tcir.size(); i += 3) {
+                vlist.emplace_back(tcir[i + 1].x, height, tcir[i + 1].z);
+                vlist.emplace_back(tcir[i].x, height, tcir[i].z);
+                vlist.emplace_back(tcir[i + 2].x, height, tcir[i + 2].z);
             }
         } // if(top)
 

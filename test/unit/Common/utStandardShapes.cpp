@@ -55,3 +55,17 @@ TEST_F( utStandardShapes, testMakeMesh ) {
     delete aiMeshPtr;
 }
 
+TEST_F( utStandardShapes, closedConeFacesPointOutwards ) {
+    const ai_real radii[][2] = { { 1, 1 }, { 2, 1 }, { 1, 2 } };
+    for (const auto &r : radii) {
+        std::vector<aiVector3D> positions;
+        Assimp::StandardShapes::MakeCone(2, r[0], r[1], 16, positions);
+        ASSERT_FALSE(positions.empty());
+        for (size_t i = 0; i + 2 < positions.size(); i += 3) {
+            // The shape is convex and has the origin inside.
+            const aiVector3D normal = (positions[i + 1] - positions[i]) ^ (positions[i + 2] - positions[i]);
+            EXPECT_GT(normal * positions[i], 0) << "radii " << r[0] << ", " << r[1] << ", triangle " << i / 3;
+        }
+    }
+}
+

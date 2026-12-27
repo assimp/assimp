@@ -101,6 +101,39 @@ TEST_F(utX3DImportExport, importX3DChevyTahoe) {
     ASSERT_EQ(20u, scene->mNumMeshes);
 }
 
+TEST_F(utX3DImportExport, importX3DConeAndCylinder) {
+    // The apex of a cone is at y = +height / 2, its base at y = -height / 2.
+    // Both caps of a cylinder face outwards.
+    const std::string head = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<X3D profile=\"Immersive\" version=\"3.0\">\n<Scene><Shape>";
+    const std::string tail = "</Shape></Scene>\n</X3D>\n";
+
+    const std::string cone = head + "<Cone bottomRadius=\"1\" height=\"2\"/>" + tail;
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(cone.c_str(), cone.length(), 0, "x3d");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    for (unsigned int i = 0; i < scene->mMeshes[0]->mNumVertices; ++i) {
+        const aiVector3D &v = scene->mMeshes[0]->mVertices[i];
+        if (v.y > 0) {
+            EXPECT_NEAR(0.0, v.x, 1e-5);
+            EXPECT_NEAR(0.0, v.z, 1e-5);
+        }
+    }
+
+    const std::string cylinder = head + "<Cylinder radius=\"1\" height=\"2\"/>" + tail;
+    scene = importer.ReadFileFromMemory(cylinder.c_str(), cylinder.length(), 0, "x3d");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    for (unsigned int i = 0; i < mesh->mNumFaces; ++i) {
+        ASSERT_EQ(3u, mesh->mFaces[i].mNumIndices);
+        const aiVector3D &a = mesh->mVertices[mesh->mFaces[i].mIndices[0]];
+        const aiVector3D &b = mesh->mVertices[mesh->mFaces[i].mIndices[1]];
+        const aiVector3D &c = mesh->mVertices[mesh->mFaces[i].mIndices[2]];
+        EXPECT_GT(((b - a) ^ (c - a)) * a, 0) << "triangle " << i;
+    }
+}
+
 TEST_F(utX3DImportExport, importX3DEmptyGroupingNodes) {
     // Empty Group, StaticGroup, Switch, and Transform (childless or comment-only)
     // should not crash or corrupt the node hierarchy via double Node_Exit.

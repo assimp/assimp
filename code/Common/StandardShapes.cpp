@@ -424,8 +424,8 @@ void StandardShapes::MakeCone(ai_real height, ai_real radius1,
             const ai_real zero(0.0);
 
             // generate the end 'cap'
-            positions.emplace_back(s * radius2, halfHeight, t * radius2);
             positions.emplace_back(s2 * radius2, halfHeight, t2 * radius2);
+            positions.emplace_back(s * radius2, halfHeight, t * radius2);
             positions.emplace_back(zero, halfHeight, zero);
 
             if (radius1) {

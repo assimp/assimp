@@ -1338,7 +1338,9 @@ aiNode *glTF2Importer::ImportNode(glTF2::Asset &r, glTF2::Ref<glTF2::Node> &ptr)
                     // mapping which makes things doubly-slow.
 
                     mat4 *pbindMatrices = nullptr;
-                    node.skin->inverseBindMatrices->ExtractData(pbindMatrices, nullptr);
+                    if (node.skin->inverseBindMatrices) {
+                        node.skin->inverseBindMatrices->ExtractData(pbindMatrices, nullptr);
+                    }
 
                     for (uint32_t i = 0; i < numBones; ++i) {
                         const std::vector<aiVertexWeight> &weights = weighting[i];
@@ -1354,8 +1356,11 @@ aiNode *glTF2Importer::ImportNode(glTF2::Asset &r, glTF2::Ref<glTF2::Node> &ptr)
                             ASSIMP_itoa10(postfix, i);
                             bone->mName = (kDefaultName + postfix);
                         }
-                        GetNodeTransform(bone->mOffsetMatrix, *joint);
-                        CopyValue(pbindMatrices[i], bone->mOffsetMatrix);
+                        if (pbindMatrices) {
+                            CopyValue(pbindMatrices[i], bone->mOffsetMatrix);
+                        } else {
+                            bone->mOffsetMatrix = aiMatrix4x4();
+                        }
                         bone->mNumWeights = static_cast<uint32_t>(weights.size());
 
                         if (bone->mNumWeights > 0) {

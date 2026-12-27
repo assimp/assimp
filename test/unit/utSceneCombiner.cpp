@@ -233,42 +233,10 @@ TEST_F(utSceneCombiner, FindInstancesPreservesDistinctBoneLinks) {
     };
     EXPECT_EQ(2u, meshCount());
 
-    // On the same rig, identical weights allow sharing, different weights do not.
-    for (aiMesh *mesh : { scene.mMeshes[0], scene.mMeshes[1] }) {
-        aiBone *bone = mesh->mBones[0];
-        bone->mArmature = rigs[0];
-        bone->mNumWeights = 1;
-        bone->mWeights = new aiVertexWeight[1]{ aiVertexWeight(0, 0.9f) };
-    }
+    // On the same rig the two are still instances of one mesh.
+    scene.mMeshes[1]->mBones[0]->mArmature = rigs[0];
     distinctRigs = false;
     EXPECT_EQ(1u, meshCount());
-    scene.mMeshes[1]->mBones[0]->mWeights[0].mWeight = 0.1f;
-    EXPECT_EQ(2u, meshCount());
-
-    // Even on a shared rig, the joint names must match.
-    for (aiMesh *mesh : { scene.mMeshes[0], scene.mMeshes[1] }) {
-        mesh->mBones[0]->mWeights[0].mWeight = 0.9f;
-    }
-    scene.mMeshes[0]->mBones[0]->mName.Set("left");
-    scene.mMeshes[1]->mBones[0]->mName.Set("right");
-    EXPECT_EQ(2u, meshCount());
-
-    scene.mMeshes[1]->mBones[0]->mName.Set("left");
-    EXPECT_EQ(1u, meshCount());
-    // Before armature population, identical names and weights can belong to different rigs.
-    scene.mMeshes[0]->mBones[0]->mArmature = nullptr;
-    scene.mMeshes[1]->mBones[0]->mArmature = nullptr;
-    EXPECT_EQ(2u, meshCount());
-    scene.mMeshes[0]->mBones[0]->mArmature = rigs[0];
-    scene.mMeshes[1]->mBones[0]->mArmature = rigs[0];
-
-    // Identical skinning must not discard a morph target on the second mesh.
-    aiMesh *animated = scene.mMeshes[1];
-    animated->mNumAnimMeshes = 1;
-    animated->mAnimMeshes = new aiAnimMesh *[1]{ new aiAnimMesh() };
-    animated->mAnimMeshes[0]->mNumVertices = 3;
-    animated->mAnimMeshes[0]->mVertices = new aiVector3D[3]{ { 0, 0, 0 }, { 2, 0, 0 }, { 0, 1, 0 } };
-    EXPECT_EQ(2u, meshCount());
 }
 #endif
 

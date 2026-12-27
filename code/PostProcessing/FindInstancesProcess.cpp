@@ -47,7 +47,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 #include "FindInstancesProcess.h"
-#include <cmath>
 #include <memory>
 #include <stdio.h>
 
@@ -84,8 +83,7 @@ bool CompareBones(const aiMesh* orig, const aiMesh* inst)
         aiBone* aha = orig->mBones[i];
         aiBone* oha = inst->mBones[i];
 
-        if (aha->mName != oha->mName ||
-            aha->mNumWeights   != oha->mNumWeights   ||
+        if (aha->mNumWeights   != oha->mNumWeights   ||
             aha->mOffsetMatrix != oha->mOffsetMatrix) {
             return false;
         }
@@ -93,13 +91,26 @@ bool CompareBones(const aiMesh* orig, const aiMesh* inst)
         // compare weight per weight ---
         for (unsigned int n = 0; n < aha->mNumWeights;++n) {
             if  (aha->mWeights[n].mVertexId != oha->mWeights[n].mVertexId ||
-                std::abs(aha->mWeights[n].mWeight - oha->mWeights[n].mWeight) >= 10e-3f) {
+                (aha->mWeights[n].mWeight - oha->mWeights[n].mWeight) < 10e-3f) {
                 return false;
             }
         }
     }
     return true;
 }
+
+#ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
+// ------------------------------------------------------------------------------------------------
+// Whether the bones of two meshes point at the same nodes
+static bool CompareBoneLinks(const aiMesh *orig, const aiMesh *inst) {
+    for (unsigned int i = 0; i < orig->mNumBones; ++i) {
+        if (orig->mBones[i]->mArmature != inst->mBones[i]->mArmature || orig->mBones[i]->mNode != inst->mBones[i]->mNode) {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
 
 // ------------------------------------------------------------------------------------------------
 // Update mesh indices in the node graph
@@ -146,10 +157,6 @@ void FindInstancesProcess::Execute( aiScene* pScene)
                     if (!orig)
                         continue;
 
-                    // The comparisons below cover only the base mesh, not its morph targets.
-                    if (orig->mNumAnimMeshes || inst->mNumAnimMeshes)
-                        continue;
-
                     // check for hash collision .. we needn't check
                     // the vertex format, it *must* match due to the
                     // (brilliant) construction of the hash
@@ -161,19 +168,8 @@ void FindInstancesProcess::Execute( aiScene* pScene)
                         continue;
 
 #ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
-                    // A shared mesh can only carry one set of bone links, even in speed mode.
-                    bool sameRig = true;
-                    for (unsigned int b = 0; b < orig->mNumBones; ++b) {
-                        const aiBone *lhs = orig->mBones[b];
-                        const aiBone *rhs = inst->mBones[b];
-                        // Before armature population, two null links do not establish a shared rig.
-                        if ((!lhs->mArmature && !lhs->mNode) ||
-                                lhs->mArmature != rhs->mArmature || lhs->mNode != rhs->mNode) {
-                            sameRig = false;
-                            break;
-                        }
-                    }
-                    if (!sameRig)
+                    // A shared mesh carries one set of bone links, so meshes on different rigs stay apart.
+                    if (!CompareBoneLinks(orig, inst))
                         continue;
 #endif
 

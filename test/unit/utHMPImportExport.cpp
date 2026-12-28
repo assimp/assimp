@@ -95,10 +95,30 @@ TEST_F(utHMPImportExport, rejectsOversizedHMP5Grid) {
     const std::vector<uint8_t> data = makeOversizedGridHMP("HMP5");
     Assimp::Importer importer;
     EXPECT_EQ(nullptr, importer.ReadFileFromMemory(data.data(), data.size(), 0, "hmp"));
+    EXPECT_NE(nullptr, strstr(importer.GetErrorString(), "HMP grid dimensions exceed the number of vertices"));
 }
 
 TEST_F(utHMPImportExport, rejectsOversizedHMP7Grid) {
     const std::vector<uint8_t> data = makeOversizedGridHMP("HMP7");
     Assimp::Importer importer;
     EXPECT_EQ(nullptr, importer.ReadFileFromMemory(data.data(), data.size(), 0, "hmp"));
+    EXPECT_NE(nullptr, strstr(importer.GetErrorString(), "HMP grid dimensions exceed the number of vertices"));
+}
+
+TEST_F(utHMPImportExport, rejectsTruncatedHMPWithHugeVertexCount) {
+    // Header only: claims ~2^31 vertices but carries no vertex data.
+    for (const char *magic : { "HMP5", "HMP7" }) {
+        std::vector<uint8_t> data(120, 0);
+        auto *header = reinterpret_cast<HMP::Header_HMP5 *>(data.data());
+        std::memcpy(header->ident, magic, sizeof(header->ident));
+        header->ftrisize_x = 1.0f;
+        header->ftrisize_y = 1.0f;
+        header->fnumverts_x = 1.0f;
+        header->numverts = 2147483520;
+        header->numframes = 1;
+
+        Assimp::Importer importer;
+        EXPECT_EQ(nullptr, importer.ReadFileFromMemory(data.data(), data.size(), 0, "hmp"));
+        EXPECT_NE(nullptr, strstr(importer.GetErrorString(), "HMP file is too small to contain all vertices"));
+    }
 }

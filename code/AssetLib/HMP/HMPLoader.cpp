@@ -184,9 +184,16 @@ void HMPImporter::ValidateHeader_HMP457() {
     const uint64_t faceCount = static_cast<uint64_t>(width == 0 ? 0 : width - 1) *
             static_cast<uint64_t>(height == 0 ? 0 : height - 1);
     if (width == 0 || height == 0 || vertexCount > static_cast<uint64_t>(pcHeader->numverts) ||
-            vertexCount > std::numeric_limits<size_t>::max() / sizeof(HMP::Vertex_HMP7) ||
+            static_cast<uint64_t>(pcHeader->numverts) > std::numeric_limits<size_t>::max() / sizeof(aiVector3D) ||
             faceCount > std::numeric_limits<unsigned int>::max() / 4)
         throw DeadlyImportError("HMP grid dimensions exceed the number of vertices");
+
+    // The vertex data starts at byte offset 120 at the earliest (later if skins
+    // are stored in front of it), so reject truncated files before the vertex,
+    // normal and texture coordinate arrays are allocated.
+    constexpr uint64_t minVertexDataOffset = 120;
+    if (static_cast<uint64_t>(iFileSize) < minVertexDataOffset + vertexCount * sizeof(HMP::Vertex_HMP7))
+        throw DeadlyImportError("HMP file is too small to contain all vertices");
 
     if (!pcHeader->numframes)
         throw DeadlyImportError("There are no frames. At least one should be there");

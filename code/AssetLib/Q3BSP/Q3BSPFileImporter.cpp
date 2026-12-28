@@ -57,6 +57,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/mesh.h>
 #include <assimp/scene.h>
 #include <assimp/types.h>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <memory>
 #include <sstream>
 #include <vector>
 
@@ -132,6 +136,23 @@ static void normalizePathName(const std::string &rPath, std::string &normalizedP
 }
 
 // ------------------------------------------------------------------------------------------------
+//  Safely extracts a bounded texture name from the fixed-size BSP texture struct.
+static std::string extractTextureName(const Q3BSP::sQ3BSPTexture &texture) {
+    const char *begin = texture.strName;
+    const char *end = static_cast<const char *>(::memchr(begin, '\0', sizeof(texture.strName)));
+    const size_t len = (end != nullptr) ? static_cast<size_t>(end - begin) : sizeof(texture.strName);
+    return std::string(begin, len);
+}
+
+// ------------------------------------------------------------------------------------------------
+//  Returns true if a BSP face represents triangulated geometry supported by CreateTopology.
+static bool isSupportedTriangleFace(const Q3BSP::sQ3BSPFace *face) {
+    return face != nullptr &&
+           (face->iType == Polygon || face->iType == TriangleMesh) &&
+           face->iNumOfFaceVerts >= 3;
+}
+
+// ------------------------------------------------------------------------------------------------
 //  Constructor.
 Q3BSPFileImporter::Q3BSPFileImporter() :
         m_pCurrentMesh(nullptr), m_pCurrentFace(nullptr) {
@@ -146,12 +167,10 @@ Q3BSPFileImporter::~Q3BSPFileImporter() {
 
 // ------------------------------------------------------------------------------------------------
 void Q3BSPFileImporter::clear() {
-    for (FaceMap::iterator it = m_MaterialLookupMap.begin(); it != m_MaterialLookupMap.end(); ++it) {
-        const std::string &matName = it->first;
-        if (!matName.empty()) {
-            delete it->second;
-        }
-    }
+    m_pCurrentMesh = nullptr;
+    m_pCurrentFace = nullptr;
+    m_MaterialLookupMap.clear();
+    mTextures.clear();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -173,6 +192,11 @@ const aiImporterDesc *Q3BSPFileImporter::GetInfo() const {
 //  Import method.
 void Q3BSPFileImporter::InternReadFile(const std::string &rFile, aiScene *scene, IOSystem *ioHandler) {
     clear();
+    struct CleanupGuard {
+        Q3BSPFileImporter *self;
+        ~CleanupGuard() { self->clear(); }
+    } guard{ this };
+
     ZipArchiveIOSystem Archive(ioHandler, rFile);
     if (!Archive.isOpen()) {
         throw DeadlyImportError("Failed to open file ", rFile, ".");
@@ -271,17 +295,18 @@ void Q3BSPFileImporter::CreateNodes(const Q3BSP::Q3BSPModel *pModel, aiScene *pS
     }
 
     unsigned int matIdx(0);
-    std::vector<aiMesh *> MeshArray;
-    std::vector<aiNode *> NodeArray;
-    for (FaceMapIt it = m_MaterialLookupMap.begin(); it != m_MaterialLookupMap.end(); ++it) {
-        std::vector<Q3BSP::sQ3BSPFace *> *pArray = (*it).second;
-        size_t numVerts = countData(*pArray);
+    std::vector<std::unique_ptr<aiMesh>> MeshArray;
+    std::vector<std::unique_ptr<aiNode>> NodeArray;
+    for (auto &entry : m_MaterialLookupMap) {
+        std::vector<Q3BSP::sQ3BSPFace *> &faceArray = entry.second;
+        size_t numVerts = countData(faceArray);
         if (0 != numVerts) {
-            aiMesh *pMesh(nullptr);
-            aiNode *pNode = CreateTopology(pModel, matIdx, *pArray, &pMesh);
-            if (nullptr != pNode) {
-                NodeArray.push_back(pNode);
-                MeshArray.push_back(pMesh);
+            aiMesh *rawMesh(nullptr);
+            std::unique_ptr<aiNode> pNode(CreateTopology(pModel, matIdx, faceArray, &rawMesh));
+            std::unique_ptr<aiMesh> pMesh(rawMesh);
+            if (pNode && pMesh) {
+                NodeArray.push_back(std::move(pNode));
+                MeshArray.push_back(std::move(pMesh));
             }
         }
         matIdx++;
@@ -289,22 +314,21 @@ void Q3BSPFileImporter::CreateNodes(const Q3BSP::Q3BSPModel *pModel, aiScene *pS
 
     pScene->mNumMeshes = static_cast<unsigned int>(MeshArray.size());
     if (pScene->mNumMeshes > 0) {
-        pScene->mMeshes = new aiMesh *[pScene->mNumMeshes];
+        pScene->mMeshes = new aiMesh *[pScene->mNumMeshes]();
         for (size_t i = 0; i < MeshArray.size(); i++) {
-            aiMesh *pMesh = MeshArray[i];
-            if (nullptr != pMesh) {
-                pScene->mMeshes[i] = pMesh;
-            }
+            pScene->mMeshes[i] = MeshArray[i].release();
         }
     }
 
-    pParent->mNumChildren = static_cast<unsigned int>(MeshArray.size());
-    pParent->mChildren = new aiNode *[pScene->mRootNode->mNumChildren];
-    for (size_t i = 0; i < NodeArray.size(); i++) {
-        aiNode *pNode = NodeArray[i];
-        pNode->mParent = pParent;
-        pParent->mChildren[i] = pNode;
-        pParent->mChildren[i]->mMeshes[0] = static_cast<unsigned int>(i);
+    pParent->mNumChildren = static_cast<unsigned int>(NodeArray.size());
+    if (pParent->mNumChildren > 0) {
+        pParent->mChildren = new aiNode *[pParent->mNumChildren]();
+        for (size_t i = 0; i < NodeArray.size(); i++) {
+            aiNode *pNode = NodeArray[i].release();
+            pNode->mParent = pParent;
+            pParent->mChildren[i] = pNode;
+            pParent->mChildren[i]->mMeshes[0] = static_cast<unsigned int>(i);
+        }
     }
 }
 
@@ -322,8 +346,16 @@ aiNode *Q3BSPFileImporter::CreateTopology(const Q3BSP::Q3BSPModel *pModel, unsig
         return nullptr;
     }
 
-    aiMesh *mesh = new aiMesh;
     size_t numTriangles = countTriangles(rArray);
+    if (0 == numTriangles) {
+        return nullptr;
+    }
+
+    if (numTriangles > AI_MAX_ALLOC(aiFace) || numVerts > AI_MAX_ALLOC(aiVector3D)) {
+        throw DeadlyImportError("Q3BSP: Mesh geometry count exceeds allocation limit.");
+    }
+
+    auto mesh = std::make_unique<aiMesh>();
     mesh->mPrimitiveTypes = aiPrimitiveType_TRIANGLE;
 
     mesh->mFaces = new aiFace[numTriangles];
@@ -340,77 +372,83 @@ aiNode *Q3BSPFileImporter::CreateTopology(const Q3BSP::Q3BSPModel *pModel, unsig
     unsigned int vertIdx = 0;
     mesh->mNumUVComponents[0] = 2;
     mesh->mNumUVComponents[1] = 2;
-    for (std::vector<sQ3BSPFace *>::const_iterator it = rArray.begin(); it != rArray.end(); ++it) {
-        Q3BSP::sQ3BSPFace *pQ3BSPFace = *it;
-        ai_assert(nullptr != pQ3BSPFace);
-        if (nullptr == pQ3BSPFace) {
-            continue;
-        }
-
-        if (pQ3BSPFace->iNumOfFaceVerts > 0) {
-            if (pQ3BSPFace->iType == Polygon || pQ3BSPFace->iType == TriangleMesh) {
-                createTriangleTopology(pModel, pQ3BSPFace, mesh, faceIdx, vertIdx);
-            }
+    for (sQ3BSPFace *pQ3BSPFace : rArray) {
+        if (isSupportedTriangleFace(pQ3BSPFace)) {
+            createTriangleTopology(pModel, pQ3BSPFace, mesh.get(), faceIdx, vertIdx);
         }
     }
 
-    aiNode *pNode = new aiNode;
-    pNode->mNumMeshes = 1;
-    pNode->mMeshes = new unsigned int[1];
-    *pMesh = mesh;
+    if (0 == faceIdx || 0 == vertIdx) {
+        return nullptr;
+    }
 
-    return pNode;
+    mesh->mNumFaces = faceIdx;
+    mesh->mNumVertices = vertIdx;
+
+    auto pNode = std::make_unique<aiNode>();
+    pNode->mNumMeshes = 1;
+    pNode->mMeshes = new unsigned int[1]{ 0 };
+    *pMesh = mesh.release();
+
+    return pNode.release();
 }
 
 // ------------------------------------------------------------------------------------------------
 //  Creates the triangle topology from a face array.
 void Q3BSPFileImporter::createTriangleTopology(const Q3BSP::Q3BSPModel *pModel, sQ3BSPFace *pQ3BSPFace,
         aiMesh *pMesh, unsigned int &faceIdx, unsigned int &vertIdx) {
-    ai_assert(faceIdx < pMesh->mNumFaces);
-
-    m_pCurrentFace = getNextFace(pMesh, faceIdx);
-    if (nullptr == m_pCurrentFace) {
+    if (!isSupportedTriangleFace(pQ3BSPFace) || pQ3BSPFace->iFaceVertexIndex < 0) {
         return;
     }
 
-    m_pCurrentFace->mNumIndices = 3;
-    m_pCurrentFace->mIndices = new unsigned int[m_pCurrentFace->mNumIndices];
-
-    size_t idx(0);
-    for (size_t i = 0; i < (size_t)pQ3BSPFace->iNumOfFaceVerts; ++i) {
-        if (pQ3BSPFace->iFaceVertexIndex < 0 || (size_t)pQ3BSPFace->iFaceVertexIndex + i >= pModel->m_Indices.size()) {
-            continue;
-        }
-        const size_t index = pQ3BSPFace->iVertexIndex + pModel->m_Indices[pQ3BSPFace->iFaceVertexIndex + i];
-        if (index >= pModel->m_Vertices.size()) {
-            continue;
+    const size_t numTris = static_cast<size_t>(pQ3BSPFace->iNumOfFaceVerts) / 3;
+    const size_t firstMeshVert = static_cast<size_t>(pQ3BSPFace->iFaceVertexIndex);
+    for (size_t tri = 0; tri < numTris; ++tri) {
+        const size_t baseMeshVert = firstMeshVert + tri * 3;
+        if (baseMeshVert > pModel->m_Indices.size() || pModel->m_Indices.size() - baseMeshVert < 3) {
+            break;
         }
 
-        sQ3BSPVertex *pVertex = pModel->m_Vertices[index];
-        if (nullptr == pVertex) {
-            continue;
-        }
-        if (idx > 2) {
-            idx = 0;
-            m_pCurrentFace = getNextFace(pMesh, faceIdx);
-            if (nullptr != m_pCurrentFace) {
-                m_pCurrentFace->mNumIndices = 3;
-                m_pCurrentFace->mIndices = new unsigned int[3];
-                m_pCurrentFace->mIndices[idx] = vertIdx;
+        const sQ3BSPVertex *triVerts[3] = {};
+        bool validTriangle = true;
+        for (size_t corner = 0; corner < 3; ++corner) {
+            const int64_t vertexIndex = static_cast<int64_t>(pQ3BSPFace->iVertexIndex) +
+                                        static_cast<int64_t>(pModel->m_Indices[baseMeshVert + corner]);
+            if (vertexIndex < 0 || static_cast<size_t>(vertexIndex) >= pModel->m_Vertices.size()) {
+                validTriangle = false;
+                break;
             }
-		} else {
-			m_pCurrentFace->mIndices[idx] = vertIdx;
-		}
+            const sQ3BSPVertex *pVertex = pModel->m_Vertices[static_cast<size_t>(vertexIndex)];
+            if (nullptr == pVertex) {
+                validTriangle = false;
+                break;
+            }
+            triVerts[corner] = pVertex;
+        }
+        if (!validTriangle) {
+            continue;
+        }
 
+        if (vertIdx > pMesh->mNumVertices || pMesh->mNumVertices - vertIdx < 3) {
+            break;
+        }
 
-        pMesh->mVertices[vertIdx].Set(pVertex->vPosition.x, pVertex->vPosition.y, pVertex->vPosition.z);
-        pMesh->mNormals[vertIdx].Set(pVertex->vNormal.x, pVertex->vNormal.y, pVertex->vNormal.z);
+        m_pCurrentFace = getNextFace(pMesh, faceIdx);
+        if (nullptr == m_pCurrentFace) {
+            break;
+        }
 
-        pMesh->mTextureCoords[0][vertIdx].Set(pVertex->vTexCoord.x, pVertex->vTexCoord.y, 0.0f);
-        pMesh->mTextureCoords[1][vertIdx].Set(pVertex->vLightmap.x, pVertex->vLightmap.y, 0.0f);
-
-        vertIdx++;
-        idx++;
+        m_pCurrentFace->mNumIndices = 3;
+        m_pCurrentFace->mIndices = new unsigned int[3];
+        for (size_t corner = 0; corner < 3; ++corner) {
+            const sQ3BSPVertex *pVertex = triVerts[corner];
+            m_pCurrentFace->mIndices[corner] = vertIdx;
+            pMesh->mVertices[vertIdx].Set(pVertex->vPosition.x, pVertex->vPosition.y, pVertex->vPosition.z);
+            pMesh->mNormals[vertIdx].Set(pVertex->vNormal.x, pVertex->vNormal.y, pVertex->vNormal.z);
+            pMesh->mTextureCoords[0][vertIdx].Set(pVertex->vTexCoord.x, pVertex->vTexCoord.y, 0.0f);
+            pMesh->mTextureCoords[1][vertIdx].Set(pVertex->vLightmap.x, pVertex->vLightmap.y, 0.0f);
+            ++vertIdx;
+        }
     }
 }
 
@@ -422,7 +460,7 @@ void Q3BSPFileImporter::createMaterials(const Q3BSP::Q3BSPModel *pModel, aiScene
         return;
     }
 
-    pScene->mMaterials = new aiMaterial *[m_MaterialLookupMap.size()];
+    pScene->mMaterials = new aiMaterial *[m_MaterialLookupMap.size()]();
     aiString aiMatName;
     int textureId(-1), lightmapId(-1);
     for (FaceMapIt it = m_MaterialLookupMap.begin(); it != m_MaterialLookupMap.end();
@@ -433,48 +471,52 @@ void Q3BSPFileImporter::createMaterials(const Q3BSP::Q3BSPModel *pModel, aiScene
         }
 
         aiMatName.Set(matName);
-        aiMaterial *pMatHelper = new aiMaterial;
+        auto pMatHelper = std::make_unique<aiMaterial>();
         pMatHelper->AddProperty(&aiMatName, AI_MATKEY_NAME);
 
         extractIds(matName, textureId, lightmapId);
 
         // Adding the texture
-        if (-1 != textureId) {
-            sQ3BSPTexture *pTexture = pModel->m_Textures[textureId];
+        if (textureId >= 0 && static_cast<size_t>(textureId) < pModel->m_Textures.size()) {
+            sQ3BSPTexture *pTexture = pModel->m_Textures[static_cast<size_t>(textureId)];
             if (nullptr != pTexture) {
                 std::string tmp("*"), texName;
-                tmp += pTexture->strName;
+                tmp += extractTextureName(*pTexture);
                 tmp += ".jpg";
                 normalizePathName(tmp, texName);
 
-                if (!importTextureFromArchive(pModel, pArchive, pScene, pMatHelper, textureId)) {
+                if (!importTextureFromArchive(pModel, pArchive, pScene, pMatHelper.get(), textureId)) {
                     ASSIMP_LOG_ERROR("Cannot import texture from archive ", texName);
                 }
             }
         }
         if (-1 != lightmapId) {
-            importLightmap(pModel, pScene, pMatHelper, lightmapId);
+            importLightmap(pModel, pScene, pMatHelper.get(), lightmapId);
         }
-        pScene->mMaterials[pScene->mNumMaterials] = pMatHelper;
+        pScene->mMaterials[pScene->mNumMaterials] = pMatHelper.release();
         pScene->mNumMaterials++;
     }
-    pScene->mNumTextures = static_cast<unsigned int>(mTextures.size());
-    pScene->mTextures = new aiTexture *[pScene->mNumTextures];
-    std::copy(mTextures.begin(), mTextures.end(), pScene->mTextures);
+    if (!mTextures.empty()) {
+        pScene->mNumTextures = static_cast<unsigned int>(mTextures.size());
+        pScene->mTextures = new aiTexture *[pScene->mNumTextures]();
+        for (size_t i = 0; i < mTextures.size(); ++i) {
+            pScene->mTextures[i] = mTextures[i].release();
+        }
+        mTextures.clear();
+    }
 }
 
 // ------------------------------------------------------------------------------------------------
 //  Counts the number of referenced vertices.
 size_t Q3BSPFileImporter::countData(const std::vector<sQ3BSPFace *> &faceArray) const {
     size_t numVerts(0);
-    for (std::vector<sQ3BSPFace *>::const_iterator it = faceArray.begin(); it != faceArray.end();
-            ++it) {
-        sQ3BSPFace *pQ3BSPFace = *it;
-        if (pQ3BSPFace->iType == Polygon || pQ3BSPFace->iType == TriangleMesh) {
-            Q3BSP::sQ3BSPFace *face = *it;
-            if (nullptr != face) {
-                numVerts += face->iNumOfFaceVerts;
+    for (const sQ3BSPFace *pQ3BSPFace : faceArray) {
+        if (isSupportedTriangleFace(pQ3BSPFace)) {
+            const size_t faceVerts = (static_cast<size_t>(pQ3BSPFace->iNumOfFaceVerts) / 3) * 3;
+            if (faceVerts > std::numeric_limits<size_t>::max() - numVerts) {
+                throw DeadlyImportError("Q3BSP: Vertex count overflow.");
             }
+            numVerts += faceVerts;
         }
     }
 
@@ -485,10 +527,8 @@ size_t Q3BSPFileImporter::countData(const std::vector<sQ3BSPFace *> &faceArray) 
 //  Counts the faces with vertices.
 size_t Q3BSPFileImporter::countFaces(const std::vector<Q3BSP::sQ3BSPFace *> &rArray) const {
     size_t numFaces = 0;
-    for (std::vector<sQ3BSPFace *>::const_iterator it = rArray.begin(); it != rArray.end();
-            ++it) {
-        Q3BSP::sQ3BSPFace *pQ3BSPFace = *it;
-        if (pQ3BSPFace->iNumOfFaceVerts > 0) {
+    for (const Q3BSP::sQ3BSPFace *pQ3BSPFace : rArray) {
+        if (isSupportedTriangleFace(pQ3BSPFace)) {
             numFaces++;
         }
     }
@@ -500,11 +540,13 @@ size_t Q3BSPFileImporter::countFaces(const std::vector<Q3BSP::sQ3BSPFace *> &rAr
 //  Counts the number of triangles in a Q3-face-array.
 size_t Q3BSPFileImporter::countTriangles(const std::vector<Q3BSP::sQ3BSPFace *> &rArray) const {
     size_t numTriangles = 0;
-    for (std::vector<Q3BSP::sQ3BSPFace *>::const_iterator it = rArray.begin(); it != rArray.end();
-            ++it) {
-        const Q3BSP::sQ3BSPFace *pQ3BSPFace = *it;
-        if (nullptr != pQ3BSPFace) {
-            numTriangles += pQ3BSPFace->iNumOfFaceVerts / 3;
+    for (const Q3BSP::sQ3BSPFace *pQ3BSPFace : rArray) {
+        if (isSupportedTriangleFace(pQ3BSPFace)) {
+            const size_t faceTris = static_cast<size_t>(pQ3BSPFace->iNumOfFaceVerts) / 3;
+            if (faceTris > std::numeric_limits<size_t>::max() - numTriangles) {
+                throw DeadlyImportError("Q3BSP: Triangle count overflow.");
+            }
+            numTriangles += faceTris;
         }
     }
 
@@ -515,23 +557,15 @@ size_t Q3BSPFileImporter::countTriangles(const std::vector<Q3BSP::sQ3BSPFace *> 
 //  Creates the faces-to-material map.
 void Q3BSPFileImporter::createMaterialMap(const Q3BSP::Q3BSPModel *pModel) {
     std::string key;
-    std::vector<sQ3BSPFace *> *pCurFaceArray = nullptr;
     for (size_t idx = 0; idx < pModel->m_Faces.size(); idx++) {
         Q3BSP::sQ3BSPFace *pQ3BSPFace = pModel->m_Faces[idx];
+        if (nullptr == pQ3BSPFace) {
+            continue;
+        }
         const int texId = pQ3BSPFace->iTextureID;
         const int lightMapId = pQ3BSPFace->iLightmapID;
         createKey(texId, lightMapId, key);
-        FaceMapIt it = m_MaterialLookupMap.find(key);
-        if (m_MaterialLookupMap.end() == it) {
-            pCurFaceArray = new std::vector<Q3BSP::sQ3BSPFace *>;
-            m_MaterialLookupMap[key] = pCurFaceArray;
-        } else {
-            pCurFaceArray = (*it).second;
-        }
-        ai_assert(nullptr != pCurFaceArray);
-        if (nullptr != pCurFaceArray) {
-            pCurFaceArray->push_back(pQ3BSPFace);
-        }
+        m_MaterialLookupMap[key].push_back(pQ3BSPFace);
     }
 }
 
@@ -566,23 +600,30 @@ bool Q3BSPFileImporter::importTextureFromArchive(const Q3BSP::Q3BSPModel *model,
         return false;
     }
 
+    const std::string baseName = extractTextureName(*pTexture);
+    if (baseName.empty()) {
+        return false;
+    }
+
     std::vector<std::string> supportedExtensions;
     supportedExtensions.emplace_back(".jpg");
     supportedExtensions.emplace_back(".png");
     supportedExtensions.emplace_back(".tga");
     std::string textureName, ext;
-    if (expandFile(archive, pTexture->strName, supportedExtensions, textureName, ext)) {
+    if (expandFile(archive, baseName, supportedExtensions, textureName, ext)) {
         IOStream *pTextureStream = archive->Open(textureName.c_str());
         if (pTextureStream) {
             size_t texSize = pTextureStream->FileSize();
-            aiTexture *curTexture = new aiTexture;
+            auto curTexture = std::make_unique<aiTexture>();
             curTexture->mHeight = 0;
             curTexture->mWidth = static_cast<unsigned int>(texSize);
-            unsigned char *pData = new unsigned char[curTexture->mWidth];
-            size_t readSize = pTextureStream->Read(pData, sizeof(unsigned char), curTexture->mWidth);
-            (void)readSize;
-            ai_assert(readSize == curTexture->mWidth);
-            curTexture->pcData = reinterpret_cast<aiTexel *>(pData);
+            if (texSize > 0) {
+                const size_t texelCount = (texSize + sizeof(aiTexel) - 1) / sizeof(aiTexel);
+                curTexture->pcData = new aiTexel[texelCount]();
+                size_t readSize = pTextureStream->Read(curTexture->pcData, sizeof(unsigned char), texSize);
+                (void)readSize;
+                ai_assert(readSize == texSize);
+            }
             curTexture->achFormatHint[0] = ext[1];
             curTexture->achFormatHint[1] = ext[2];
             curTexture->achFormatHint[2] = ext[3];
@@ -596,12 +637,12 @@ bool Q3BSPFileImporter::importTextureFromArchive(const Q3BSP::Q3BSPModel *model,
             archive->Close(pTextureStream);
 
             pMatHelper->AddProperty(&name, AI_MATKEY_TEXTURE_DIFFUSE(0));
-            mTextures.push_back(curTexture);
+            mTextures.push_back(std::move(curTexture));
         } else {
             // If it doesn't exist in the archive, it is probably just a reference to an external file.
             // We'll leave it up to the user to figure out which extension the file has.
             aiString name;
-            name.Set(pTexture->strName, sizeof(name.data));
+            name.Set(baseName);
             pMatHelper->AddProperty(&name, AI_MATKEY_TEXTURE_DIFFUSE(0));
         }
     }
@@ -626,7 +667,7 @@ bool Q3BSPFileImporter::importLightmap(const Q3BSP::Q3BSPModel *pModel, aiScene 
         return false;
     }
 
-    aiTexture *pTexture = new aiTexture;
+    auto pTexture = std::make_unique<aiTexture>();
 
     pTexture->mWidth = CE_BSP_LIGHTMAPWIDTH;
     pTexture->mHeight = CE_BSP_LIGHTMAPHEIGHT;
@@ -646,7 +687,7 @@ bool Q3BSPFileImporter::importLightmap(const Q3BSP::Q3BSPModel *pModel, aiScene 
     name.length = 1 + ASSIMP_itoa10(name.data + 1, static_cast<unsigned int>(AI_MAXLEN - 1), static_cast<int32_t>(mTextures.size()));
 
     pMatHelper->AddProperty(&name, AI_MATKEY_TEXTURE_LIGHTMAP(1));
-    mTextures.push_back(pTexture);
+    mTextures.push_back(std::move(pTexture));
 
     return true;
 }
@@ -656,8 +697,9 @@ bool Q3BSPFileImporter::importLightmap(const Q3BSP::Q3BSPModel *pModel, aiScene 
 bool Q3BSPFileImporter::expandFile(ZipArchiveIOSystem *pArchive, const std::string &rFilename,
         const std::vector<std::string> &rExtList, std::string &rFile,
         std::string &rExt) {
-    ai_assert(nullptr != pArchive);
-    ai_assert(!rFilename.empty());
+    if (nullptr == pArchive || rFilename.empty()) {
+        return false;
+    }
 
     if (rExtList.empty()) {
         rFile = rFilename;

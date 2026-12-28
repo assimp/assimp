@@ -207,6 +207,13 @@ ai_real ObjFileParser::parseFloatDirect() {
         ++ptr;
     }
 
+    // nan / inf (e.g. "nan", "-inf")
+    if (mTokenEnd - ptr >= 3 && isNanOrInf(ptr)) {
+        const bool isNan = (*ptr == 'n' || *ptr == 'N');
+        const ai_real value = isNan ? std::numeric_limits<ai_real>::quiet_NaN() : std::numeric_limits<ai_real>::infinity();
+        return negative ? -value : value;
+    }
+
     // Integer part
     while (ptr < mTokenEnd && isdigit(static_cast<unsigned char>(*ptr))) {
         result = result * 10.0f + (*ptr - '0');

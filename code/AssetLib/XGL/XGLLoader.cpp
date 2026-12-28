@@ -235,7 +235,7 @@ aiLight *XGLImporter::ReadDirectionalLight(XmlNode &node) {
 
 // ------------------------------------------------------------------------------------------------
 aiNode *XGLImporter::ReadObject(XmlNode &node, TempScope &scope) {
-	aiNode *nd = new aiNode;
+	std::unique_ptr<aiNode> nd(new aiNode);
 	std::vector<aiNode *> children;
 	std::vector<unsigned int> meshes;
 
@@ -315,11 +315,11 @@ aiNode *XGLImporter::ReadObject(XmlNode &node, TempScope &scope) {
 		nd->mChildren = new aiNode *[nd->mNumChildren]();
 		for (unsigned int i = 0; i < nd->mNumChildren; ++i) {
 			nd->mChildren[i] = children[i];
-			children[i]->mParent = nd;
+			children[i]->mParent = nd.get();
 		}
 	}
 
-	return nd;
+	return nd.release();
 }
 
 // ------------------------------------------------------------------------------------------------

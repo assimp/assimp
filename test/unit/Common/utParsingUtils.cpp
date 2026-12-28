@@ -80,3 +80,19 @@ TEST_F(utParsingUtils, tokenMatchIFollowedBySpaceTest) {
     EXPECT_EQ(content, line.c_str() + 5);
     EXPECT_STREQ(content, "30");
 }
+
+TEST_F(utParsingUtils, skipLineTest) {
+  const std::string text = "# comment\nline two";
+  const char *content = text.c_str();
+  const char *end = content + text.size();
+  EXPECT_TRUE(SkipLine(&content, end));
+  EXPECT_STREQ(content, "line two");
+}
+
+TEST_F(utParsingUtils, skipOneLine) {
+  const std::vector<char> text = {'a'};
+  const char *content = text.data();
+  const char *end = content + text.size();
+  EXPECT_FALSE(SkipLine(&content, end));
+  EXPECT_EQ(content, end);
+}

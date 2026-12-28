@@ -563,7 +563,12 @@ void OgreBinarySerializer::ReadGeometryVertexBuffer(VertexData *dest) {
     if (dest->VertexSize(bindIndex) != vertexSize)
         throw DeadlyImportError("Vertex buffer size does not agree with vertex declaration in M_GEOMETRY_VERTEX_BUFFER");
 
-    size_t numBytes = dest->count * vertexSize;
+    // The count comes from the file: compute the size in 64-bit and check it before allocating.
+    const uint64_t vertexBytes = static_cast<uint64_t>(dest->count) * vertexSize;
+    if (vertexBytes > m_reader->GetRemainingSize()) {
+        throw DeadlyImportError("Vertex buffer of M_GEOMETRY_VERTEX_BUFFER_DATA is larger than the remaining data");
+    }
+    const auto numBytes = static_cast<size_t>(vertexBytes);
     uint8_t *vertexBuffer = ReadBytes(numBytes);
     dest->vertexBindings[bindIndex] = MemoryStreamPtr(new Assimp::MemoryIOStream(vertexBuffer, numBytes, true));
 

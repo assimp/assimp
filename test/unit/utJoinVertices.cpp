@@ -44,6 +44,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "PostProcessing/JoinVerticesProcess.h"
 
+#include <memory>
+
 using namespace std;
 using namespace Assimp;
 
@@ -139,4 +141,45 @@ TEST_F(utJoinVertices, testProcess) {
         EXPECT_FALSE(pcMesh->mTextureCoords[0][i].x);
     }
     EXPECT_EQ(150.f * 299.f * 3.f, fSum); // gaussian sum equation
+}
+
+// ------------------------------------------------------------------------------------------------
+TEST_F(utJoinVertices, testBoneWeightsOnJoinedVertices) {
+    std::unique_ptr<aiMesh> mesh(new aiMesh());
+
+    // vertex 3 is a duplicate of vertex 0 and is the last one in the buffer
+    mesh->mNumVertices = 4;
+    mesh->mVertices = new aiVector3D[4];
+    mesh->mVertices[0] = aiVector3D(0.f, 0.f, 0.f);
+    mesh->mVertices[1] = aiVector3D(1.f, 0.f, 0.f);
+    mesh->mVertices[2] = aiVector3D(0.f, 1.f, 0.f);
+    mesh->mVertices[3] = aiVector3D(0.f, 0.f, 0.f);
+
+    mesh->mNumFaces = 2;
+    mesh->mFaces = new aiFace[2];
+    static const unsigned int indices[2][3] = { { 0, 1, 2 }, { 1, 2, 3 } };
+    for (unsigned int i = 0; i < 2; ++i) {
+        aiFace &face = mesh->mFaces[i];
+        face.mIndices = new unsigned int[face.mNumIndices = 3];
+        for (unsigned int a = 0; a < 3; ++a) {
+            face.mIndices[a] = indices[i][a];
+        }
+    }
+
+    // the only bone of the mesh is weighted on the duplicate alone
+    mesh->mNumBones = 1;
+    mesh->mBones = new aiBone *[1];
+    aiBone *bone = mesh->mBones[0] = new aiBone();
+    bone->mName.Set("joined");
+    bone->mWeights = new aiVertexWeight[bone->mNumWeights = 1];
+    bone->mWeights[0] = aiVertexWeight(3, 1.f);
+
+    piProcess->ProcessMesh(mesh.get(), 0);
+
+    ASSERT_EQ(3U, mesh->mNumVertices);
+    ASSERT_EQ(1U, mesh->mNumBones);
+    EXPECT_EQ(0U, mesh->mBones[0]->mNumWeights);
+    for (unsigned int i = 0; i < mesh->mBones[0]->mNumWeights; ++i) {
+        EXPECT_LT(mesh->mBones[0]->mWeights[i].mVertexId, mesh->mNumVertices);
+    }
 }

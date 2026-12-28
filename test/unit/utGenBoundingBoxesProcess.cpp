@@ -45,9 +45,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 
 #include <array>
-#include <cmath>
 #include <cstdint>
 #include <limits>
+#include <vector>
 
 using namespace Assimp;
 
@@ -138,6 +138,38 @@ TEST_F(utGenBoundingBoxesProcess, ExecuteEmptyMeshTest) {
 
 namespace {
 
+class ScopedMeshVertices {
+public:
+    ScopedMeshVertices(aiMesh &mesh, unsigned int count) :
+            mMesh(mesh),
+            mSavedVertices(mesh.mVertices),
+            mSavedNumVertices(mesh.mNumVertices),
+            mVertices(count) {
+        mMesh.mVertices = mVertices.empty() ? nullptr : mVertices.data();
+        mMesh.mNumVertices = count;
+    }
+
+    ~ScopedMeshVertices() {
+        mMesh.mVertices = mSavedVertices;
+        mMesh.mNumVertices = mSavedNumVertices;
+    }
+
+    ScopedMeshVertices(const ScopedMeshVertices &) = delete;
+    ScopedMeshVertices &operator=(const ScopedMeshVertices &) = delete;
+    ScopedMeshVertices(ScopedMeshVertices &&) = delete;
+    ScopedMeshVertices &operator=(ScopedMeshVertices &&) = delete;
+
+    std::vector<aiVector3D> &vertices() {
+        return mVertices;
+    }
+
+private:
+    aiMesh &mMesh;
+    aiVector3D *mSavedVertices;
+    unsigned int mSavedNumVertices;
+    std::vector<aiVector3D> mVertices;
+};
+
 void setAxis(aiVector3D &v, unsigned int axis, ai_real val) {
     if (axis == 0) {
         v.x = val;
@@ -149,19 +181,20 @@ void setAxis(aiVector3D &v, unsigned int axis, ai_real val) {
 }
 
 void verifySingleExtremeVertex(GenBoundingBoxesProcess *process, aiScene *scene, aiMesh *mesh, unsigned int n, unsigned int axis, unsigned int pos) {
-    delete[] mesh->mVertices;
-    mesh->mNumVertices = n;
-    mesh->mVertices = new aiVector3D[n];
-    for (unsigned int i = 0; i < n; ++i) {
-        mesh->mVertices[i] = aiVector3D((ai_real)0, (ai_real)0, (ai_real)0);
+    if (n == 0u || pos >= n || axis >= 3u) {
+        ADD_FAILURE() << "Invalid parameters n=" << n << " axis=" << axis << " pos=" << pos;
+        return;
     }
-    setAxis(mesh->mVertices[pos], axis, (ai_real)-7);
+
+    ScopedMeshVertices scoped(*mesh, n);
+    std::vector<aiVector3D> &vertices = scoped.vertices();
+    setAxis(vertices[pos], axis, static_cast<ai_real>(-7));
     process->Execute(scene);
-    std::array<ai_real, 3> expectedMin = { (ai_real)0, (ai_real)0, (ai_real)0 };
-    std::array<ai_real, 3> expectedMax = { (ai_real)0, (ai_real)0, (ai_real)0 };
-    expectedMin[axis] = (ai_real)-7;
+    std::array<ai_real, 3> expectedMin = { static_cast<ai_real>(0), static_cast<ai_real>(0), static_cast<ai_real>(0) };
+    std::array<ai_real, 3> expectedMax = { static_cast<ai_real>(0), static_cast<ai_real>(0), static_cast<ai_real>(0) };
+    expectedMin[axis] = static_cast<ai_real>(-7);
     if (n == 1) {
-        expectedMax[axis] = (ai_real)-7;
+        expectedMax[axis] = static_cast<ai_real>(-7);
     }
     EXPECT_EQ(expectedMin[0], mesh->mAABB.mMin.x) << "min n=" << n << " axis=" << axis << " pos=" << pos;
     EXPECT_EQ(expectedMin[1], mesh->mAABB.mMin.y) << "min n=" << n << " axis=" << axis << " pos=" << pos;
@@ -170,10 +203,10 @@ void verifySingleExtremeVertex(GenBoundingBoxesProcess *process, aiScene *scene,
     EXPECT_EQ(expectedMax[1], mesh->mAABB.mMax.y) << "max n=" << n << " axis=" << axis << " pos=" << pos;
     EXPECT_EQ(expectedMax[2], mesh->mAABB.mMax.z) << "max n=" << n << " axis=" << axis << " pos=" << pos;
 
-    setAxis(mesh->mVertices[pos], axis, (ai_real)13);
+    setAxis(vertices[pos], axis, static_cast<ai_real>(13));
     process->Execute(scene);
-    expectedMin[axis] = (n == 1) ? (ai_real)13 : (ai_real)0;
-    expectedMax[axis] = (ai_real)13;
+    expectedMin[axis] = (n == 1) ? static_cast<ai_real>(13) : static_cast<ai_real>(0);
+    expectedMax[axis] = static_cast<ai_real>(13);
     EXPECT_EQ(expectedMin[0], mesh->mAABB.mMin.x) << "min2 n=" << n << " axis=" << axis << " pos=" << pos;
     EXPECT_EQ(expectedMin[1], mesh->mAABB.mMin.y) << "min2 n=" << n << " axis=" << axis << " pos=" << pos;
     EXPECT_EQ(expectedMin[2], mesh->mAABB.mMin.z) << "min2 n=" << n << " axis=" << axis << " pos=" << pos;
@@ -183,32 +216,37 @@ void verifySingleExtremeVertex(GenBoundingBoxesProcess *process, aiScene *scene,
 }
 
 void verifyNaNAndInfinity(GenBoundingBoxesProcess *process, aiScene *scene, aiMesh *mesh, unsigned int n) {
+    if (n < 12u) {
+        ADD_FAILURE() << "Expected at least 12 vertices, got " << n;
+        return;
+    }
+
     constexpr ai_real kMax = std::numeric_limits<ai_real>::max();
     constexpr ai_real kNan = std::numeric_limits<ai_real>::quiet_NaN();
     constexpr ai_real kInf = std::numeric_limits<ai_real>::infinity();
 
-    delete[] mesh->mVertices;
-    mesh->mNumVertices = n;
-    mesh->mVertices = new aiVector3D[n];
+    ScopedMeshVertices scoped(*mesh, n);
+    std::vector<aiVector3D> &vertices = scoped.vertices();
     for (unsigned int i = 0; i < n; ++i) {
-        mesh->mVertices[i] = aiVector3D((ai_real)i - (ai_real)5, (ai_real)i * (ai_real)2, -(ai_real)i);
+        vertices[i] = aiVector3D(static_cast<ai_real>(i) - static_cast<ai_real>(5), static_cast<ai_real>(i) * static_cast<ai_real>(2), -static_cast<ai_real>(i));
     }
     // Inject NaNs across SIMD and tail positions; they must be ignored.
-    mesh->mVertices[0].x = kNan;
-    mesh->mVertices[3].y = kNan;
-    mesh->mVertices[7].z = kNan;
-    mesh->mVertices[n - 2].x = kNan;
+    vertices[0].x = kNan;
+    vertices[3].y = kNan;
+    vertices[7].z = kNan;
+    vertices[n - 2].x = kNan;
+
     process->Execute(scene);
-    EXPECT_EQ((ai_real)-4, mesh->mAABB.mMin.x) << "n=" << n;
-    EXPECT_EQ((ai_real)0, mesh->mAABB.mMin.y) << "n=" << n;
-    EXPECT_EQ(-(ai_real)(n - 1), mesh->mAABB.mMin.z) << "n=" << n;
-    EXPECT_EQ((ai_real)(n - 1) - (ai_real)5, mesh->mAABB.mMax.x) << "n=" << n;
-    EXPECT_EQ((ai_real)(n - 1) * (ai_real)2, mesh->mAABB.mMax.y) << "n=" << n;
-    EXPECT_EQ((ai_real)0, mesh->mAABB.mMax.z) << "n=" << n;
+    EXPECT_EQ(static_cast<ai_real>(-4), mesh->mAABB.mMin.x) << "n=" << n;
+    EXPECT_EQ(static_cast<ai_real>(0), mesh->mAABB.mMin.y) << "n=" << n;
+    EXPECT_EQ(-static_cast<ai_real>(n - 1), mesh->mAABB.mMin.z) << "n=" << n;
+    EXPECT_EQ(static_cast<ai_real>(n - 1) - static_cast<ai_real>(5), mesh->mAABB.mMax.x) << "n=" << n;
+    EXPECT_EQ(static_cast<ai_real>(n - 1) * static_cast<ai_real>(2), mesh->mAABB.mMax.y) << "n=" << n;
+    EXPECT_EQ(static_cast<ai_real>(0), mesh->mAABB.mMax.z) << "n=" << n;
 
     // All-NaN mesh leaves initial +/-max sentinel bounds unchanged.
-    for (unsigned int i = 0; i < n; ++i) {
-        mesh->mVertices[i] = aiVector3D(kNan, kNan, kNan);
+    for (aiVector3D &v : vertices) {
+        v = aiVector3D(kNan, kNan, kNan);
     }
     process->Execute(scene);
     EXPECT_EQ(kMax, mesh->mAABB.mMin.x) << "n=" << n;
@@ -219,15 +257,15 @@ void verifyNaNAndInfinity(GenBoundingBoxesProcess *process, aiScene *scene, aiMe
     EXPECT_EQ(-kMax, mesh->mAABB.mMax.z) << "n=" << n;
 
     // Infinities expand bounds as expected.
-    mesh->mVertices[5] = aiVector3D(-kInf, kInf, (ai_real)1);
-    mesh->mVertices[n - 3] = aiVector3D(kInf, -kInf, (ai_real)-2);
+    vertices[5] = aiVector3D(-kInf, kInf, static_cast<ai_real>(1));
+    vertices[n - 3] = aiVector3D(kInf, -kInf, static_cast<ai_real>(-2));
     process->Execute(scene);
     EXPECT_EQ(-kInf, mesh->mAABB.mMin.x) << "n=" << n;
     EXPECT_EQ(-kInf, mesh->mAABB.mMin.y) << "n=" << n;
-    EXPECT_EQ((ai_real)-2, mesh->mAABB.mMin.z) << "n=" << n;
+    EXPECT_EQ(static_cast<ai_real>(-2), mesh->mAABB.mMin.z) << "n=" << n;
     EXPECT_EQ(kInf, mesh->mAABB.mMax.x) << "n=" << n;
     EXPECT_EQ(kInf, mesh->mAABB.mMax.y) << "n=" << n;
-    EXPECT_EQ((ai_real)1, mesh->mAABB.mMax.z) << "n=" << n;
+    EXPECT_EQ(static_cast<ai_real>(1), mesh->mAABB.mMax.z) << "n=" << n;
 }
 
 ai_real nextDeterministicCoord(uint32_t &state) {
@@ -262,15 +300,13 @@ TEST_F(utGenBoundingBoxesProcess, ExecuteRandomMatchesScalarReferenceTest) {
     constexpr ai_real kMax = std::numeric_limits<ai_real>::max();
     uint32_t state = 20261227u;
 
-    delete[] mMesh->mVertices;
-    mMesh->mNumVertices = kCount;
-    mMesh->mVertices = new aiVector3D[kCount];
-
+    ScopedMeshVertices scoped(*mMesh, kCount);
+    std::vector<aiVector3D> &vertices = scoped.vertices();
     aiVector3D refMin(kMax, kMax, kMax);
     aiVector3D refMax(-kMax, -kMax, -kMax);
     for (unsigned int i = 0; i < kCount; ++i) {
         const aiVector3D v(nextDeterministicCoord(state), nextDeterministicCoord(state), nextDeterministicCoord(state));
-        mMesh->mVertices[i] = v;
+        vertices[i] = v;
         if (v.x < refMin.x) refMin.x = v.x;
         if (v.y < refMin.y) refMin.y = v.y;
         if (v.z < refMin.z) refMin.z = v.z;

@@ -70,14 +70,16 @@ inline ai_real maxVal(ai_real value, ai_real current) {
     return value > current ? value : current;
 }
 
-inline void checkMeshScalarTail(const aiVector3D *vertices, unsigned int count, aiVector3D &min, aiVector3D &max) {
+inline void checkMeshScalarTail(const aiMesh &mesh, unsigned int start, aiVector3D &min, aiVector3D &max) {
+    const aiVector3D *vertices = mesh.mVertices;
+    const unsigned int count = mesh.mNumVertices;
     ai_real minX = min.x;
     ai_real minY = min.y;
     ai_real minZ = min.z;
     ai_real maxX = max.x;
     ai_real maxY = max.y;
     ai_real maxZ = max.z;
-    for (unsigned int i = 0; i < count; ++i) {
+    for (unsigned int i = start; i < count; ++i) {
         const aiVector3D &v = vertices[i];
         minX = minVal(v.x, minX);
         minY = minVal(v.y, minY);
@@ -95,13 +97,14 @@ inline void checkMeshScalarTail(const aiVector3D *vertices, unsigned int count, 
 }
 
 #if defined(ASSIMP_GENBB_HAS_AVX_DISPATCH)
-__attribute__((target("avx"))) unsigned int checkMeshAvxFloat(const aiVector3D *vertices, unsigned int n, aiVector3D &min, aiVector3D &max) {
+__attribute__((target("avx"))) unsigned int checkMeshAvxFloat(const aiMesh &mesh, aiVector3D &min, aiVector3D &max) {
     // Process 8 vertices (24 floats) per iteration using 3 unaligned 256-bit loads with zero shuffles.
     // v0: [x0 y0 z0 x1 y1 z1 x2 y2]
     // v1: [z2 x3 y3 z3 x4 y4 z4 x5]
     // v2: [y5 z5 x6 y6 z6 x7 y7 z7]
     // Operand order keeps the loaded value first so _mm256_min_ps/_mm256_max_ps preserve NaN accumulators.
-    const auto *p = reinterpret_cast<const float *>(vertices);
+    const unsigned int n = mesh.mNumVertices;
+    const aiVector3D *cur = mesh.mVertices;
     const float minX = min.x;
     const float minY = min.y;
     const float minZ = min.z;
@@ -116,10 +119,10 @@ __attribute__((target("avx"))) unsigned int checkMeshAvxFloat(const aiVector3D *
     __m256 max2 = _mm256_set_ps(maxZ, maxY, maxX, maxZ, maxY, maxX, maxZ, maxY);
 
     unsigned int i = 0;
-    for (; i + 8 <= n; i += 8, p += 24) {
-        const __m256 v0 = _mm256_loadu_ps(p);
-        const __m256 v1 = _mm256_loadu_ps(p + 8);
-        const __m256 v2 = _mm256_loadu_ps(p + 16);
+    for (; n - i >= 8; i += 8, cur += 8) {
+        const __m256 v0 = _mm256_setr_ps(cur[0].x, cur[0].y, cur[0].z, cur[1].x, cur[1].y, cur[1].z, cur[2].x, cur[2].y);
+        const __m256 v1 = _mm256_setr_ps(cur[2].z, cur[3].x, cur[3].y, cur[3].z, cur[4].x, cur[4].y, cur[4].z, cur[5].x);
+        const __m256 v2 = _mm256_setr_ps(cur[5].y, cur[5].z, cur[6].x, cur[6].y, cur[6].z, cur[7].x, cur[7].y, cur[7].z);
         min0 = _mm256_min_ps(v0, min0);
         max0 = _mm256_max_ps(v0, max0);
         min1 = _mm256_min_ps(v1, min1);
@@ -153,10 +156,11 @@ __attribute__((target("avx"))) unsigned int checkMeshAvxFloat(const aiVector3D *
 #endif // ASSIMP_GENBB_HAS_AVX_DISPATCH
 
 #if defined(ASSIMP_GENBB_HAS_SSE2) && !defined(ASSIMP_DOUBLE_PRECISION)
-unsigned int checkMeshSse2Float(const aiVector3D *vertices, unsigned int n, aiVector3D &min, aiVector3D &max) {
+unsigned int checkMeshSse2Float(const aiMesh &mesh, aiVector3D &min, aiVector3D &max) {
     // Process 4 vertices (12 floats) per 3 loads with zero shuffles (unrolled 2x for ILP).
     // v0: [x0 y0 z0 x1]   v1: [y1 z1 x2 y2]   v2: [z2 x3 y3 z3]
-    const auto *p = reinterpret_cast<const float *>(vertices);
+    const unsigned int n = mesh.mNumVertices;
+    const aiVector3D *cur = mesh.mVertices;
     const float minX = min.x;
     const float minY = min.y;
     const float minZ = min.z;
@@ -171,13 +175,13 @@ unsigned int checkMeshSse2Float(const aiVector3D *vertices, unsigned int n, aiVe
     __m128 max2 = _mm_set_ps(maxZ, maxY, maxX, maxZ);
 
     unsigned int i = 0;
-    for (; i + 8 <= n; i += 8, p += 24) {
-        const __m128 v0 = _mm_loadu_ps(p);
-        const __m128 v1 = _mm_loadu_ps(p + 4);
-        const __m128 v2 = _mm_loadu_ps(p + 8);
-        const __m128 v3 = _mm_loadu_ps(p + 12);
-        const __m128 v4 = _mm_loadu_ps(p + 16);
-        const __m128 v5 = _mm_loadu_ps(p + 20);
+    for (; n - i >= 8; i += 8, cur += 8) {
+        const __m128 v0 = _mm_setr_ps(cur[0].x, cur[0].y, cur[0].z, cur[1].x);
+        const __m128 v1 = _mm_setr_ps(cur[1].y, cur[1].z, cur[2].x, cur[2].y);
+        const __m128 v2 = _mm_setr_ps(cur[2].z, cur[3].x, cur[3].y, cur[3].z);
+        const __m128 v3 = _mm_setr_ps(cur[4].x, cur[4].y, cur[4].z, cur[5].x);
+        const __m128 v4 = _mm_setr_ps(cur[5].y, cur[5].z, cur[6].x, cur[6].y);
+        const __m128 v5 = _mm_setr_ps(cur[6].z, cur[7].x, cur[7].y, cur[7].z);
         min0 = _mm_min_ps(v0, min0);
         max0 = _mm_max_ps(v0, max0);
         min1 = _mm_min_ps(v1, min1);
@@ -191,10 +195,10 @@ unsigned int checkMeshSse2Float(const aiVector3D *vertices, unsigned int n, aiVe
         min2 = _mm_min_ps(v5, min2);
         max2 = _mm_max_ps(v5, max2);
     }
-    for (; i + 4 <= n; i += 4, p += 12) {
-        const __m128 v0 = _mm_loadu_ps(p);
-        const __m128 v1 = _mm_loadu_ps(p + 4);
-        const __m128 v2 = _mm_loadu_ps(p + 8);
+    for (; n - i >= 4; i += 4, cur += 4) {
+        const __m128 v0 = _mm_setr_ps(cur[0].x, cur[0].y, cur[0].z, cur[1].x);
+        const __m128 v1 = _mm_setr_ps(cur[1].y, cur[1].z, cur[2].x, cur[2].y);
+        const __m128 v2 = _mm_setr_ps(cur[2].z, cur[3].x, cur[3].y, cur[3].z);
         min0 = _mm_min_ps(v0, min0);
         max0 = _mm_max_ps(v0, max0);
         min1 = _mm_min_ps(v1, min1);
@@ -228,10 +232,11 @@ unsigned int checkMeshSse2Float(const aiVector3D *vertices, unsigned int n, aiVe
 #endif // ASSIMP_GENBB_HAS_SSE2 && !ASSIMP_DOUBLE_PRECISION
 
 #if defined(ASSIMP_GENBB_HAS_SSE2) && defined(ASSIMP_DOUBLE_PRECISION)
-unsigned int checkMeshSse2Double(const aiVector3D *vertices, unsigned int n, aiVector3D &min, aiVector3D &max) {
+unsigned int checkMeshSse2Double(const aiMesh &mesh, aiVector3D &min, aiVector3D &max) {
     // Process 2 vertices (6 doubles) per 3 loads with zero shuffles (unrolled 2x for ILP).
     // v0: [x0 y0]   v1: [z0 x1]   v2: [y1 z1]
-    const auto *p = reinterpret_cast<const double *>(vertices);
+    const unsigned int n = mesh.mNumVertices;
+    const aiVector3D *cur = mesh.mVertices;
     const double minX = min.x;
     const double minY = min.y;
     const double minZ = min.z;
@@ -246,13 +251,13 @@ unsigned int checkMeshSse2Double(const aiVector3D *vertices, unsigned int n, aiV
     __m128d max2 = _mm_set_pd(maxZ, maxY);
 
     unsigned int i = 0;
-    for (; i + 4 <= n; i += 4, p += 12) {
-        const __m128d v0 = _mm_loadu_pd(p);
-        const __m128d v1 = _mm_loadu_pd(p + 2);
-        const __m128d v2 = _mm_loadu_pd(p + 4);
-        const __m128d v3 = _mm_loadu_pd(p + 6);
-        const __m128d v4 = _mm_loadu_pd(p + 8);
-        const __m128d v5 = _mm_loadu_pd(p + 10);
+    for (; n - i >= 4; i += 4, cur += 4) {
+        const __m128d v0 = _mm_setr_pd(cur[0].x, cur[0].y);
+        const __m128d v1 = _mm_setr_pd(cur[0].z, cur[1].x);
+        const __m128d v2 = _mm_setr_pd(cur[1].y, cur[1].z);
+        const __m128d v3 = _mm_setr_pd(cur[2].x, cur[2].y);
+        const __m128d v4 = _mm_setr_pd(cur[2].z, cur[3].x);
+        const __m128d v5 = _mm_setr_pd(cur[3].y, cur[3].z);
         min0 = _mm_min_pd(v0, min0);
         max0 = _mm_max_pd(v0, max0);
         min1 = _mm_min_pd(v1, min1);
@@ -266,10 +271,10 @@ unsigned int checkMeshSse2Double(const aiVector3D *vertices, unsigned int n, aiV
         min2 = _mm_min_pd(v5, min2);
         max2 = _mm_max_pd(v5, max2);
     }
-    for (; i + 2 <= n; i += 2, p += 6) {
-        const __m128d v0 = _mm_loadu_pd(p);
-        const __m128d v1 = _mm_loadu_pd(p + 2);
-        const __m128d v2 = _mm_loadu_pd(p + 4);
+    for (; n - i >= 2; i += 2, cur += 2) {
+        const __m128d v0 = _mm_setr_pd(cur[0].x, cur[0].y);
+        const __m128d v1 = _mm_setr_pd(cur[0].z, cur[1].x);
+        const __m128d v2 = _mm_setr_pd(cur[1].y, cur[1].z);
         min0 = _mm_min_pd(v0, min0);
         max0 = _mm_max_pd(v0, max0);
         min1 = _mm_min_pd(v1, min1);
@@ -312,30 +317,29 @@ void checkMesh(aiMesh *mesh, aiVector3D &min, aiVector3D &max) {
     ai_assert(nullptr != mesh);
 
     const unsigned int numVertices = mesh->mNumVertices;
-    if (0 == numVertices) {
+    if (0 == numVertices || nullptr == mesh->mVertices) {
         return;
     }
 
     static_assert(sizeof(aiVector3D) == 3 * sizeof(ai_real), "aiVector3D must be tightly packed");
-    const aiVector3D *vertices = mesh->mVertices;
     unsigned int done = 0;
 
 #if defined(ASSIMP_GENBB_HAS_SSE2) && !defined(ASSIMP_DOUBLE_PRECISION)
 #if defined(ASSIMP_GENBB_HAS_AVX_DISPATCH)
     if (static const bool hasAvx = __builtin_cpu_supports("avx"); hasAvx && numVertices >= 128) {
-        done = checkMeshAvxFloat(vertices, numVertices, min, max);
+        done = checkMeshAvxFloat(*mesh, min, max);
     } else
 #endif
             if (numVertices >= 4) {
-        done = checkMeshSse2Float(vertices, numVertices, min, max);
+        done = checkMeshSse2Float(*mesh, min, max);
     }
 #elif defined(ASSIMP_GENBB_HAS_SSE2) && defined(ASSIMP_DOUBLE_PRECISION)
     if (numVertices >= 2) {
-        done = checkMeshSse2Double(vertices, numVertices, min, max);
+        done = checkMeshSse2Double(*mesh, min, max);
     }
 #endif
 
-    checkMeshScalarTail(vertices + done, numVertices - done, min, max);
+    checkMeshScalarTail(*mesh, done, min, max);
 }
 
 void GenBoundingBoxesProcess::Execute(aiScene *pScene) {

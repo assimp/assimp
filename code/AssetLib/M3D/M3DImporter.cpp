@@ -49,6 +49,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <assimp/DefaultIOSystem.h>
 #include <assimp/IOStreamBuffer.h>
+#include <assimp/StringUtils.h>
 #include <assimp/ai_assert.h>
 #include <assimp/importerdesc.h>
 #include <assimp/scene.h>
@@ -332,7 +333,7 @@ void M3DImporter::importTextures(const M3DWrapper &m3d) {
             /* if we have the texture loaded, set format hint and pcData too */
             tx->mWidth = t->w;
             tx->mHeight = t->h;
-            strncpy(tx->achFormatHint, formatHint[t->f - 1], 8);
+            ai_snprintf(tx->achFormatHint, HINTMAXTEXTURELEN, "%s", formatHint[t->f - 1]);
             if (tx->mWidth != 0 && tx->mHeight > UINT_MAX / tx->mWidth) {
                 throw DeadlyImportError("M3D: Texture dimensions are too large: ",
                         tx->mWidth, " x ", tx->mHeight);
@@ -743,8 +744,9 @@ void M3DImporter::populateMesh(const M3DWrapper &m3d, aiMesh *pMesh, std::vector
                         continue;
                     }
                     unsigned int s = m3d->vertex[vertexids->at(i)].skinid;
-                    if (s != M3D_UNDEF && s != M3D_INDEXMAX) {
+                    if (s != M3D_UNDEF && s != M3D_INDEXMAX && s < m3d->numskin) {
                         for (unsigned int k = 0; k < M3D_NUMBONE && m3d->skin[s].weight[k] > 0.0; k++) {
+                            if (m3d->skin[s].boneid[k] >= m3d->numbone) continue;
                             aiString name = aiString(std::string(m3d->bone[m3d->skin[s].boneid[k]].name));
                             for (j = 0; j < pMesh->mNumBones; j++) {
                                 if (pMesh->mBones[j]->mName == name) {

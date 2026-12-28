@@ -1298,16 +1298,28 @@ void LWOImporter::LoadLWO2Envelope(unsigned int length) {
                 break;
 
                 // precondition
-            case AI_LWO_PRE:
+            case AI_LWO_PRE: {
                 AI_LWO_VALIDATE_CHUNK_LENGTH(head.length, PRE, 2);
-                envelope.pre = (LWO::PrePostBehaviour)GetU2();
+                if (const uint16_t behaviour = GetU2(); behaviour > LWO::PrePostBehaviour_Linear) {
+                    ASSIMP_LOG_WARN("LWO: Unknown PRE behaviour, defaulting to constant");
+                    envelope.pre = LWO::PrePostBehaviour_Constant;
+                } else {
+                    envelope.pre = static_cast<LWO::PrePostBehaviour>(behaviour);
+                }
                 break;
+            }
 
                 // postcondition
-            case AI_LWO_POST:
+            case AI_LWO_POST: {
                 AI_LWO_VALIDATE_CHUNK_LENGTH(head.length, POST, 2);
-                envelope.post = (LWO::PrePostBehaviour)GetU2();
+                if (const uint16_t behaviour = GetU2(); behaviour > LWO::PrePostBehaviour_Linear) {
+                    ASSIMP_LOG_WARN("LWO: Unknown POST behaviour, defaulting to constant");
+                    envelope.post = LWO::PrePostBehaviour_Constant;
+                } else {
+                    envelope.post = static_cast<LWO::PrePostBehaviour>(behaviour);
+                }
                 break;
+            }
 
                 // keyframe
             case AI_LWO_KEY: {
@@ -1324,9 +1336,9 @@ void LWOImporter::LoadLWO2Envelope(unsigned int length) {
                 // interval interpolation
             case AI_LWO_SPAN: {
                 AI_LWO_VALIDATE_CHUNK_LENGTH(head.length, SPAN, 4);
-                if (envelope.keys.size() < 2)
+                if (envelope.keys.size() < 2) {
                     ASSIMP_LOG_WARN("LWO2: Unexpected SPAN chunk");
-                else {
+                } else {
                     LWO::Key &key = envelope.keys.back();
                     switch (GetU4()) {
                         case AI_LWO_STEP:
@@ -1380,8 +1392,9 @@ void LWOImporter::LoadLWO3Envelope(unsigned int length) {
         if (mFileBuffer + 8 >= end) break;
         LE_NCONST IFF::ChunkHeader head = IFF::LoadChunk(mFileBuffer);
 
-        if (mFileBuffer + head.length > end)
+        if (mFileBuffer + head.length > end) {
             throw DeadlyImportError("LWO3: Invalid envelope chunk length");
+        }
 
         uint8_t *const next = mFileBuffer + head.length;
         switch (head.type) {
@@ -1396,16 +1409,28 @@ void LWOImporter::LoadLWO3Envelope(unsigned int length) {
                 break;
 
                 // precondition
-            case AI_LWO_PRE:
+            case AI_LWO_PRE: {
                 AI_LWO_VALIDATE_CHUNK_LENGTH(head.length, PRE, 4);
-                envelope.pre = (LWO::PrePostBehaviour)GetU2();
+                if (const uint16_t behaviour = GetU2(); behaviour > LWO::PrePostBehaviour_Linear) {
+                    ASSIMP_LOG_WARN("LWO: Unknown PRE behaviour, defaulting to constant");
+                    envelope.pre = LWO::PrePostBehaviour_Constant;
+                } else {
+                    envelope.pre = static_cast<LWO::PrePostBehaviour>(behaviour);
+                }
                 break;
+            }
 
                 // postcondition
-            case AI_LWO_POST:
+            case AI_LWO_POST: {
                 AI_LWO_VALIDATE_CHUNK_LENGTH(head.length, POST, 4);
-                envelope.post = (LWO::PrePostBehaviour)GetU2();
+                if (const uint16_t behaviour = GetU2(); behaviour > LWO::PrePostBehaviour_Linear) {
+                    ASSIMP_LOG_WARN("LWO: Unknown POST behaviour, defaulting to constant");
+                    envelope.post = LWO::PrePostBehaviour_Constant;
+                } else {
+                    envelope.post = static_cast<LWO::PrePostBehaviour>(behaviour);
+                }
                 break;
+            }
 
                 // keyframe
             case AI_LWO_KEY: {
@@ -1422,9 +1447,9 @@ void LWOImporter::LoadLWO3Envelope(unsigned int length) {
                 // interval interpolation
             case AI_LWO_SPAN: {
                 AI_LWO_VALIDATE_CHUNK_LENGTH(head.length, SPAN, 6);
-                if (envelope.keys.size() < 2)
+                if (envelope.keys.size() < 2) {
                     ASSIMP_LOG_WARN("LWO3: Unexpected SPAN chunk");
-                else {
+                } else {
                     LWO::Key &key = envelope.keys.back();
                     switch (GetU4()) {
                         case AI_LWO_STEP:

@@ -81,13 +81,6 @@ static constexpr aiImporterDesc desc = {
 
 // #define DEBUG_B3D
 
-template <typename T>
-void DeleteAllBarePointers(std::vector<T> &x) {
-    for (auto p : x) {
-        delete p;
-    }
-}
-
 // ------------------------------------------------------------------------------------------------
 bool B3DImporter::CanRead(const std::string &pFile, IOSystem * /*pIOHandler*/, bool /*checkSig*/) const {
     size_t pos = pFile.find_last_of('.');
@@ -515,7 +508,7 @@ void B3DImporter::ReadANIM() {
 }
 
 // ------------------------------------------------------------------------------------------------
-aiNode *B3DImporter::ReadNODE(aiNode *parent) {
+std::unique_ptr<aiNode> B3DImporter::ReadNODE(aiNode *parent, std::vector<aiNode *> &nodes) {
 
     string name = ReadString();
     aiVector3D t = ReadVec3();
@@ -530,17 +523,17 @@ aiNode *B3DImporter::ReadNODE(aiNode *parent) {
 
     aiMatrix4x4 tform = trans * rot * scale;
 
-    int nodeid = static_cast<int>(mNodes.size());
+    int nodeid = static_cast<int>(nodes.size());
 
-    auto *node = new aiNode(name);
-    mNodes.push_back(node);
+    std::unique_ptr<aiNode> node(new aiNode(name));
+    nodes.push_back(node.get());
 
     node->mParent = parent;
     node->mTransformation = tform;
 
     std::unique_ptr<aiNodeAnim> nodeAnim;
     vector<unsigned> meshes;
-    vector<aiNode *> children;
+    vector<std::unique_ptr<aiNode>> children;
     AnimKeys keys;
 
     while (ChunkSize()) {
@@ -562,8 +555,7 @@ aiNode *B3DImporter::ReadNODE(aiNode *parent) {
             }
             ReadKEYS(keys);
         } else if (chunk == "NODE") {
-            aiNode *child = ReadNODE(node);
-            children.push_back(child);
+            children.emplace_back(ReadNODE(node.get(), nodes));
         }
         ExitChunk();
     }
@@ -591,7 +583,7 @@ aiNode *B3DImporter::ReadNODE(aiNode *parent) {
     node->mMeshes = to_array(meshes);
 
     node->mNumChildren = static_cast<unsigned int>(children.size());
-    node->mChildren = to_array(children);
+    node->mChildren = unique_to_array(children);
 
     return node;
 }
@@ -607,12 +599,12 @@ void B3DImporter::ReadBB3D(aiScene *scene) {
 
     mMeshes.clear();
 
-    DeleteAllBarePointers(mNodes);
-    mNodes.clear();
-
     mNodeAnims.clear();
 
     mAnimations.clear();
+
+    std::unique_ptr<aiNode> root;
+    std::vector<aiNode *> nodes;
 
     string t = ReadChunk();
     if (t == "BB3D") {
@@ -631,14 +623,17 @@ void B3DImporter::ReadBB3D(aiScene *scene) {
             } else if (chunk == "BRUS") {
                 ReadBRUS();
             } else if (chunk == "NODE") {
-                ReadNODE(nullptr);
+                if (root) {
+                    Fail("Multiple top-level NODE chunks");
+                }
+                root = ReadNODE(nullptr, nodes);
             }
             ExitChunk();
         }
     }
     ExitChunk();
 
-    if (mNodes.empty()) {
+    if (!root) {
         Fail("No nodes");
     }
 
@@ -647,8 +642,8 @@ void B3DImporter::ReadBB3D(aiScene *scene) {
     }
 
     // Fix nodes/meshes/bones
-    for (size_t i = 0; i < mNodes.size(); ++i) {
-        aiNode *node = mNodes[i];
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        aiNode *node = nodes[i];
 
         for (size_t j = 0; j < node->mNumMeshes; ++j) {
             aiMesh *mesh = mMeshes[node->mMeshes[j]].get();
@@ -666,7 +661,7 @@ void B3DImporter::ReadBB3D(aiScene *scene) {
 
             aiFace *face = mesh->mFaces;
 
-            vector<vector<aiVertexWeight>> vweights(mNodes.size());
+            vector<vector<aiVertexWeight>> vweights(nodes.size());
 
             for (int vertIdx = 0; vertIdx < n_verts; vertIdx += 3) {
                 for (int faceIndex = 0; faceIndex < 3; ++faceIndex) {
@@ -702,7 +697,7 @@ void B3DImporter::ReadBB3D(aiScene *scene) {
                 aiBone *bone = new aiBone;
                 bones.push_back(bone);
 
-                aiNode *bnode = mNodes[weightIndx];
+                aiNode *bnode = nodes[weightIndx];
 
                 bone->mName = bnode->mName;
                 bone->mNumWeights = static_cast<unsigned int>(weights.size());
@@ -721,8 +716,7 @@ void B3DImporter::ReadBB3D(aiScene *scene) {
     }
 
     // nodes
-    scene->mRootNode = mNodes[0];
-    mNodes.clear(); // node ownership now belongs to scene
+    scene->mRootNode = root.release();
 
     // material
     if (!mMaterials.size()) {

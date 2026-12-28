@@ -120,7 +120,7 @@ private:
     void ReadKEYS( AnimKeys& keys );
     void ReadANIM();
 
-    aiNode *ReadNODE( aiNode *parent );
+    std::unique_ptr<aiNode> ReadNODE(aiNode *parent, std::vector<aiNode *> &nodes);
 
     void ReadBB3D( aiScene *scene );
 
@@ -136,7 +136,6 @@ private:
     int mTcsize;
     std::vector<Vertex> mVertices;
 
-    std::vector<aiNode*> mNodes;
     std::vector<std::unique_ptr<aiMesh> > mMeshes;
     std::vector<std::unique_ptr<aiNodeAnim> > mNodeAnims;
     std::vector<std::unique_ptr<aiAnimation> > mAnimations;

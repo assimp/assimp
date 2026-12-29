@@ -60,6 +60,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 // Header files, standard library.
 #include <array>
+#include <cstring>
 #include <ctime> // localtime, tm_*
 #include <map>
 #include <memory> // shared_ptr
@@ -1399,7 +1400,12 @@ void FBXExporter::WriteObjects () {
           uv.BeginChildren(outstream, binary, indent);
           indent = 3;
           FBX::Node::WritePropertyNode("Version", int32_t(101), outstream, binary, indent);
-          FBX::Node::WritePropertyNode("Name", uvNames[uvi] ? uvNames[uvi]->C_Str() : "", outstream, binary, indent);
+          const char *uvName = uvNames[uvi] ? uvNames[uvi]->C_Str() : "";
+          if (!binary && std::strchr(uvName, '"') != nullptr) {
+              ASSIMP_LOG_WARN("Cannot write a double quote in an ASCII FBX string. Omitting the name of UV channel ", uvi, ".");
+              uvName = "";
+          }
+          FBX::Node::WritePropertyNode("Name", uvName, outstream, binary, indent);
           FBX::Node::WritePropertyNode("MappingInformationType", "ByPolygonVertex", outstream, binary, indent);
           FBX::Node::WritePropertyNode("ReferenceInformationType", "IndexToDirect", outstream, binary, indent);
           FBX::Node::WritePropertyNode("UV", uv_data[uvi], outstream, binary, indent);

@@ -83,10 +83,10 @@ static constexpr aiImporterDesc desc = {
 // ------------------------------------------------------------------------------------------------
 // Ugly stuff ... nevermind
 #define _AI_MDL7_ACCESS(_data, _index, _limit, _type) \
-    (*((const _type *)(((const char *)_data) + _index * _limit)))
+    (*((const _type *)(((const char *)_data) + static_cast<size_t>(_index) * (_limit))))
 
 #define _AI_MDL7_ACCESS_PTR(_data, _index, _limit, _type) \
-    ((BE_NCONST _type *)(((const char *)_data) + _index * _limit))
+    ((BE_NCONST _type *)(((const char *)_data) + static_cast<size_t>(_index) * (_limit)))
 
 #define _AI_MDL7_ACCESS_VERT(_data, _index, _limit) \
     _AI_MDL7_ACCESS(_data, _index, _limit, MDL::Vertex_MDL7)

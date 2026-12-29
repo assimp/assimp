@@ -114,7 +114,7 @@ TEST_F(utHMPImportExport, rejectsTruncatedHMPWithHugeVertexCount) {
         header->ftrisize_x = 1.0f;
         header->ftrisize_y = 1.0f;
         header->fnumverts_x = 1.0f;
-        header->numverts = 2147483520;
+        header->numverts = 16777216;
         header->numframes = 1;
 
         Assimp::Importer importer;

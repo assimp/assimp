@@ -1472,8 +1472,10 @@ void MDLImporter::InternReadFile_3DGS_MDL7() {
     // load all bones (they are shared by all groups, so
     // we'll need to add them to all groups/meshes later)
     // apcBonesOut is a list of all bones or nullptr if they could not been loaded
+    // bone indices are 16 bit, 0xffff is reserved for "no parent"
     size_t bone_table_size = 0;
-    if (!checkedMultiply(static_cast<size_t>(pcHeader->bones_num),
+    if (pcHeader->bones_num > 0xffff ||
+            !checkedMultiply(static_cast<size_t>(pcHeader->bones_num),
                 static_cast<size_t>(pcHeader->bone_stc_size), bone_table_size) ||
             bone_table_size > static_cast<size_t>(file_end - szCurrent)) {
         throw DeadlyImportError("[3DGS MDL7] Invalid bone count");

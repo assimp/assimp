@@ -186,4 +186,32 @@ TEST_F(utMDLImporter, MDL7BoneHierarchyNoOOB) {
     EXPECT_EQ(skeleton, skeleton->mChildren[0]->mParent);
     EXPECT_EQ(skeleton->mChildren[0], skeleton->mChildren[0]->mChildren[0]->mParent);
 }
+
+// Bone indices are 16 bit and 0xffff means "no parent". With 65536 bones the last
+// bone has index 0xffff, so it was attached to itself until the stack overflowed.
+TEST_F(utMDLImporter, MDL7BoneCountCollidingWithRootMarkerRejected) {
+    constexpr size_t kHeaderSize = 48;
+    constexpr size_t kBoneSize = 16; // AI_MDL7_BONE_STRUCT_SIZE__NAME_IS_NOT_THERE
+    constexpr size_t kGroupSize = 44;
+    constexpr size_t kNumBones = 0x10000;
+
+    // all bones but the last one are children of bone 0
+    std::vector<uint8_t> buf(kHeaderSize + kNumBones * kBoneSize + kGroupSize, 0);
+    std::memcpy(buf.data(), "MDL7", 4);
+    buf[4] = 7;          // version
+    buf[10] = 1;         // bones_num = 0x00010000
+    buf[12] = 1;         // groups_num
+    buf[28] = kBoneSize; // bone_stc_size
+    buf[30] = 28;        // skin_stc_size
+    buf[32] = 16;        // colorvalue_stc_size
+    buf[36] = 8;         // skinpoint_stc_size
+    const size_t lastBone = kHeaderSize + (kNumBones - 1) * kBoneSize;
+    buf[lastBone] = buf[lastBone + 1] = 0xFF;
+    buf[lastBone + kBoneSize] = 1;              // typ = triangle mesh
+    buf[lastBone + kBoneSize + 4] = kGroupSize; // groupdata_size
+
+    Assimp::Importer importer;
+    EXPECT_EQ(nullptr, importer.ReadFileFromMemory(buf.data(), buf.size(), 0, "mdl"));
+    EXPECT_STREQ("[3DGS MDL7] Invalid bone count", importer.GetErrorString());
+}
 #endif // ASSIMP_BUILD_NO_MDL_IMPORTER

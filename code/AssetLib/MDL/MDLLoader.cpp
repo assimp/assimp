@@ -1782,6 +1782,7 @@ void MDLImporter::InternReadFile_3DGS_MDL7() {
         aiNode *const pc = pScene->mRootNode->mChildren[pScene->mRootNode->mNumChildren - 1] = new aiNode();
 
         pc->mName.Set("<skeleton_root>");
+        pc->mParent = pScene->mRootNode;
 
         // add bones to the nodegraph
         AddBonesToNodeGraph_3DGS_MDL7((const Assimp::MDL::IntBone_MDL7 **)
@@ -1893,6 +1894,7 @@ void MDLImporter::AddBonesToNodeGraph_3DGS_MDL7(const MDL::IntBone_MDL7 **apcBon
 
         aiNode *pcNode = pcParent->mChildren[qq++] = new aiNode();
         pcNode->mName = aiString(pcBone->mName);
+        pcNode->mParent = pcParent;
 
         AddBonesToNodeGraph_3DGS_MDL7(apcBones, pcNode, static_cast<uint16_t>(i));
     }

@@ -180,5 +180,10 @@ TEST_F(utMDLImporter, MDL7BoneHierarchyNoOOB) {
     EXPECT_STREQ("root", skeleton->mChildren[0]->mName.C_Str());
     ASSERT_EQ(1u, skeleton->mChildren[0]->mNumChildren);
     EXPECT_STREQ("child", skeleton->mChildren[0]->mChildren[0]->mName.C_Str());
+
+    // every node has to point back to its parent
+    EXPECT_EQ(scene->mRootNode, skeleton->mParent);
+    EXPECT_EQ(skeleton, skeleton->mChildren[0]->mParent);
+    EXPECT_EQ(skeleton->mChildren[0], skeleton->mChildren[0]->mChildren[0]->mParent);
 }
 #endif // ASSIMP_BUILD_NO_MDL_IMPORTER

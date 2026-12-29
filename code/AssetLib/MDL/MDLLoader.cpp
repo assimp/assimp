@@ -1659,11 +1659,14 @@ void MDLImporter::InternReadFile_3DGS_MDL7() {
         }
         groupInfo.pcGroupVerts = (BE_NCONST MDL::Vertex_MDL7 *)szCurrent;
         for (int i = 0; i < groupInfo.pcGroup->numverts; ++i) {
-            AI_SWAP4(groupInfo.pcGroupVerts[i].x);
-            AI_SWAP4(groupInfo.pcGroupVerts[i].y);
-            AI_SWAP4(groupInfo.pcGroupVerts[i].z);
+            // the size of a vertex record in the file may differ from sizeof(Vertex_MDL7)
+            [[maybe_unused]] BE_NCONST MDL::Vertex_MDL7 *const pcVert = _AI_MDL7_ACCESS_PTR(groupInfo.pcGroupVerts, i,
+                    pcHeader->mainvertex_stc_size, MDL::Vertex_MDL7);
+            AI_SWAP4(pcVert->x);
+            AI_SWAP4(pcVert->y);
+            AI_SWAP4(pcVert->z);
 
-            AI_SWAP2(groupInfo.pcGroupVerts[i].vertindex);
+            AI_SWAP2(pcVert->vertindex);
             //We can not swap the normal information now as we don't know which of the two kinds it is
         }
         szCurrent += vertex_table_size;

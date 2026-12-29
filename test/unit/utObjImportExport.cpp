@@ -582,3 +582,29 @@ TEST_F(utObjImportExport, scientific_notation_underflow_and_zero_mantissa) {
     EXPECT_FLOAT_EQ(0.0f, mesh->mVertices[4].x);
 #endif
 }
+
+TEST_F(utObjImportExport, many_materials_keep_their_indices) {
+    // Material lookup used to scan the whole material list for every
+    // usemtl line, making import quadratic in the number of materials.
+    // The indexed lookup must keep assigning the same indices, including
+    // when an earlier material is selected again at the end.
+    std::string obj = "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+    constexpr int NumMaterials = 2000;
+    for (int i = 0; i < NumMaterials; ++i) {
+        obj += "usemtl material_" + std::to_string(i) + "\n";
+    }
+    obj += "f 1 2 3\n";
+    // Selecting the earliest material again must still resolve to its
+    // original index after all later materials were added.
+    obj += "usemtl material_0\n";
+    obj += "f 1 2 3\n";
+
+    Assimp::Importer myImporter;
+    const aiScene *scene = myImporter.ReadFileFromMemory(obj.data(), obj.size(), 0);
+    ASSERT_NE(nullptr, scene);
+    // The default material plus one material per usemtl line.
+    EXPECT_EQ(static_cast<unsigned int>(NumMaterials + 1), scene->mNumMaterials);
+    ASSERT_EQ(2U, scene->mNumMeshes);
+    EXPECT_EQ(static_cast<unsigned int>(NumMaterials), scene->mMeshes[0]->mMaterialIndex);
+    EXPECT_EQ(1U, scene->mMeshes[1]->mMaterialIndex);
+}

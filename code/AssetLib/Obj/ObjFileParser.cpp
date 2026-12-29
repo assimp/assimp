@@ -889,12 +889,16 @@ int ObjFileParser::getMaterialIndex(std::string_view strMaterialName) {
     if (strMaterialName.empty()) {
         return mat_index;
     }
-    for (size_t index = 0; index < mModel->mMaterialLib.size(); ++index) {
-        // Compare string_view with std::string in mMaterialLib
-        if (strMaterialName == std::string_view(mModel->mMaterialLib[index])) {
-            mat_index = (int)index;
-            break;
-        }
+    // Index any materials appended since the last lookup. emplace keeps the
+    // first index for duplicate names, matching the previous linear scan.
+    for (size_t index = mModel->mMaterialIndexSynced; index < mModel->mMaterialLib.size(); ++index) {
+        mModel->mMaterialIndexMap.emplace(mModel->mMaterialLib[index], index);
+    }
+    mModel->mMaterialIndexSynced = mModel->mMaterialLib.size();
+
+    const auto it = mModel->mMaterialIndexMap.find(std::string(strMaterialName));
+    if (it != mModel->mMaterialIndexMap.end()) {
+        mat_index = (int)it->second;
     }
     return mat_index;
 }

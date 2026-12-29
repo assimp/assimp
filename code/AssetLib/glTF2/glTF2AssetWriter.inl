@@ -943,6 +943,7 @@ namespace glTF2 {
         jsonChunk.chunkLength = jsonChunkLength;
         jsonChunk.chunkType = ChunkType_JSON;
         AI_SWAP4(jsonChunk.chunkLength);
+        AI_SWAP4(jsonChunk.chunkType);
 
         outfile->Seek(sizeof(GLB_Header), aiOrigin_SET);
         if (outfile->Write(&jsonChunk, 1, sizeof(GLB_Chunk)) != sizeof(GLB_Chunk)) {
@@ -971,8 +972,9 @@ namespace glTF2 {
             binaryChunk.chunkLength = binaryChunkLength;
             binaryChunk.chunkType = ChunkType_BIN;
             AI_SWAP4(binaryChunk.chunkLength);
+            AI_SWAP4(binaryChunk.chunkType);
 
-            size_t bodyOffset = sizeof(GLB_Header) + sizeof(GLB_Chunk) + jsonChunk.chunkLength;
+            size_t bodyOffset = sizeof(GLB_Header) + sizeof(GLB_Chunk) + jsonChunkLength;
             outfile->Seek(bodyOffset, aiOrigin_SET);
             if (outfile->Write(&binaryChunk, 1, sizeof(GLB_Chunk)) != sizeof(GLB_Chunk)) {
                 throw DeadlyExportError("Failed to write body data header!");

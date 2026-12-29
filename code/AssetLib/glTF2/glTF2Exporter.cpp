@@ -1135,36 +1135,21 @@ void ExportSkin(Asset &mAsset, const aiMesh *aimesh, Ref<Mesh> &meshRef, Ref<Buf
         }
     }
 
+    std::vector<unsigned short> jointIndices(NumVerts * 4);
     for (size_t idx_group = 0; idx_group < numGroups; ++idx_group) {
         Mesh::Primitive &p = meshRef->primitives.back();
+        const vec4 *srcJoints = vertexJointData + idx_group * NumVerts;
+        for (size_t i = 0; i < NumVerts; ++i) {
+            for (size_t j = 0; j < 4; ++j) {
+                jointIndices[i * 4 + j] = static_cast<unsigned short>(srcJoints[i][j]);
+            }
+        }
         Ref<Accessor> vertexJointAccessor = ExportData(
             mAsset, skinRef->id, bufferRef, aimesh->mNumVertices,
-            vertexJointData + idx_group * NumVerts,
-            AttribType::VEC4, AttribType::VEC4, ComponentType_FLOAT);
+            jointIndices.data(),
+            AttribType::VEC4, AttribType::VEC4, ComponentType_UNSIGNED_SHORT);
         if (vertexJointAccessor) {
-            size_t offset = vertexJointAccessor->bufferView->byteOffset;
-            size_t bytesLen = vertexJointAccessor->bufferView->byteLength;
-            unsigned int s_bytesPerComp =
-                ComponentTypeSize(ComponentType_UNSIGNED_SHORT);
-            unsigned int bytesPerComp =
-                ComponentTypeSize(vertexJointAccessor->componentType);
-            size_t s_bytesLen = bytesLen * s_bytesPerComp / bytesPerComp;
-            Ref<Buffer> buf = vertexJointAccessor->bufferView->buffer;
-            uint8_t *arrys = new uint8_t[bytesLen];
-            unsigned int i = 0;
-            for (unsigned int j = 0; j < bytesLen; j += bytesPerComp) {
-                size_t len_p = offset + j;
-                float f_value = *(float *)&buf->GetPointer()[len_p];
-                unsigned short c = static_cast<unsigned short>(f_value);
-                memcpy(&arrys[i * s_bytesPerComp], &c, s_bytesPerComp);
-                ++i;
-            }
-            buf->ReplaceData_joint(offset, bytesLen, arrys, bytesLen);
-            vertexJointAccessor->componentType = ComponentType_UNSIGNED_SHORT;
-            vertexJointAccessor->bufferView->byteLength = s_bytesLen;
-
             p.attributes.joint.push_back(vertexJointAccessor);
-            delete[] arrys;
         }
         Ref<Accessor> vertexWeightAccessor = ExportData(
             mAsset, skinRef->id, bufferRef, aimesh->mNumVertices,

@@ -1403,3 +1403,52 @@ TEST_F(utglTF2ImportExport, importMalformedNodeScaleIsRejected) {
     EXPECT_FLOAT_EQ(1.0f, scaling.y);
     EXPECT_FLOAT_EQ(1.0f, scaling.z);
 }
+
+TEST_F(utglTF2ImportExport, importglTF2LittleEndianBufferData) {
+    // LE buffer: 3x VEC3 float, 3x u16 indices, sparse u16 index + VEC3 patch, identity MAT4.
+    const char *gltf = R"({
+        "asset":{"version":"2.0"},
+        "scene":0,"scenes":[{"nodes":[0]}],
+        "nodes":[{"mesh":0,"skin":0},{"name":"Joint0"}],
+        "skins":[{"joints":[1],"inverseBindMatrices":2}],
+        "meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],
+        "buffers":[{"byteLength":124,"uri":"data:application/octet-stream;base64,)"
+                       R"(AADAPwAAEMAAAEBAAADGQgAAxkIAAMZCAAAAQAAAAAAAAIC/AAABAAIAAAAB)"
+                       R"(AAAAAACAQAAAoEAAAMBAAACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAA)"
+                       R"(AAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPw=="}],
+        "bufferViews":[
+            {"buffer":0,"byteOffset":0,"byteLength":36},
+            {"buffer":0,"byteOffset":36,"byteLength":6},
+            {"buffer":0,"byteOffset":44,"byteLength":2},
+            {"buffer":0,"byteOffset":48,"byteLength":12},
+            {"buffer":0,"byteOffset":60,"byteLength":64}
+        ],
+        "accessors":[
+            {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3",
+             "min":[1.5,-2.25,-1.0],"max":[4.0,5.0,6.0],
+             "sparse":{"count":1,"indices":{"bufferView":2,"componentType":5123},"values":{"bufferView":3}}},
+            {"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},
+            {"bufferView":4,"componentType":5126,"count":1,"type":"MAT4"}
+        ]
+    })";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(gltf, strlen(gltf), 0, "gltf");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMeshes);
+
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(3u, mesh->mNumVertices);
+    ASSERT_EQ(1u, mesh->mNumFaces);
+    ASSERT_EQ(3u, mesh->mFaces[0].mNumIndices);
+    EXPECT_EQ(0u, mesh->mFaces[0].mIndices[0]);
+    EXPECT_EQ(1u, mesh->mFaces[0].mIndices[1]);
+    EXPECT_EQ(2u, mesh->mFaces[0].mIndices[2]);
+
+    const aiVector3D expected[3] = { { 1.5f, -2.25f, 3.0f }, { 4.0f, 5.0f, 6.0f }, { 2.0f, 0.0f, -1.0f } };
+    for (unsigned int i = 0; i < 3; ++i) {
+        EXPECT_FLOAT_EQ(expected[i].x, mesh->mVertices[i].x);
+        EXPECT_FLOAT_EQ(expected[i].y, mesh->mVertices[i].y);
+        EXPECT_FLOAT_EQ(expected[i].z, mesh->mVertices[i].z);
+    }
+}

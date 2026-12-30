@@ -236,7 +236,8 @@ void XFileImporter::CreateMeshes(aiScene *pScene, aiNode *pNode, const std::vect
             unsigned int numVertices = 0;
             if (!sourceMesh->mFaceMaterials.empty()) {
                 // if there is a per-face material defined, select the faces with the corresponding material
-                for (unsigned int c = 0; c < sourceMesh->mFaceMaterials.size(); ++c) {
+                const size_t faceCount = std::min(sourceMesh->mFaceMaterials.size(), sourceMesh->mPosFaces.size());
+                for (unsigned int c = 0; c < faceCount; ++c) {
                     if (sourceMesh->mFaceMaterials[c] == b) {
                         faces.push_back(c);
                         numVertices += (unsigned int)sourceMesh->mPosFaces[c].mIndices.size();
@@ -323,7 +324,7 @@ void XFileImporter::CreateMeshes(aiScene *pScene, aiNode *pNode, const std::vect
                     mesh->mVertices[newIndex] = sourceMesh->mPositions[pf.mIndices[d]];
                     // Normal, if present
                     if (mesh->HasNormals()) {
-                        if (sourceMesh->mNormFaces[f].mIndices.size() > d) {
+                        if (f < sourceMesh->mNormFaces.size() && sourceMesh->mNormFaces[f].mIndices.size() > d) {
                             const size_t idx(sourceMesh->mNormFaces[f].mIndices[d]);
                             if (idx < sourceMesh->mNormals.size()) {
                                 mesh->mNormals[newIndex] = sourceMesh->mNormals[idx];
@@ -343,7 +344,9 @@ void XFileImporter::CreateMeshes(aiScene *pScene, aiNode *pNode, const std::vect
                     // vertex color sets
                     for (unsigned int e = 0; e < AI_MAX_NUMBER_OF_COLOR_SETS; ++e) {
                         if (mesh->HasVertexColors(e)) {
-                            mesh->mColors[e][newIndex] = sourceMesh->mColors[e][pf.mIndices[d]];
+                            if (pf.mIndices[d] < sourceMesh->mColors[e].size()) {
+                                mesh->mColors[e][newIndex] = sourceMesh->mColors[e][pf.mIndices[d]];
+                            }
                         }
                     }
 

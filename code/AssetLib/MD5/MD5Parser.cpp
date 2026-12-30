@@ -304,16 +304,18 @@ inline bool AI_MD5_PARSE_STRING(const char **sz, const char *bufferEnd, aiString
 // parse a string, enclosed in quotation marks
 inline void AI_MD5_PARSE_STRING_IN_QUOTATION(const char **sz, const char *bufferEnd, aiString &out) {
     out.length = 0u;
-    while (('\"' != **sz && '\0' != **sz) && *sz != bufferEnd) {
+    // check the end of the buffer before dereferencing, otherwise a string
+    // running into the end of the section is read out of bounds
+    while (*sz != bufferEnd && ('\"' != **sz && '\0' != **sz)) {
         ++*sz;
     }
-    if ('\0' != **sz) {
+    if (*sz != bufferEnd && '\0' != **sz) {
         const char *szStart = ++(*sz);
 
-        while (('\"' != **sz && '\0' != **sz) && *sz != bufferEnd) {
+        while (*sz != bufferEnd && ('\"' != **sz && '\0' != **sz)) {
             ++*sz;
         }
-        if ('\0' != **sz) {
+        if (*sz != bufferEnd && '\0' != **sz) {
             const char *szEnd = *sz;
             ++*sz;
             out.length = (ai_uint32)(szEnd - szStart);

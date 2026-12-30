@@ -239,7 +239,7 @@ namespace pmx
 			this->skinning = mmd::make_unique<PmxVertexSkinningQDEF>();
 			break;
 		default:
-			throw "invalid skinning type";
+			throw DeadlyImportError("MMD: invalid skinning type");
 		}
 		this->skinning->Read(stream, setting);
 		stream->read((char*) &this->edge, sizeof(float));

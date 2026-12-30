@@ -1243,7 +1243,7 @@ void IRRImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IOSy
     // Find the scene root from document root.
     const pugi::xml_node &sceneRoot = documentRoot.child("irr_scene");
     if (!sceneRoot) {
-        throw new DeadlyImportError("IRR: <irr_scene> not found in file");
+        throw DeadlyImportError("IRR: <irr_scene> not found in file");
     }
     for (pugi::xml_node &child : sceneRoot.children()) {
         // XML elements are either nodes, animators, attributes, or materials

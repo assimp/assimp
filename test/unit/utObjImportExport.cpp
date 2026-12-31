@@ -46,6 +46,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/Exporter.hpp>
 #include <assimp/Importer.hpp>
+#include <sstream>
 
 using namespace Assimp;
 
@@ -224,6 +225,30 @@ TEST_F(utObjImportExport, importObjFromFileTest) {
 
 TEST_F(utObjImportExport, exportObjFromFileTest) {
     EXPECT_TRUE(exporterTest());
+}
+
+TEST_F(utObjImportExport, exportFaceIndexFormats) {
+    const std::string vertices =
+            "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+            "vt 0 0\nvt 1 0\nvt 0 1\n"
+            "vn 0 0 1\n";
+    for (const char *indices : { "1 2 3", "1/1 2/2 3/3", "1//1 2//1 3//1", "1/1/1 2/2/1 3/3/1" }) {
+        SCOPED_TRACE(indices);
+        const std::string input = vertices + "f " + indices + "\n";
+        const aiScene *scene = m_im->ReadFileFromMemory(input.data(), input.size(), 0, "obj");
+        ASSERT_NE(nullptr, scene) << m_im->GetErrorString();
+
+        Assimp::Exporter exporter;
+        const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "obj");
+        ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+        const std::string output(static_cast<const char *>(blob->data), blob->size);
+        const auto face = output.find("\nf ");
+        ASSERT_NE(std::string::npos, face);
+        std::istringstream refs(output.substr(face + 2));
+        std::string a, b, c;
+        ASSERT_TRUE(refs >> a >> b >> c);
+        EXPECT_EQ(indices, a + " " + b + " " + c);
+    }
 }
 
 #endif // ASSIMP_BUILD_NO_EXPORT

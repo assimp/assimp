@@ -316,7 +316,7 @@ void ObjExporter::WriteGeometryFile(bool noMtl, bool merge_identical_vertices) {
                 mOutput << ' ' << fv.vp;
 
                 if (f.kind != 'p') {
-                    if (fv.vt || f.kind == 'f') {
+                    if (fv.vt || (f.kind == 'f' && fv.vn)) {
                         mOutput << '/';
                     }
                     if (fv.vt) {

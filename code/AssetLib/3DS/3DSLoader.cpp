@@ -49,10 +49,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "3DSLoader.h"
 #include <assimp/StringComparison.h>
+#include <assimp/config.h>
 #include <assimp/importerdesc.h>
 #include <assimp/scene.h>
 #include <assimp/DefaultLogger.hpp>
 #include <assimp/IOSystem.hpp>
+#include <assimp/Importer.hpp>
+
+#include <algorithm>
 
 namespace Assimp {
 
@@ -120,8 +124,53 @@ const aiImporterDesc *Discreet3DSImporter::GetInfo() const {
 
 // ------------------------------------------------------------------------------------------------
 // Setup configuration properties
-void Discreet3DSImporter::SetupProperties(const Importer * /*pImp*/) {
-    // nothing to be done for the moment
+void Discreet3DSImporter::SetupProperties(const Importer *pImp) {
+    mUseSourceVertexIndices = pImp->GetPropertyBool(AI_CONFIG_IMPORT_3DS_SMOOTHING_USE_SOURCE_VERTEX_INDICES, false);
+}
+
+// Compute per-corner normals before MakeUnique discards the original indices.
+// Coincident positions need not be connected in a 3DS mesh.
+// This also applies to vertices split by a texture seam: 3DS stores only one
+// UV coordinate per source vertex.
+static void ComputeIndexedNormals(Mesh &mesh) {
+    std::vector<std::vector<unsigned int>> cornersByVertex(mesh.mPositions.size());
+    std::vector<aiVector3D> faceNormals(mesh.mFaces.size());
+    for (unsigned int i = 0; i < mesh.mFaces.size(); ++i) {
+        const Face &face = mesh.mFaces[i];
+        const aiVector3D &origin = mesh.mPositions[face.mIndices[0]];
+        faceNormals[i] = (mesh.mPositions[face.mIndices[1]] - origin) ^
+                         (mesh.mPositions[face.mIndices[2]] - origin);
+        for (unsigned int j = 0; j < 3; ++j) {
+            cornersByVertex[face.mIndices[j]].push_back(i * 3 + j);
+        }
+    }
+
+    mesh.mNormals.resize(mesh.mFaces.size() * 3);
+    std::vector<bool> done(mesh.mNormals.size(), false);
+    std::vector<unsigned int> matches;
+    for (const auto &corners : cornersByVertex) {
+        for (const auto corner : corners) {
+            if (done[corner]) {
+                continue;
+            }
+            const auto mask = mesh.mFaces[corner / 3].iSmoothGroup;
+            matches.clear();
+            aiVector3D normal;
+            for (const auto neighbor : corners) {
+                const auto neighborMask = mesh.mFaces[neighbor / 3].iSmoothGroup;
+                // Keep the existing wildcard behavior for a zero smoothing mask.
+                if (mask == 0 || neighborMask == 0 || (mask & neighborMask) != 0) {
+                    normal += faceNormals[neighbor / 3];
+                    matches.push_back(neighbor);
+                }
+            }
+            normal.NormalizeSafe();
+            for (const auto match : matches) {
+                mesh.mNormals[match] = normal;
+                done[match] = true;
+            }
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -170,8 +219,17 @@ void Discreet3DSImporter::InternReadFile(const std::string &pFile, aiScene *pSce
             throw DeadlyImportError("3DS file contains faces but no vertices: ", pFile);
         }
         CheckIndices(mesh);
+        const bool useIndexedNormals = mUseSourceVertexIndices &&
+                                       std::any_of(mesh.mFaces.begin(), mesh.mFaces.end(),
+                                               [](const Face &face) { return face.iSmoothGroup != 0; });
+        if (useIndexedNormals) {
+            ComputeIndexedNormals(mesh);
+        }
         MakeUnique(mesh);
-        ComputeNormalsWithSmoothingsGroups<Face>(mesh);
+        if (!useIndexedNormals) {
+            // Preserve the historical default and the ungrouped positional fallback.
+            ComputeNormalsWithSmoothingsGroups<Face>(mesh);
+        }
     }
 
     // Replace all occurrences of the default material with a

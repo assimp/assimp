@@ -1,0 +1,8 @@
+Synthetic regression fixture created for Assimp.
+Three right-angle hinges have duplicated positions with split indices, shared
+indices with a common smoothing group, and shared indices with disjoint
+smoothing groups, respectively. Used to verify default versus opt-in smoothing.
+
+From the repository root, regenerate with:
+  python3 test/models/3DS/generate_smoothing_fixtures.py
+Verify existing fixtures without writing using the same command with --check.

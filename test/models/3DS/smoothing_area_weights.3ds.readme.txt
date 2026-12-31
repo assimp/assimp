@@ -1,0 +1,13 @@
+Synthetic regression fixture created for Assimp.
+Two right-angle triangles share the source edge (0, 1) and smoothing mask 1.
+The first triangle has area 0.5 and unnormalized face normal (0, 0, 1).
+The second has area 1.5 and unnormalized face normal (0, 3, 0).
+At either shared source vertex the expected normal is normalize(0, 3, 1);
+the two unshared corners have unit normals +Z and +Y, respectively.
+This distinguishes area-weighted smoothing from averaging unit face normals.
+Both the default positional path and the opt-in source-index path should
+produce the same normals because the vertices are connected.
+
+From the repository root, regenerate with:
+  python3 test/models/3DS/generate_smoothing_fixtures.py
+Verify existing fixtures without writing using the same command with --check.

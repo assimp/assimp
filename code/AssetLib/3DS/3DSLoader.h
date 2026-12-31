@@ -265,6 +265,8 @@ private:
     bool bHasBG;
     /// true if PRJ file
     bool bIsPrj;
+    /// Use source vertex indices instead of positions for grouped normal smoothing.
+    bool mUseSourceVertexIndices = false;
 };
 
 } // end of namespace Assimp

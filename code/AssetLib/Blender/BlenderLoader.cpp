@@ -2742,9 +2742,22 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
         Assimp::Blender::BlendHydrateMeshDeformVerts(*mutableMesh);
     }
     if (static_cast<size_t>(mesh->totvert) > mesh->mvert.size() ||
-            (mesh->totloop > 0 && static_cast<size_t>(mesh->totloop) > mesh->mloop.size())) {
+            (mesh->totloop > 0 && static_cast<size_t>(mesh->totloop) > mesh->mloop.size()) ||
+            (mesh->totpoly > 0 && static_cast<size_t>(mesh->totpoly) > mesh->mpoly.size())) {
         return;
     }
+
+    const auto vertIndexInRange = [mesh](int idx) -> bool {
+        return idx >= 0 && idx < mesh->totvert && static_cast<size_t>(idx) < mesh->mvert.size();
+    };
+    const auto polyLoopsInRange = [mesh](const MPoly &poly) -> bool {
+        if (poly.loopstart < 0 || poly.totloop < 0) {
+            return false;
+        }
+        const size_t start = static_cast<size_t>(poly.loopstart);
+        const size_t n = static_cast<size_t>(poly.totloop);
+        return start <= mesh->mloop.size() && n <= mesh->mloop.size() - start;
+    };
 
     // collect per-submesh numbers
     std::map<int, size_t> per_mat;
@@ -2752,14 +2765,21 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
     for (int i = 0; i < mesh->totface; ++i) {
 
         const MFace &mf = mesh->mface[i];
+        if (!vertIndexInRange(mf.v1) || !vertIndexInRange(mf.v2) || !vertIndexInRange(mf.v3) ||
+                (mf.v4 != 0 && !vertIndexInRange(mf.v4))) {
+            ThrowException("Vertex index out of range");
+        }
         per_mat[mf.mat_nr]++;
         per_mat_verts[mf.mat_nr] += mf.v4 ? 4 : 3;
     }
 
     for (int i = 0; i < mesh->totpoly; ++i) {
         const MPoly &mp = mesh->mpoly[i];
+        if (!polyLoopsInRange(mp)) {
+            ThrowException("Polygon loop range is out of bounds");
+        }
         per_mat[mp.mat_nr]++;
-        per_mat_verts[mp.mat_nr] += mp.totloop;
+        per_mat_verts[mp.mat_nr] += static_cast<size_t>(mp.totloop);
     }
 
     // ... and allocate the corresponding meshes
@@ -2837,7 +2857,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
         // cannot be changed without breaking the entire
         // import process.
 
-        if (mf.v1 >= mesh->totvert) {
+        if (!vertIndexInRange(mf.v1)) {
             ThrowException("Vertex index v1 out of range");
         }
         const MVert *v = &mesh->mvert[mf.v1];
@@ -2853,7 +2873,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
         ++vn;
 
         //  if (f.mNumIndices >= 2) {
-        if (mf.v2 >= mesh->totvert) {
+        if (!vertIndexInRange(mf.v2)) {
             ThrowException("Vertex index v2 out of range");
         }
         v = &mesh->mvert[mf.v2];
@@ -2868,7 +2888,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
         ++vo;
         ++vn;
 
-        if (mf.v3 >= mesh->totvert) {
+        if (!vertIndexInRange(mf.v3)) {
             ThrowException("Vertex index v3 out of range");
         }
         //  if (f.mNumIndices >= 3) {
@@ -2884,7 +2904,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
         ++vo;
         ++vn;
 
-        if (mf.v4 >= mesh->totvert) {
+        if (mf.v4 != 0 && !vertIndexInRange(mf.v4)) {
             ThrowException("Vertex index v4 out of range");
         }
         //  if (f.mNumIndices >= 4) {
@@ -2913,11 +2933,14 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
     for (int i = 0; i < mesh->totpoly; ++i) {
 
         const MPoly &mf = mesh->mpoly[i];
+        if (!polyLoopsInRange(mf)) {
+            ThrowException("Polygon loop range is out of bounds");
+        }
 
         aiMesh *const out = temp[mat_num_to_mesh_idx[mf.mat_nr]];
         aiFace &f = out->mFaces[out->mNumFaces++];
 
-        f.mIndices = new unsigned int[f.mNumIndices = mf.totloop];
+        f.mIndices = new unsigned int[f.mNumIndices = static_cast<unsigned int>(mf.totloop)];
         aiVector3D *vo = out->mVertices + out->mNumVertices;
         aiVector3D *vn = out->mNormals + out->mNumVertices;
 
@@ -3002,6 +3025,9 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
 
         for (int i = 0; i < mesh->totpoly; ++i) {
             const MPoly &v = mesh->mpoly[i];
+            if (!polyLoopsInRange(v)) {
+                ThrowException("Polygon loop range is out of bounds");
+            }
             aiMesh *const out = temp[mat_num_to_mesh_idx[v.mat_nr]];
             const aiFace &f = out->mFaces[out->mNumFaces++];
 
@@ -3010,7 +3036,10 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
                     aiVector3D *vo = &out->mTextureCoords[u][out->mNumVertices];
                     const BlendUVLayer &layer = uvLayers[u];
                     for (unsigned int j = 0; j < f.mNumIndices; ++j, ++vo) {
-                        const size_t li = static_cast<size_t>(v.loopstart + static_cast<int>(j));
+                        const size_t li = static_cast<size_t>(v.loopstart) + static_cast<size_t>(j);
+                        if (li * 2 + 1 >= layer.uv.size()) {
+                            ThrowException("UV loop index is out of bounds");
+                        }
                         vo->x = layer.uv[li * 2 + 0];
                         vo->y = layer.uv[li * 2 + 1];
                         vo->z = 0.f;
@@ -3020,7 +3049,11 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
             } else if (!mesh->mloopuv.empty()) {
                 aiVector3D *vo = &out->mTextureCoords[0][out->mNumVertices];
                 for (unsigned int j = 0; j < f.mNumIndices; ++j, ++vo, ++out->mNumVertices) {
-                    const MLoopUV &uv = mesh->mloopuv[v.loopstart + j];
+                    const size_t li = static_cast<size_t>(v.loopstart) + static_cast<size_t>(j);
+                    if (li >= mesh->mloopuv.size()) {
+                        ThrowException("UV loop index is out of bounds");
+                    }
+                    const MLoopUV &uv = mesh->mloopuv[li];
                     vo->x = uv.uv[0];
                     vo->y = uv.uv[1];
                 }
@@ -3092,13 +3125,20 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
 
         for (int i = 0; i < mesh->totpoly; ++i) {
             const MPoly &v = mesh->mpoly[i];
+            if (!polyLoopsInRange(v)) {
+                ThrowException("Polygon loop range is out of bounds");
+            }
             aiMesh *const out = temp[mat_num_to_mesh_idx[v.mat_nr]];
             const aiFace &f = out->mFaces[out->mNumFaces++];
 
             aiColor4D *vo = &out->mColors[0][out->mNumVertices];
             const ai_real scaleZeroToOne = 1.f / 255.f;
             for (unsigned int j = 0; j < f.mNumIndices; ++j, ++vo, ++out->mNumVertices) {
-                const MLoopCol &col = mesh->mloopcol[v.loopstart + j];
+                const size_t li = static_cast<size_t>(v.loopstart) + static_cast<size_t>(j);
+                if (li >= mesh->mloopcol.size()) {
+                    ThrowException("Color loop index is out of bounds");
+                }
+                const MLoopCol &col = mesh->mloopcol[li];
                 vo->r = ai_real(col.r) * scaleZeroToOne;
                 vo->g = ai_real(col.g) * scaleZeroToOne;
                 vo->b = ai_real(col.b) * scaleZeroToOne;

@@ -52,6 +52,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AssetLib/glTFCommon/glTFCommon.h"
 #include <assimp/Exceptional.h>
 #include <list>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -854,6 +855,8 @@ class LazyDict : public LazyDictBase {
     const char *mExtId; //! ID of the extension defining the dictionary
     Value *mDict; //! JSON dictionary object
     Asset &mAsset; //! The asset instance
+
+    std::set<std::string> mRecursiveReferenceCheck; //! Used by Get to prevent recursive lookups
 
     void AttachToDocument(Document &doc);
     void DetachFromDocument();

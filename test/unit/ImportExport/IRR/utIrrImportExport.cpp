@@ -90,6 +90,16 @@ TEST_F(utIrrImportExport, importBoxUTF16) {
 }
 
 
+TEST_F(utIrrImportExport, importWithoutIrrScene) {
+    static const char data[] = "<?xml version=\"1.0\"?>\n<scene />\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "irr");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_STREQ("IRR: <irr_scene> not found in file", importer.GetErrorString());
+}
+
+
 TEST_F(utIrrImportExport, importCellar) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/IRRMesh/cellar.irrmesh", aiProcess_ValidateDataStructure);
@@ -186,6 +196,51 @@ TEST_F(utIrrImportExport, importMultipleAnimatorsUTF16) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/IRR/multipleAnimators_UTF16LE.irr", aiProcess_ValidateDataStructure);
     ASSERT_NE(nullptr, scene);
+}
+
+
+static void checkParentLinks(const aiNode *node) {
+    for (unsigned int i = 0; i < node->mNumChildren; ++i) {
+        ASSERT_NE(nullptr, node->mChildren[i]);
+        EXPECT_EQ(node, node->mChildren[i]->mParent);
+        checkParentLinks(node->mChildren[i]);
+    }
+}
+
+
+TEST_F(utIrrImportExport, importMultipleAnimatorsDummyNodes) {
+    static const char data[] =
+            "<?xml version=\"1.0\"?>\n"
+            "<irr_scene>\n"
+            "  <node type=\"empty\">\n"
+            "    <attributes><string name=\"Name\" value=\"testNode\" /></attributes>\n"
+            "    <animators><attributes>\n"
+            "      <string name=\"Type\" value=\"flyCircle\" />\n"
+            "      <float name=\"Radius\" value=\"15.000000\" />\n"
+            "    </attributes></animators>\n"
+            "    <animators><attributes>\n"
+            "      <string name=\"Type\" value=\"flyCircle\" />\n"
+            "      <float name=\"Radius\" value=\"15.000000\" />\n"
+            "    </attributes></animators>\n"
+            "    <animators><attributes>\n"
+            "      <string name=\"Type\" value=\"flyCircle\" />\n"
+            "      <float name=\"Radius\" value=\"15.000000\" />\n"
+            "    </attributes></animators>\n"
+            "  </node>\n"
+            "</irr_scene>\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure, "irr");
+    ASSERT_NE(nullptr, scene);
+    checkParentLinks(scene->mRootNode);
+
+    const aiNode *node = scene->mRootNode->FindNode("testNode");
+    ASSERT_NE(nullptr, node);
+    ASSERT_NE(nullptr, node->mParent);
+    EXPECT_EQ(0, strncmp(node->mParent->mName.C_Str(), "$INST_DUMMY_", 12));
+    ASSERT_NE(nullptr, node->mParent->mParent);
+    EXPECT_EQ(0, strncmp(node->mParent->mParent->mName.C_Str(), "$INST_DUMMY_", 12));
+    EXPECT_NE(node->mParent->mName, node->mParent->mParent->mName);
 }
 
 

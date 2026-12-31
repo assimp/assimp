@@ -109,3 +109,15 @@ TEST_F(utglTFImportExport, sceneMetadata) {
         ASSERT_EQ(strncmp(generator.C_Str(), "collada2gltf", 12), 0);
     }
 }
+
+TEST_F(utglTFImportExport, recursive_nodes) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/RecursiveNodes/RecursiveNodes.gltf", aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utglTFImportExport, self_referencing_node) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/RecursiveNodes/SelfReference.gltf", aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+}

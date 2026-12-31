@@ -43,6 +43,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AbstractImportExportBase.h"
 #include "AssetLib/MMD/MMDImporter.h"
 #include "assimp/postprocess.h"
+#include "assimp/material.h"
+#include "assimp/scene.h"
 
 #include <assimp/Importer.hpp>
 
@@ -59,4 +61,39 @@ public:
 
 TEST_F( utPMXImporter, importTest ) {
     EXPECT_TRUE( importerTest() );
+}
+
+TEST_F( utPMXImporter, importInvalidSkinningType ) {
+    const float version = 2.0f;
+    const int32_t numVertices = 1;
+
+    std::string data( "PMX " );
+    data.append( reinterpret_cast<const char *>( &version ), sizeof( version ) );
+    data.append( "\x08\x01\0\x01\x01\x01\x01\x01\x01", 9 ); // eight settings
+    data.append( 4 * sizeof( int32_t ), '\0' ); // four empty names
+    data.append( reinterpret_cast<const char *>( &numVertices ), sizeof( numVertices ) );
+    data.append( 8 * sizeof( float ), '\0' ); // position, normal, uv
+    data.append( "\x05" ); // skinning types are 0 to 4
+    data.resize( sizeof( pmx::PmxModel ) ); // smaller files are rejected earlier
+
+    Assimp::Importer importer;
+    EXPECT_EQ( nullptr, importer.ReadFileFromMemory( data.data(), data.size(), 0, "pmx" ) );
+    EXPECT_STREQ( "MMD: invalid skinning type", importer.GetErrorString() );
+}
+
+TEST_F( utPMXImporter, importInvalidUVCount ) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile( ASSIMP_TEST_MODELS_DIR "/MMD/invalid/InvalidUVCount.pmx", 0 );
+    EXPECT_EQ( nullptr, scene );
+}
+
+// A material's diffuse texture index is read straight from the file; an index
+// past the texture table used to read a std::string object out of bounds. It
+// is now rejected with an import error, while -1 stays the valid "no texture"
+// sentinel.
+TEST_F( utPMXImporter, importPMXOutOfRangeDiffuseTextureIndex ) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile( ASSIMP_TEST_MODELS_DIR "/MMD/invalid/OobTextureIndex.pmx", aiProcess_ValidateDataStructure );
+
+    EXPECT_EQ( nullptr, scene );
 }

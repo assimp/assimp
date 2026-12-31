@@ -381,10 +381,16 @@ void Q3DImporter::InternReadFile(const std::string &pFile,
             // We don't need the rest, but we need to know where this chunk ends.
             const auto t1 = stream.GetI4();
             const auto t2 = stream.GetI4();
-            if (t1 < 0 || t2 < 0) {
+            const int64_t prod = static_cast<int64_t>(t1) * static_cast<int64_t>(t2);
+            // temp*3+20 is passed to IncPtr(intptr_t): bound prod so the result
+            // fits unsigned int and stays below INTPTR_MAX on 32-bit builds,
+            // where a larger value would convert to a negative backward seek.
+            if (t1 < 0 || t2 < 0 ||
+                    prod > static_cast<int64_t>((std::numeric_limits<unsigned int>::max() - 20u) / 3u) ||
+                    prod > static_cast<int64_t>((std::numeric_limits<intptr_t>::max() - 20) / 3)) {
                 throw DeadlyImportError("Quick3D: Overflow detected.");
             }
-            const unsigned int temp = static_cast<unsigned int>(t1*t2);
+            const unsigned int temp = static_cast<unsigned int>(prod);
 
             // skip the background file name
             while (stream.GetI1())
@@ -531,7 +537,7 @@ outer:
                         if (!fnOK) {
                             const aiVector3D &pV1 = curMesh.verts[face.indices[0]];
                             const aiVector3D &pV2 = curMesh.verts[face.indices[1]];
-                            const aiVector3D &pV3 = curMesh.verts[face.indices.size() - 1];
+                            const aiVector3D &pV3 = curMesh.verts[face.indices[face.indices.size() - 1]];
                             faceNormal = ((pV2 - pV1) ^ (pV3 - pV1)).Normalize();
                             fnOK = true;
                         }

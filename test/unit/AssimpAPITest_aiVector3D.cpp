@@ -5,8 +5,6 @@ Open Asset Import Library (assimp)
 
 Copyright (c) 2006-2026, assimp team
 
-
-
 All rights reserved.
 
 Redistribution and use of this software in source and binary forms,
@@ -42,6 +40,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #include "UnitTestPCH.h"
 #include "MathTest.h"
+#include <limits>
 
 using namespace Assimp;
 
@@ -143,19 +142,21 @@ TEST_F(AssimpAPITest_aiVector3D, aiVector3CrossProductTest) {
     result_c = result_cpp = random_vec3();
     result_cpp = result_cpp ^ temp;
     aiVector3CrossProduct(&result_c, &result_c, &temp);
-    EXPECT_EQ(result_cpp, result_c);
+    EXPECT_TRUE(result_cpp.Equal(result_c, std::numeric_limits<ai_real>::min()));
 }
 
 TEST_F(AssimpAPITest_aiVector3D, aiVector3NormalizeTest) {
     result_c = result_cpp = random_vec3();
     aiVector3Normalize(&result_c);
-    EXPECT_EQ(result_cpp.Normalize(), result_c);
+    result_cpp.Normalize();
+    EXPECT_TRUE(result_cpp.Equal(result_c, std::numeric_limits<ai_real>::min()));
 }
 
 TEST_F(AssimpAPITest_aiVector3D, aiVector3NormalizeSafeTest) {
     result_c = result_cpp = random_vec3();
     aiVector3NormalizeSafe(&result_c);
-    EXPECT_EQ(result_cpp.NormalizeSafe(), result_c);
+    result_cpp.NormalizeSafe();
+    EXPECT_TRUE(result_cpp.Equal(result_c, std::numeric_limits<ai_real>::min()));
 }
 
 TEST_F(AssimpAPITest_aiVector3D, aiVector3RotateByQuaternionTest) {
@@ -172,7 +173,7 @@ TEST_F(AssimpAPITest_aiVector3D, aiTransformVecByMatrix3Test) {
     v_c = v_cpp = random_vec3();
     v_cpp *= m;
     aiTransformVecByMatrix3(&v_c, &m);
-    EXPECT_EQ(v_cpp, v_c);
+    EXPECT_TRUE(v_cpp.Equal(v_c, std::numeric_limits<ai_real>::min()));
 }
 
 TEST_F(AssimpAPITest_aiVector3D, aiTransformVecByMatrix4Test) {
@@ -181,5 +182,5 @@ TEST_F(AssimpAPITest_aiVector3D, aiTransformVecByMatrix4Test) {
     v_c = v_cpp = random_vec3();
     v_cpp *= m;
     aiTransformVecByMatrix4(&v_c, &m);
-    EXPECT_EQ(v_cpp, v_c);
+    EXPECT_TRUE(v_cpp.Equal(v_c, std::numeric_limits<ai_real>::min()));
 }

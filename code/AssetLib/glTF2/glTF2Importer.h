@@ -69,8 +69,8 @@ protected:
 
 private:
     void ImportEmbeddedTextures(glTF2::Asset &a);
-    void ImportMaterials(glTF2::Asset &a, bool needsDefaultMaterial);
-    bool ImportMeshes(glTF2::Asset &a);
+    void ImportMaterials(glTF2::Asset &a);
+    void ImportMeshes(glTF2::Asset &a);
     void ImportCameras(glTF2::Asset &a);
     void ImportLights(glTF2::Asset &a);
     void ImportNodes(glTF2::Asset &a);

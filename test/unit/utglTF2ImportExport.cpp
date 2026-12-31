@@ -178,11 +178,12 @@ TEST_F(utglTF2ImportExport, importglTF2WithExplicitAndDefaultMaterials) {
         "scene": 0,
         "nodes": [{"mesh": 0}, {"mesh": 1}],
         "meshes": [{"primitives": [
-            {"attributes": {"POSITION": 0}, "material": 0},
-            {"attributes": {"POSITION": 0}},
-            {"attributes": {"POSITION": 0}}
+            {"attributes": {"POSITION": 0}, "material": 0}
         ]}, {"primitives": [
-            {"attributes": {"POSITION": 0}, "material": 1}
+            {"attributes": {"POSITION": 0}, "material": 1},
+            {"attributes": {"POSITION": 0}},
+            {"attributes": {"POSITION": 0}},
+            {"attributes": {"POSITION": 0}, "material": 0}
         ]}],
         "materials": [{"name": "First"}, {"name": "Second"}],
         "buffers": [{"byteLength": 36, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}],
@@ -196,11 +197,12 @@ TEST_F(utglTF2ImportExport, importglTF2WithExplicitAndDefaultMaterials) {
     EXPECT_STREQ("First", scene->mMaterials[0]->GetName().C_Str());
     EXPECT_STREQ("Second", scene->mMaterials[1]->GetName().C_Str());
     EXPECT_STREQ(AI_DEFAULT_MATERIAL_NAME, scene->mMaterials[2]->GetName().C_Str());
-    ASSERT_EQ(4u, scene->mNumMeshes);
+    ASSERT_EQ(5u, scene->mNumMeshes);
     EXPECT_EQ(0u, scene->mMeshes[0]->mMaterialIndex);
-    EXPECT_EQ(2u, scene->mMeshes[1]->mMaterialIndex);
+    EXPECT_EQ(1u, scene->mMeshes[1]->mMaterialIndex);
     EXPECT_EQ(2u, scene->mMeshes[2]->mMaterialIndex);
-    EXPECT_EQ(1u, scene->mMeshes[3]->mMaterialIndex);
+    EXPECT_EQ(2u, scene->mMeshes[3]->mMaterialIndex);
+    EXPECT_EQ(0u, scene->mMeshes[4]->mMaterialIndex);
 }
 
 TEST_F(utglTF2ImportExport, importglTF2WithoutMaterials) {

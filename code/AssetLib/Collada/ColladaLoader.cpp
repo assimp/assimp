@@ -50,6 +50,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/ParsingUtils.h>
 #include <assimp/SkeletonMeshBuilder.h>
 #include <assimp/ZipArchiveIOSystem.h>
+#include <memory>
 #include <assimp/anim.h>
 #include <assimp/fast_atof.h>
 #include <assimp/importerdesc.h>
@@ -231,8 +232,10 @@ void ColladaLoader::InternReadFile(const std::string &pFile, aiScene *pScene, IO
 // ------------------------------------------------------------------------------------------------
 // Recursively constructs a scene node for the given parser node and returns it.
 aiNode *ColladaLoader::BuildHierarchy(const ColladaParser &pParser, const Collada::Node *pNode) {
-    // create a node for it
-    auto *node = new aiNode();
+    // create a node for it; hold it in a guard so a throw while building
+    // children/meshes doesn't leak the partially constructed subtree
+    std::unique_ptr<aiNode> nodeGuard(new aiNode());
+    aiNode *node = nodeGuard.get();
 
     // find a name for the new node. It's more complicated than you might think
     node->mName.Set(FindNameForNode(pNode));
@@ -274,7 +277,7 @@ aiNode *ColladaLoader::BuildHierarchy(const ColladaParser &pParser, const Collad
     BuildCamerasForNode(pParser, pNode, node);
     BuildLightsForNode(pParser, pNode, node);
 
-    return node;
+    return nodeGuard.release();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -761,6 +764,14 @@ aiMesh *ColladaLoader::CreateMesh(const ColladaParser &pParser, const Mesh *pSrc
         size_t numBones = jointNames.mStrings.size();
         std::vector<std::vector<aiVertexWeight>> dstBones(numBones);
 
+        // reject malformed controllers whose weights reference a non-existent joint
+        for (const auto &weightPair : pSrcController->mWeights) {
+            if (weightPair.first >= numBones) {
+                throw DeadlyImportError("Collada: joint index ", weightPair.first,
+                    " is out of range for the controller joints (", numBones, ").");
+            }
+        }
+
         // build a temporary array of pointers to the start of each vertex's weights
         using IndexPairVector = std::vector<std::pair<size_t, size_t>>;
         std::vector<IndexPairVector::const_iterator> weightStartPerVertex;
@@ -777,6 +788,13 @@ aiMesh *ColladaLoader::CreateMesh(const ColladaParser &pParser, const Mesh *pSrc
             // which position index was responsible for this vertex? that's also the index by which
             // the controller assigns the vertex weights
             size_t orgIndex = pSrcMesh->mFacePosIndices[a];
+            // a malformed document can reference a position index that is not covered by the
+            // controller's per-vertex weight-count array, which would read past weightStartPerVertex
+            if (orgIndex >= pSrcController->mWeightCounts.size()) {
+                throw DeadlyImportError("Collada: vertex position index ", orgIndex,
+                    " is out of range for the skin controller's vertex weights (",
+                    pSrcController->mWeightCounts.size(), ").");
+            }
             // find the vertex weights for this vertex
             auto iit = weightStartPerVertex[orgIndex];
             size_t pairCount = pSrcController->mWeightCounts[orgIndex];
@@ -1720,6 +1738,7 @@ aiString ColladaLoader::FindFilenameForEffectTexture(const ColladaParser &pParse
             ASSIMP_LOG_WARN("Collada: texture format hint is too long, truncating to 3 characters");
         }
         strncpy(tex->achFormatHint, imIt->second.mEmbeddedFormat.c_str(), 3);
+        tex->achFormatHint[3] = '\0';  // Ensure null termination
 
         // and copy texture data
         tex->mHeight = 0;

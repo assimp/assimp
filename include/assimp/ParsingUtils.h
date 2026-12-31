@@ -149,7 +149,11 @@ AI_FORCE_INLINE bool SkipSpaces(const char_t **inout, const char_t *end) {
 /// @return true if valid.
 template <class char_t>
 AI_FORCE_INLINE bool SkipLine(const char_t *in, const char_t **out, const char_t *end) {
-    while ((*in != (char_t)'\r' && *in != (char_t)'\n' && *in != (char_t)'\0') && *in != (char_t)'#' && in != end) {
+    if (in == nullptr) {
+        return false;
+    }
+    
+    while (in < end && (*in != (char_t)'\r' && *in != (char_t)'\n' && *in != (char_t)'\0')) {
         ++in;
     }
 
@@ -243,6 +247,28 @@ AI_FORCE_INLINE bool TokenMatch(char_t *&in, const char *token, unsigned int len
         } else {
             // If EOF after the token make sure we don't go past end of buffer
             in += len;
+        }
+        return true;
+    }
+
+    return false;
+}
+// ---------------------------------------------------------------------------------
+/** @brief Only check part of the Token version of TokenMatch
+ *  @param in Input
+ *  @param token Token to check for
+ *  @param len Number of characters to check
+ *  @param real_len Real Number of characters in the Token
+ */
+template <class char_t>
+AI_FORCE_INLINE bool TokenMatchP(char_t*& in, const char* token, unsigned int len, unsigned int real_len)
+{
+    if (!::strncmp(token,in,len) && IsSpaceOrNewLine(in[real_len])) {
+        if (in[real_len] != '\0') {
+            in += real_len+1;
+        } else {
+            // If EOF after the token make sure we don't go past end of buffer
+            in += real_len;
         }
         return true;
     }

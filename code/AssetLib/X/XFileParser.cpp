@@ -51,6 +51,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/TinyFormatter.h>
 #include <assimp/fast_atof.h>
 #include <assimp/DefaultLogger.hpp>
+#include <memory>
 
 using namespace Assimp;
 using namespace Assimp::XFile;
@@ -250,9 +251,9 @@ void XFileParser::ParseFile() {
             ParseDataObjectFrame(nullptr);
         } else if (objectName == "Mesh") {
             // some meshes have no frames at all
-            Mesh *mesh = new Mesh;
-            ParseDataObjectMesh(mesh);
-            mScene->mGlobalMeshes.push_back(mesh);
+            std::unique_ptr<Mesh> mesh(new Mesh);
+            ParseDataObjectMesh(mesh.get());
+            mScene->mGlobalMeshes.push_back(mesh.release());
         } else if (objectName == "AnimTicksPerSecond")
             ParseDataObjectAnimTicksPerSecond();
         else if (objectName == "AnimationSet")
@@ -1035,7 +1036,8 @@ std::string XFileParser::GetNextToken() {
             // string token
             if (mEnd - mP < 4) return s;
             len = ReadBinDWord();
-            if (mEnd - mP < int(len)) return s;
+            // compare as size_t: a huge length must not become negative in the comparison
+            if (static_cast<size_t>(len) > static_cast<size_t>(mEnd - mP)) return s;
             s = std::string(mP, len);
             mP += (len + 2);
             return s;
@@ -1050,11 +1052,14 @@ std::string XFileParser::GetNextToken() {
         case 6:
             if (mEnd - mP < 4) return s;
             len = ReadBinDWord();
+            // validate the count before skipping, the multiplication can otherwise overflow
+            if (static_cast<size_t>(len) > static_cast<size_t>(mEnd - mP) / 4) return s;
             mP += (len * 4);
             return "<int_list>";
         case 7:
             if (mEnd - mP < 4) return s;
             len = ReadBinDWord();
+            if (static_cast<size_t>(len) > static_cast<size_t>(mEnd - mP) / mBinaryFloatSize) return s;
             mP += (len * mBinaryFloatSize);
             return "<flt_list>";
         case 0x0a:

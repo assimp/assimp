@@ -161,3 +161,9 @@ TEST_F(utOpenGEXImportExport, vertexAttributesAreNotCarriedToTheNextMesh) {
         }
     }
 }
+
+TEST_F(utOpenGEXImportExport, IndexArrayOutOfRange_NoCrash) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/OpenGEX/invalid/index_out_of_range.ogex", 0);
+    EXPECT_EQ(nullptr, scene);
+}

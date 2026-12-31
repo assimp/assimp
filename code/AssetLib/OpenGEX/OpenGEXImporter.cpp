@@ -995,6 +995,11 @@ void OpenGEXImporter::handleIndexArrayNode(ODDLParser::DDLNode *node, aiScene * 
             if (index >= m_currentMesh->mNumVertices) {
                 throw DeadlyImportError("OpenGEX: index array references more vertices than declared");
             }
+            
+            if (idx < 0 || static_cast<size_t>(idx) >= m_currentVertices.m_vertices.size()) {
+                throw DeadlyImportError("OpenGEX: index in IndexArray is out of range.");
+            }
+            ai_assert(index < m_currentMesh->mNumVertices);
             aiVector3D &pos = (m_currentVertices.m_vertices[idx]);
             m_currentMesh->mVertices[index].Set(pos.x, pos.y, pos.z);
             if (hasColors && static_cast<size_t>(idx) < m_currentVertices.m_numColors) {

@@ -2716,6 +2716,10 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
                 " verts=", mesh->mvert.size(),
                 " loops=", mesh->mloop.size(), " polys=", mesh->mpoly.size(), ")");
     }
+    {
+        Mesh *mutableMesh = const_cast<Mesh *>(mesh);
+        Assimp::Blender::BlendHydrateMeshDeformVerts(*mutableMesh);
+    }
     if (static_cast<size_t>(mesh->totvert) > mesh->mvert.size() ||
             (mesh->totloop > 0 && static_cast<size_t>(mesh->totloop) > mesh->mloop.size())) {
         return;

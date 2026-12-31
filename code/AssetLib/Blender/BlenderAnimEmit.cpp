@@ -9,9 +9,10 @@ Typed BLEND animation emit (Object TRS, pose, morph). MeshCache MDD is Host-only
 
 #include "BlenderAnimEmit.h"
 #include <assimp/CreateAnimMesh.h>
-#include <assimp/IOSystem.hpp>
 #include <algorithm>
+#include <assimp/IOSystem.hpp>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
@@ -19,7 +20,6 @@ Typed BLEND animation emit (Object TRS, pose, morph). MeshCache MDD is Host-only
 #include <set>
 #include <string>
 #include <unordered_map>
-#include <cstdio>
 
 using namespace Assimp;
 using namespace Assimp::Blender;
@@ -842,6 +842,59 @@ const ArmatureModifierData *BlendFindArmatureModifier(const Object &obj) {
     return nullptr;
 }
 
+static const bPoseChannel *BlendCastPoseChannel(const ElemBase *e) {
+    if (e == nullptr) {
+        return nullptr;
+    }
+    if (e->dna_type != nullptr && std::strcmp(e->dna_type, "bPoseChannel") != 0) {
+        return nullptr;
+    }
+    return static_cast<const bPoseChannel *>(e);
+}
+
+/** True when Object.pose has any authored constraint DNA. */
+static bool BlendArmatureHasPoseConstraints(const Object *armObj) {
+    if (armObj == nullptr || !armObj->pose) {
+        return false;
+    }
+    for (std::shared_ptr<ElemBase> cur = armObj->pose->chanbase.first; cur;) {
+        const bPoseChannel *ch = BlendCastPoseChannel(cur.get());
+        if (ch == nullptr) {
+            break;
+        }
+        if (ch->constraints.first) {
+            return true;
+        }
+        cur = ch->next;
+    }
+    return false;
+}
+
+/**
+ * Assimp typed aiBone is linear blend skinning from vertex groups.
+ * Blender envelope, Preserve Volume (ARM_DEF_QUATERNION), and pose constraints
+ * are not Assimp typed skinning. Unread deformflag is not treated as VGROUP.
+ */
+static bool BlendArmatureDeformIsAssimpLinearBlend(const ArmatureModifierData *amd, const Object *armObj) {
+    constexpr short kArmDefVGroup = 1; // DNA_armature_types.h ARM_DEF_VGROUP
+    constexpr short kArmDefEnvelope = 2; // ARM_DEF_ENVELOPE
+    constexpr short kArmDefQuaternion = 4; // ARM_DEF_QUATERNION
+    if (amd == nullptr || !amd->hasDeformflag) {
+        return false;
+    }
+    const short flag = amd->deformflag;
+    if ((flag & kArmDefQuaternion) != 0 || (flag & kArmDefEnvelope) != 0) {
+        return false;
+    }
+    if ((flag & kArmDefVGroup) == 0) {
+        return false;
+    }
+    if (BlendArmatureHasPoseConstraints(armObj)) {
+        return false;
+    }
+    return true;
+}
+
 bool BlendParseShapeKeyValuePath(const std::string &path, std::string &keyName) {
     // data.shape_keys.key_blocks["Name"].value  OR  key_blocks["Name"].value
     const char *markers[] = { "key_blocks[\"", "key_blocks['" };
@@ -921,8 +974,8 @@ void Assimp::Blender::BlendConvertShapeKeyAnimations(std::vector<aiAnimation *> 
                 }
                 for (std::shared_ptr<ElemBase> scur = track->strips.first; scur;) {
                     const NlaStrip *strip = (scur->dna_type == nullptr || std::strcmp(scur->dna_type, "NlaStrip") == 0) ?
-                                                   static_cast<const NlaStrip *>(scur.get()) :
-                                                   nullptr;
+                                                    static_cast<const NlaStrip *>(scur.get()) :
+                                                    nullptr;
                     if (strip == nullptr) {
                         break;
                     }
@@ -1013,6 +1066,9 @@ void Assimp::Blender::BlendAttachMeshBones(aiMesh *out, const Object &obj, const
     const Object *armObj = armOb.get();
     if (armObj == nullptr || !armObj->data ||
             (armObj->data->dna_type != nullptr && std::strcmp(armObj->data->dna_type, "bArmature") != 0)) {
+        return;
+    }
+    if (!BlendArmatureDeformIsAssimpLinearBlend(amd, armObj)) {
         return;
     }
     const bArmature *arm = static_cast<const bArmature *>(armObj->data.get());

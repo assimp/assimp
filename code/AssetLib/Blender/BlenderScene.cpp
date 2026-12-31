@@ -54,7 +54,7 @@ namespace Blender {
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Object>(
+void Structure::Convert<Object>(
         Object &dest,
         const FileDatabase &db) const {
 
@@ -111,6 +111,7 @@ void Structure ::Convert<Object>(
     ReadFieldPtr<ErrorPolicy_Warn>(dest.dup_group, "*dup_group", db);
     ReadFieldPtr<ErrorPolicy_Fail>(dest.data, "*data", db);
     ReadFieldPtr<ErrorPolicy_Igno>(dest.adt, "*adt", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.pose, "*pose", db);
     ReadField<ErrorPolicy_Igno>(dest.modifiers, "modifiers", db);
     ReadField<ErrorPolicy_Igno>(dest.defbase, "defbase", db);
 
@@ -119,7 +120,7 @@ void Structure ::Convert<Object>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<BezTriple>(
+void Structure::Convert<BezTriple>(
         BezTriple &dest,
         const FileDatabase &db) const {
     ReadFieldArray2<ErrorPolicy_Igno>(dest.vec, "vec", db);
@@ -129,7 +130,7 @@ void Structure ::Convert<BezTriple>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<FCurve>(
+void Structure::Convert<FCurve>(
         FCurve &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
@@ -174,7 +175,7 @@ void Structure ::Convert<FCurve>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Bone>(
+void Structure::Convert<Bone>(
         Bone &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
@@ -187,7 +188,7 @@ void Structure ::Convert<Bone>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bArmature>(
+void Structure::Convert<bArmature>(
         bArmature &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Warn>(dest.id, "id", db);
@@ -197,7 +198,7 @@ void Structure ::Convert<bArmature>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<ActionChannelBag>(
+void Structure::Convert<ActionChannelBag>(
         ActionChannelBag &dest,
         const FileDatabase &db) const {
     // DNA: FCurve **fcurve_array (count from block size / pointer width).
@@ -207,7 +208,7 @@ void Structure ::Convert<ActionChannelBag>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<ActionStripKeyframeData>(
+void Structure::Convert<ActionStripKeyframeData>(
         ActionStripKeyframeData &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Igno>(dest.channelbag_array, "**channelbag_array", db);
@@ -216,7 +217,7 @@ void Structure ::Convert<ActionStripKeyframeData>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bAction>(
+void Structure::Convert<bAction>(
         bAction &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Warn>(dest.id, "id", db);
@@ -228,7 +229,7 @@ void Structure ::Convert<bAction>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<NlaStrip>(
+void Structure::Convert<NlaStrip>(
         NlaStrip &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
@@ -244,7 +245,7 @@ void Structure ::Convert<NlaStrip>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<NlaTrack>(
+void Structure::Convert<NlaTrack>(
         NlaTrack &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
@@ -255,7 +256,7 @@ void Structure ::Convert<NlaTrack>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<AnimData>(
+void Structure::Convert<AnimData>(
         AnimData &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Igno>(dest.action, "*action", db);
@@ -265,7 +266,7 @@ void Structure ::Convert<AnimData>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Group>(
+void Structure::Convert<Group>(
         Group &dest,
         const FileDatabase &db) const {
 
@@ -320,7 +321,7 @@ void Structure::Convert<Collection>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MTex>(
+void Structure::Convert<MTex>(
         MTex &dest,
         const FileDatabase &db) const {
 
@@ -365,7 +366,7 @@ void Structure ::Convert<MTex>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<TFace>(
+void Structure::Convert<TFace>(
         TFace &dest,
         const FileDatabase &db) const {
 
@@ -381,7 +382,7 @@ void Structure ::Convert<TFace>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<GenericModifierData>(
+void Structure::Convert<GenericModifierData>(
         GenericModifierData &dest,
         const FileDatabase &db) const {
     // Only the ModifierData header (next/type/name) - enough to walk the list.
@@ -391,7 +392,7 @@ void Structure ::Convert<GenericModifierData>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<SubsurfModifierData>(
+void Structure::Convert<SubsurfModifierData>(
         SubsurfModifierData &dest,
         const FileDatabase &db) const {
 
@@ -406,7 +407,7 @@ void Structure ::Convert<SubsurfModifierData>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MFace>(
+void Structure::Convert<MFace>(
         MFace &dest,
         const FileDatabase &db) const {
 
@@ -422,7 +423,7 @@ void Structure ::Convert<MFace>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Lamp>(
+void Structure::Convert<Lamp>(
         Lamp &dest,
         const FileDatabase &db) const {
 
@@ -459,7 +460,7 @@ void Structure ::Convert<Lamp>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MDeformWeight>(
+void Structure::Convert<MDeformWeight>(
         MDeformWeight &dest,
         const FileDatabase &db) const {
 
@@ -471,7 +472,7 @@ void Structure ::Convert<MDeformWeight>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<PackedFile>(
+void Structure::Convert<PackedFile>(
         PackedFile &dest,
         const FileDatabase &db) const {
 
@@ -484,7 +485,7 @@ void Structure ::Convert<PackedFile>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<ImagePackedFile>(
+void Structure::Convert<ImagePackedFile>(
         ImagePackedFile &dest,
         const FileDatabase &db) const {
 
@@ -499,7 +500,7 @@ void Structure ::Convert<ImagePackedFile>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Base>(
+void Structure::Convert<Base>(
         Base &dest,
         const FileDatabase &db) const {
     // note: as per https://github.com/assimp/assimp/issues/128,
@@ -536,7 +537,7 @@ void Structure ::Convert<Base>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MTFace>(
+void Structure::Convert<MTFace>(
         MTFace &dest,
         const FileDatabase &db) const {
 
@@ -551,7 +552,7 @@ void Structure ::Convert<MTFace>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Material>(
+void Structure::Convert<Material>(
         Material &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Fail>(dest.id, "id", db);
@@ -676,7 +677,7 @@ void Structure ::Convert<Material>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MaterialGPencilStyle>(
+void Structure::Convert<MaterialGPencilStyle>(
         MaterialGPencilStyle &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Igno>(dest.sima, "*sima", db);
@@ -686,7 +687,7 @@ void Structure ::Convert<MaterialGPencilStyle>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<GreasePencil>(
+void Structure::Convert<GreasePencil>(
         GreasePencil &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Fail>(dest.id, "id", db);
@@ -698,7 +699,7 @@ void Structure ::Convert<GreasePencil>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bNodeStack>(
+void Structure::Convert<bNodeStack>(
         bNodeStack &dest,
         const FileDatabase &db) const {
     ReadFieldArray<ErrorPolicy_Igno>(dest.vec, "vec", db);
@@ -709,7 +710,7 @@ void Structure ::Convert<bNodeStack>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bNodeSocketValueFloat>(
+void Structure::Convert<bNodeSocketValueFloat>(
         bNodeSocketValueFloat &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Igno>(dest.subtype, "subtype", db);
@@ -719,7 +720,7 @@ void Structure ::Convert<bNodeSocketValueFloat>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bNodeSocketValueRGBA>(
+void Structure::Convert<bNodeSocketValueRGBA>(
         bNodeSocketValueRGBA &dest,
         const FileDatabase &db) const {
     ReadFieldArray<ErrorPolicy_Igno>(dest.value, "value", db);
@@ -728,7 +729,7 @@ void Structure ::Convert<bNodeSocketValueRGBA>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<NodeShaderUVMap>(
+void Structure::Convert<NodeShaderUVMap>(
         NodeShaderUVMap &dest,
         const FileDatabase &db) const {
     ReadFieldArray<ErrorPolicy_Igno>(dest.uv_map, "uv_map", db);
@@ -737,7 +738,7 @@ void Structure ::Convert<NodeShaderUVMap>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bNodeSocket>(
+void Structure::Convert<bNodeSocket>(
         bNodeSocket &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
@@ -802,7 +803,7 @@ void Structure ::Convert<bNodeSocket>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bNode>(
+void Structure::Convert<bNode>(
         bNode &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
@@ -868,7 +869,7 @@ void Structure ::Convert<bNode>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bNodeLink>(
+void Structure::Convert<bNodeLink>(
         bNodeLink &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
@@ -881,7 +882,7 @@ void Structure ::Convert<bNodeLink>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bNodeTree>(
+void Structure::Convert<bNodeTree>(
         bNodeTree &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Warn>(dest.id, "id", db);
@@ -892,7 +893,7 @@ void Structure ::Convert<bNodeTree>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MTexPoly>(
+void Structure::Convert<MTexPoly>(
         MTexPoly &dest,
         const FileDatabase &db) const {
 
@@ -912,7 +913,7 @@ void Structure ::Convert<MTexPoly>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Mesh>(
+void Structure::Convert<Mesh>(
         Mesh &dest,
         const FileDatabase &db) const {
 
@@ -1020,7 +1021,7 @@ void Structure ::Convert<Mesh>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MDeformVert>(
+void Structure::Convert<MDeformVert>(
         MDeformVert &dest,
         const FileDatabase &db) const {
 
@@ -1032,7 +1033,7 @@ void Structure ::Convert<MDeformVert>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<World>(
+void Structure::Convert<World>(
         World &dest,
         const FileDatabase &db) const {
 
@@ -1043,7 +1044,7 @@ void Structure ::Convert<World>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MLoopCol>(
+void Structure::Convert<MLoopCol>(
         MLoopCol &dest,
         const FileDatabase &db) const {
 
@@ -1057,14 +1058,14 @@ void Structure ::Convert<MLoopCol>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MVert>(
+void Structure::Convert<MVert>(
         MVert &dest,
         const FileDatabase &db) const {
 
     ReadFieldArray<ErrorPolicy_Fail>(dest.co, "co", db);
     ReadFieldArray<ErrorPolicy_Warn>(dest.no, "no", db);
     ReadField<ErrorPolicy_Igno>(dest.flag, "flag", db);
-    //ReadField<ErrorPolicy_Warn>(dest.mat_nr,"mat_nr",db);
+    // ReadField<ErrorPolicy_Warn>(dest.mat_nr,"mat_nr",db);
     ReadField<ErrorPolicy_Igno>(dest.bweight, "bweight", db);
 
     db.reader->IncPtr(size);
@@ -1072,7 +1073,7 @@ void Structure ::Convert<MVert>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MEdge>(
+void Structure::Convert<MEdge>(
         MEdge &dest,
         const FileDatabase &db) const {
 
@@ -1087,7 +1088,7 @@ void Structure ::Convert<MEdge>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MLoopUV>(
+void Structure::Convert<MLoopUV>(
         MLoopUV &dest,
         const FileDatabase &db) const {
 
@@ -1099,7 +1100,7 @@ void Structure ::Convert<MLoopUV>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<GroupObject>(
+void Structure::Convert<GroupObject>(
         GroupObject &dest,
         const FileDatabase &db) const {
 
@@ -1112,7 +1113,7 @@ void Structure ::Convert<GroupObject>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<ListBase>(
+void Structure::Convert<ListBase>(
         ListBase &dest,
         const FileDatabase &db) const {
 
@@ -1126,7 +1127,7 @@ void Structure ::Convert<ListBase>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MLoop>(
+void Structure::Convert<MLoop>(
         MLoop &dest,
         const FileDatabase &db) const {
 
@@ -1138,7 +1139,7 @@ void Structure ::Convert<MLoop>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<ModifierData>(
+void Structure::Convert<ModifierData>(
         ModifierData &dest,
         const FileDatabase &db) const {
 
@@ -1155,7 +1156,7 @@ void Structure ::Convert<ModifierData>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<AssetMetaData>(
+void Structure::Convert<AssetMetaData>(
         AssetMetaData &dest,
         const FileDatabase &db) const {
     // Presence: Asset Browser char* fields (DATA blocks), same pattern as FCurve.rna_path.
@@ -1201,7 +1202,7 @@ void Structure ::Convert<AssetMetaData>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<ID>(
+void Structure::Convert<ID>(
         ID &dest,
         const FileDatabase &db) const {
 
@@ -1217,7 +1218,7 @@ void Structure ::Convert<ID>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MCol>(
+void Structure::Convert<MCol>(
         MCol &dest,
         const FileDatabase &db) const {
 
@@ -1231,7 +1232,7 @@ void Structure ::Convert<MCol>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MPoly>(
+void Structure::Convert<MPoly>(
         MPoly &dest,
         const FileDatabase &db) const {
 
@@ -1245,7 +1246,7 @@ void Structure ::Convert<MPoly>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Scene>(
+void Structure::Convert<Scene>(
         Scene &dest,
         const FileDatabase &db) const {
 
@@ -1261,7 +1262,7 @@ void Structure ::Convert<Scene>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Library>(
+void Structure::Convert<Library>(
         Library &dest,
         const FileDatabase &db) const {
 
@@ -1275,7 +1276,7 @@ void Structure ::Convert<Library>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Tex>(
+void Structure::Convert<Tex>(
         Tex &dest,
         const FileDatabase &db) const {
     short temp_short = 0;
@@ -1291,7 +1292,7 @@ void Structure ::Convert<Tex>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Camera>(
+void Structure::Convert<Camera>(
         Camera &dest,
         const FileDatabase &db) const {
 
@@ -1313,7 +1314,7 @@ void Structure ::Convert<Camera>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MirrorModifierData>(
+void Structure::Convert<MirrorModifierData>(
         MirrorModifierData &dest,
         const FileDatabase &db) const {
 
@@ -1330,7 +1331,7 @@ void Structure ::Convert<MirrorModifierData>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Image>(
+void Structure::Convert<Image>(
         Image &dest,
         const FileDatabase &db) const {
 
@@ -1404,9 +1405,26 @@ void Structure::Convert<CustomDataLayer>(
     ReadField<ErrorPolicy_Warn>(dest.active_mask, "active_mask", db);
     ReadField<ErrorPolicy_Warn>(dest.uid, "uid", db);
     ReadFieldArray<ErrorPolicy_Warn>(dest.name, "name", db);
-    // Keep *data address; Igno: unknown/newer CD types must not abort Mesh convert.
-    ReadField<ErrorPolicy_Igno>(dest.data_ptr, "*data", db);
+    // *data is void* in file SDNA. ReadField looks up dna[f.type] and dna["void"]
+    // is not a STRC, so the pointer stays unread. Convert Pointer directly.
+    dest.data_ptr.val = 0;
+    if (const Field *df = Get("*data")) {
+        if ((df->flags & FieldFlag_Pointer) != 0) {
+            const StreamReaderAny::pos old = db.reader->GetCurrentPos();
+            db.reader->IncPtr(df->offset);
+            Convert(dest.data_ptr, db);
+            db.reader->SetCurrentPos(old);
+        }
+    }
+    // Igno: unknown/newer CD types must not abort Mesh convert.
     ReadCustomDataPtr<ErrorPolicy_Igno>(dest.data, dest.type, "*data", db);
+    dest.data_count = 0;
+    if (dest.data && dest.data_ptr.val) {
+        const FileBlockHead *block = LocateFileBlockForAddress(dest.data_ptr, db);
+        if (block != nullptr) {
+            dest.data_count = block->num;
+        }
+    }
 
     db.reader->IncPtr(size);
 }
@@ -1415,7 +1433,7 @@ void Structure::Convert<CustomDataLayer>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<ArmatureModifierData>(
+void Structure::Convert<ArmatureModifierData>(
         ArmatureModifierData &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Warn>(dest.modifier, "modifier", db);
@@ -1425,12 +1443,48 @@ void Structure ::Convert<ArmatureModifierData>(
         dest.object = armOb;
     }
     ReadFieldArray<ErrorPolicy_Igno>(dest.defgrp_name, "defgrp_name", db);
+    dest.hasDeformflag = (Get("deformflag") != nullptr);
+    if (dest.hasDeformflag) {
+        ReadField<ErrorPolicy_Igno>(dest.deformflag, "deformflag", db);
+    }
     db.reader->IncPtr(size);
 }
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<MeshCacheModifierData>(
+void Structure::Convert<bConstraint>(
+        bConstraint &dest,
+        const FileDatabase &db) const {
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.next, "*next", db);
+    ReadField<ErrorPolicy_Igno>(dest.type, "type", db);
+    ReadField<ErrorPolicy_Igno>(dest.flag, "flag", db);
+    ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
+    db.reader->IncPtr(size);
+}
+
+//--------------------------------------------------------------------------------
+template <>
+void Structure::Convert<bPoseChannel>(
+        bPoseChannel &dest,
+        const FileDatabase &db) const {
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.next, "*next", db);
+    ReadField<ErrorPolicy_Igno>(dest.constraints, "constraints", db);
+    ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
+    db.reader->IncPtr(size);
+}
+
+//--------------------------------------------------------------------------------
+template <>
+void Structure::Convert<bPose>(
+        bPose &dest,
+        const FileDatabase &db) const {
+    ReadField<ErrorPolicy_Igno>(dest.chanbase, "chanbase", db);
+    db.reader->IncPtr(size);
+}
+
+//--------------------------------------------------------------------------------
+template <>
+void Structure::Convert<MeshCacheModifierData>(
         MeshCacheModifierData &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Fail>(dest.modifier, "modifier", db);
@@ -1449,7 +1503,7 @@ void Structure ::Convert<MeshCacheModifierData>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<bDeformGroup>(
+void Structure::Convert<bDeformGroup>(
         bDeformGroup &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
@@ -1460,7 +1514,7 @@ void Structure ::Convert<bDeformGroup>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<KeyBlock>(
+void Structure::Convert<KeyBlock>(
         KeyBlock &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
@@ -1495,7 +1549,7 @@ void Structure ::Convert<KeyBlock>(
 
 //--------------------------------------------------------------------------------
 template <>
-void Structure ::Convert<Key>(
+void Structure::Convert<Key>(
         Key &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Warn>(dest.id, "id", db);
@@ -1512,6 +1566,9 @@ void DNA::RegisterConverters() {
     converters["Object"] = DNA::FactoryPair(&Structure::Allocate<Object>, &Structure::Convert<Object>);
     converters["BezTriple"] = DNA::FactoryPair(&Structure::Allocate<BezTriple>, &Structure::Convert<BezTriple>);
     converters["Bone"] = DNA::FactoryPair(&Structure::Allocate<Bone>, &Structure::Convert<Bone>);
+    converters["bConstraint"] = DNA::FactoryPair(&Structure::Allocate<bConstraint>, &Structure::Convert<bConstraint>);
+    converters["bPoseChannel"] = DNA::FactoryPair(&Structure::Allocate<bPoseChannel>, &Structure::Convert<bPoseChannel>);
+    converters["bPose"] = DNA::FactoryPair(&Structure::Allocate<bPose>, &Structure::Convert<bPose>);
     converters["bArmature"] = DNA::FactoryPair(&Structure::Allocate<bArmature>, &Structure::Convert<bArmature>);
     converters["ActionChannelBag"] = DNA::FactoryPair(&Structure::Allocate<ActionChannelBag>, &Structure::Convert<ActionChannelBag>);
     converters["ActionStripKeyframeData"] = DNA::FactoryPair(&Structure::Allocate<ActionStripKeyframeData>, &Structure::Convert<ActionStripKeyframeData>);
@@ -1579,6 +1636,6 @@ void DNA::RegisterConverters() {
 }
 
 } // namespace Blender
-} //namespace Assimp
+} // namespace Assimp
 
 #endif // ASSIMP_BUILD_NO_BLEND_IMPORTER

@@ -123,6 +123,12 @@ bool HydrateMeshFromCustomData(Mesh &mesh, const FileDatabase &db);
 bool HydrateMeshGeometry(Mesh &mesh, const FileDatabase &db);
 
 /**
+ * Fill Mesh.dvert from CustomData CD_MDEFORMVERT when the deprecated *dvert
+ * pointer is empty (Blender 5.x Mesh::deform_verts). No invent.
+ */
+void BlendHydrateMeshDeformVerts(Mesh &mesh);
+
+/**
  * Collect named UV maps from CustomData (CD_MLOOPUV / CD_PROP_FLOAT2) and
  * AttributeStorage (corner float2). Caps at maxLayers (default
  * AI_MAX_NUMBER_OF_TEXTURECOORDS).

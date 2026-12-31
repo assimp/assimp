@@ -106,6 +106,7 @@ namespace Assimp::Blender {
 #define FAIL
 
 struct Object;
+struct bPose;
 struct MTex;
 struct Image;
 struct Collection;
@@ -176,7 +177,7 @@ struct Group final : ElemBase {
 
 // -------------------------------------------------------------------------------
 struct CollectionObject final : ElemBase {
-    //CollectionObject* prev;
+    // CollectionObject* prev;
     std::shared_ptr<CollectionObject> next;
     Object *ob;
 };
@@ -303,10 +304,10 @@ struct MDeformVert final : ElemBase {
 };
 
 // -------------------------------------------------------------------------------
-constexpr uint32_t MA_RAYMIRROR    = 0x40000;
+constexpr uint32_t MA_RAYMIRROR = 0x40000;
 constexpr uint32_t MA_TRANSPARENCY = 0x10000;
-constexpr uint32_t MA_RAYTRANSP    = 0x20000;
-constexpr uint32_t MA_ZTRANSP      = 0x00040;
+constexpr uint32_t MA_RAYTRANSP = 0x20000;
+constexpr uint32_t MA_ZTRANSP = 0x00040;
 
 struct Material final : ElemBase {
     ID id FAIL;
@@ -541,6 +542,7 @@ struct CustomDataLayer final : ElemBase {
     char name[68];
     std::shared_ptr<ElemBase> data; // DNA struct array or RawCustomData for CD_PROP_*
     Pointer data_ptr; // *data old address (for scoped re-read / debug)
+    size_t data_count = 0; // FileBlockHead.num for *data when the pointer resolves
 
     CustomDataLayer() :
             type(0),
@@ -650,8 +652,7 @@ struct Camera : ElemBase {
     float clipsta, clipend;
 
     Camera() :
-            type(Type_PERSP), flag(Type_PERSP), lens(0.f), sensor_x(0.f), sensor_y(0.f),
-            ortho_scale(0.f), clipsta(0.f), clipend(0.f) {}
+            type(Type_PERSP), flag(Type_PERSP), lens(0.f), sensor_x(0.f), sensor_y(0.f), ortho_scale(0.f), clipsta(0.f), clipend(0.f) {}
 };
 
 // -------------------------------------------------------------------------------
@@ -675,57 +676,57 @@ struct Lamp final : ElemBase {
     };
 
     ID id FAIL;
-    //AnimData *adt;
+    // AnimData *adt;
 
     Type type FAIL;
     short flags;
 
-    //int mode;
+    // int mode;
 
     short colormodel, totex;
     float r, g, b, k WARN;
-    //float shdwr, shdwg, shdwb;
+    // float shdwr, shdwg, shdwb;
 
     float energy, dist, spotsize, spotblend;
-    //float haint;
+    // float haint;
 
     float constant_coefficient;
     float linear_coefficient;
     float quadratic_coefficient;
 
     float att1, att2;
-    //struct CurveMapping *curfalloff;
+    // struct CurveMapping *curfalloff;
     FalloffType falloff_type;
 
-    //float clipsta, clipend, shadspotsize;
-    //float bias, soft, compressthresh;
-    //short bufsize, samp, buffers, filtertype;
-    //char bufflag, buftype;
+    // float clipsta, clipend, shadspotsize;
+    // float bias, soft, compressthresh;
+    // short bufsize, samp, buffers, filtertype;
+    // char bufflag, buftype;
 
-    //short ray_samp, ray_sampy, ray_sampz;
-    //short ray_samp_type;
+    // short ray_samp, ray_sampy, ray_sampz;
+    // short ray_samp_type;
     short area_shape;
     float area_size, area_sizey, area_sizez;
-    //float adapt_thresh;
-    //short ray_samp_method;
+    // float adapt_thresh;
+    // short ray_samp_method;
 
-    //short texact, shadhalostep;
+    // short texact, shadhalostep;
 
-    //short sun_effect_type;
-    //short skyblendtype;
-    //float horizon_brightness;
-    //float spread;
+    // short sun_effect_type;
+    // short skyblendtype;
+    // float horizon_brightness;
+    // float spread;
     float sun_brightness;
-    //float sun_size;
-    //float backscattered_light;
-    //float sun_intensity;
-    //float atm_turbidity;
-    //float atm_inscattering_factor;
-    //float atm_extinction_factor;
-    //float atm_distance_factor;
-    //float skyblendfac;
-    //float sky_exposure;
-    //short sky_colorspace;
+    // float sun_size;
+    // float backscattered_light;
+    // float sun_intensity;
+    // float atm_turbidity;
+    // float atm_inscattering_factor;
+    // float atm_extinction_factor;
+    // float atm_distance_factor;
+    // float skyblendfac;
+    // float sky_exposure;
+    // short sky_colorspace;
 
     // int YF_numphotons, YF_numsearch;
     // short YF_phdepth, YF_useqmc, YF_bufsize, YF_pad;
@@ -734,11 +735,11 @@ struct Lamp final : ElemBase {
     // float YF_glowint, YF_glowofs;
     // short YF_glowtype, YF_pad2;
 
-    //struct Ipo *ipo;
-    //struct MTex *mtex[18];
-    // short pr_texture;
+    // struct Ipo *ipo;
+    // struct MTex *mtex[18];
+    //  short pr_texture;
 
-    //struct PreviewImage *preview;
+    // struct PreviewImage *preview;
 };
 
 // -------------------------------------------------------------------------------
@@ -786,7 +787,6 @@ struct ModifierData final : ElemBase {
     char name[32];
 };
 
-
 // ------------------------------------------------------------------------------------------------
 struct SharedModifierData : ElemBase {
     ModifierData modifier;
@@ -799,10 +799,41 @@ struct GenericModifierData final : SharedModifierData {};
 struct ArmatureModifierData final : SharedModifierData {
     std::weak_ptr<Object> object;
     char defgrp_name[64];
+    /** DNA ArmatureModifierData.deformflag (eArmature_DeformFlag). Omit when unread. */
+    short deformflag = 0;
+    bool hasDeformflag = false;
 
     ArmatureModifierData() {
         memset(defgrp_name, 0, sizeof defgrp_name);
     }
+};
+
+/** DNA bConstraint header. Constraint eval stays Host / not Assimp typed skinning. */
+struct bConstraint final : ElemBase {
+    std::shared_ptr<bConstraint> next WARN;
+    short type = 0;
+    short flag = 0;
+    char name[64];
+
+    bConstraint() {
+        memset(name, 0, sizeof name);
+    }
+};
+
+/** DNA bPoseChannel - pose bone; constraints[] blocks Assimp typed aiBone. */
+struct bPoseChannel final : ElemBase {
+    std::shared_ptr<bPoseChannel> next WARN;
+    ListBase constraints; // bConstraint
+    char name[64];
+
+    bPoseChannel() {
+        memset(name, 0, sizeof name);
+    }
+};
+
+/** DNA bPose - Object.pose. */
+struct bPose final : ElemBase {
+    ListBase chanbase; // bPoseChannel
 };
 
 /**
@@ -827,8 +858,7 @@ struct MeshCacheModifierData final : SharedModifierData {
     char filepath[1024];
 
     MeshCacheModifierData() :
-            type(Type_MDD), time_mode(0), play_mode(0), factor(1.f), frame_start(0.f), frame_scale(1.f),
-            eval_frame(0.f), eval_time(0.f), eval_factor(0.f) {
+            type(Type_MDD), time_mode(0), play_mode(0), factor(1.f), frame_start(0.f), frame_scale(1.f), eval_frame(0.f), eval_time(0.f), eval_factor(0.f) {
         filepath[0] = '\0';
     }
 };
@@ -934,6 +964,7 @@ struct Object final : ElemBase {
     std::shared_ptr<Group> dup_group WARN;
     std::shared_ptr<ElemBase> data FAIL;
     std::shared_ptr<struct AnimData> adt WARN; // object animation (Actions / NLA)
+    std::shared_ptr<struct bPose> pose WARN; // Object.pose - stored pose channels / constraints
 
     ListBase modifiers;
     /** DNA Object.defbase - vertex group names (legacy; Mesh may own names). */
@@ -997,7 +1028,7 @@ struct Image final : ElemBase {
     /** Legacy DNA `name` or modern `filepath` (FILE_MAX). */
     char name[MaxNameLen] WARN;
 
-    //struct anim *anim;
+    // struct anim *anim;
 
     short ok, flag;
     short source, type, pad, pad1;
@@ -1006,14 +1037,14 @@ struct Image final : ElemBase {
     short tpageflag, totbind;
     short xrep, yrep;
     short twsta, twend;
-    //unsigned int bindcode;
-    //unsigned int *repbind;
+    // unsigned int bindcode;
+    // unsigned int *repbind;
 
     /** Deprecated DNA pointer; often null when packedfiles is used. */
     std::shared_ptr<PackedFile> packedfile;
     /** Blender 2.77+ / 4.x: ListBase of ImagePackedFile. */
     ListBase packedfiles WARN;
-    //struct PreviewImage * preview;
+    // struct PreviewImage * preview;
 
     float lastupdate;
     int lastused;
@@ -1070,54 +1101,54 @@ struct Tex final : ElemBase {
     ID id FAIL;
     // AnimData *adt;
 
-    //float noisesize, turbul;
-    //float bright, contrast, rfac, gfac, bfac;
-    //float filtersize;
+    // float noisesize, turbul;
+    // float bright, contrast, rfac, gfac, bfac;
+    // float filtersize;
 
-    //float mg_H, mg_lacunarity, mg_octaves, mg_offset, mg_gain;
-    //float dist_amount, ns_outscale;
+    // float mg_H, mg_lacunarity, mg_octaves, mg_offset, mg_gain;
+    // float dist_amount, ns_outscale;
 
-    //float vn_w1;
-    //float vn_w2;
-    //float vn_w3;
-    //float vn_w4;
-    //float vn_mexp;
-    //short vn_distm, vn_coltype;
+    // float vn_w1;
+    // float vn_w2;
+    // float vn_w3;
+    // float vn_w4;
+    // float vn_mexp;
+    // short vn_distm, vn_coltype;
 
-    //short noisedepth, noisetype;
-    //short noisebasis, noisebasis2;
+    // short noisedepth, noisetype;
+    // short noisebasis, noisebasis2;
 
-    //short flag;
+    // short flag;
     ImageFlags imaflag;
     Type type FAIL;
-    //short stype;
+    // short stype;
 
-    //float cropxmin, cropymin, cropxmax, cropymax;
-    //int texfilter;
-    //int afmax;
-    //short xrepeat, yrepeat;
-    //short extend;
+    // float cropxmin, cropymin, cropxmax, cropymax;
+    // int texfilter;
+    // int afmax;
+    // short xrepeat, yrepeat;
+    // short extend;
 
-    //short fie_ima;
-    //int len;
-    //int frames, offset, sfra;
+    // short fie_ima;
+    // int len;
+    // int frames, offset, sfra;
 
-    //float checkerdist, nabla;
-    //float norfac;
+    // float checkerdist, nabla;
+    // float norfac;
 
-    //ImageUser iuser;
+    // ImageUser iuser;
 
-    //bNodeTree *nodetree;
-    //Ipo *ipo;
+    // bNodeTree *nodetree;
+    // Ipo *ipo;
     std::shared_ptr<Image> ima WARN;
-    //PluginTex *plugin;
-    //ColorBand *coba;
-    //EnvMap *env;
-    //PreviewImage * preview;
-    //PointDensity *pd;
-    //VoxelData *vd;
+    // PluginTex *plugin;
+    // ColorBand *coba;
+    // EnvMap *env;
+    // PreviewImage * preview;
+    // PointDensity *pd;
+    // VoxelData *vd;
 
-    //char use_nodes;
+    // char use_nodes;
 
     Tex() : imaflag(ImageFlags_INTERPOL), type(Type_CLOUDS) {
         // empty
@@ -1190,26 +1221,26 @@ struct MTex final : ElemBase {
 
     int texflag;
     short colormodel, pmapto, pmaptoneg;
-    //short normapspace, which_output;
-    //char brush_map_mode;
+    // short normapspace, which_output;
+    // char brush_map_mode;
     float r, g, b, k WARN;
-    //float def_var, rt;
+    // float def_var, rt;
 
-    //float colfac, varfac;
+    // float colfac, varfac;
 
     float norfac;
-    //float dispfac, warpfac;
+    // float dispfac, warpfac;
     float colspecfac, mirrfac, alphafac;
     float difffac, specfac, emitfac, hardfac;
-    //float raymirrfac, translfac, ambfac;
-    //float colemitfac, colreflfac, coltransfac;
-    //float densfac, scatterfac, reflfac;
+    // float raymirrfac, translfac, ambfac;
+    // float colemitfac, colreflfac, coltransfac;
+    // float densfac, scatterfac, reflfac;
 
-    //float timefac, lengthfac, clumpfac;
-    //float kinkfac, roughfac, padensfac;
-    //float lifefac, sizefac, ivelfac, pvelfac;
-    //float shadowfac;
-    //float zenupfac, zendownfac, blendfac;
+    // float timefac, lengthfac, clumpfac;
+    // float kinkfac, roughfac, padensfac;
+    // float lifefac, sizefac, ivelfac, pvelfac;
+    // float shadowfac;
+    // float zenupfac, zendownfac, blendfac;
 
     MTex() = default;
 };

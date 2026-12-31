@@ -41,13 +41,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AbstractImportExportBase.h"
 #include "UnitTestPCH.h"
 
-#include <assimp/postprocess.h>
-#include <assimp/Importer.hpp>
-#include <assimp/scene.h>
 #include <assimp/SpatialSort.h>
+#include <assimp/postprocess.h>
+#include <assimp/scene.h>
+#include <assimp/Importer.hpp>
 
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <set>
 #include <string>
 
@@ -147,7 +148,7 @@ TEST(utBlenderImporter, importCubeHierarchy_248) {
 TEST(utBlenderImporter, importHuman) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/BLEND/HUMAN.blend", aiProcess_ValidateDataStructure);
-	ASSERT_NE(nullptr, scene);
+    ASSERT_NE(nullptr, scene);
 }
 
 TEST(utBlenderImporter, importMirroredCube_252) {
@@ -302,12 +303,70 @@ TEST_F(utBlenderImporterExporter, importBlendWithSubdivisionSurface) {
     SpatialSort spatialSortVertices0;
     spatialSortVertices0.Fill(scene->mMeshes[0]->mVertices, scene->mMeshes[0]->mNumVertices, sizeof(aiVector3D), true);
 
-    for (unsigned int i = 0; i < scene->mMeshes[1]->mNumVertices; ++i)
-    {
+    for (unsigned int i = 0; i < scene->mMeshes[1]->mNumVertices; ++i) {
         auto positionMesh1 = scene->mMeshes[1]->mVertices[i];
         std::vector<unsigned int> spatialSortResult;
         spatialSortVertices0.FindPositions(positionMesh1, 1.0e-6f, spatialSortResult);
 
         EXPECT_TRUE(scene->mMeshes[0]->mVertices[spatialSortResult[0]].Equal(positionMesh1));
     }
+}
+
+TEST(utBlenderImporter, uv1AuthoredAllZeroUvMapIsEmitted) {
+    const char *path = "/usr/src/TestAdnroidNDKSDK/3D-Objekte/formats/blend/5.x/raycast-line.blend";
+    if (!std::ifstream(path, std::ios::binary)) {
+        GTEST_SKIP() << "raycast-line.blend not present";
+    }
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(path, 0);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+
+    bool sawCyl = false;
+    std::function<void(const aiNode *)> walk = [&](const aiNode *node) {
+        if (node == nullptr) {
+            return;
+        }
+        const bool hit = std::strcmp(node->mName.C_Str(), "Cylinder.020") == 0 ||
+                         std::strcmp(node->mName.C_Str(), "GEO-Chest_Connector") == 0;
+        for (unsigned int i = 0; i < node->mNumMeshes; ++i) {
+            const aiMesh *mesh = scene->mMeshes[node->mMeshes[i]];
+            if (mesh == nullptr) {
+                continue;
+            }
+            if (hit || std::strcmp(mesh->mName.C_Str(), "Cylinder.020") == 0) {
+                sawCyl = true;
+                EXPECT_GE(mesh->GetNumUVChannels(), 1u);
+                EXPECT_NE(nullptr, mesh->mTextureCoords[0]);
+            }
+        }
+        for (unsigned int c = 0; c < node->mNumChildren; ++c) {
+            walk(node->mChildren[c]);
+        }
+    };
+    walk(scene->mRootNode);
+    EXPECT_TRUE(sawCyl);
+}
+
+TEST(utBlenderImporter, skeletonArmXrayOmitsTypedBonesForBlenderDeform) {
+    const char *path = "/usr/src/TestAdnroidNDKSDK/3D-Objekte/formats/blend/5.x/skeleton-arm-xray.blend";
+    if (!std::ifstream(path, std::ios::binary)) {
+        GTEST_SKIP() << "skeleton-arm-xray.blend not present";
+    }
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(path, 0);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    bool sawArmMesh = false;
+    for (unsigned int i = 0; i < scene->mNumMeshes; ++i) {
+        const aiMesh *mesh = scene->mMeshes[i];
+        if (mesh == nullptr) {
+            continue;
+        }
+        const char *name = mesh->mName.C_Str();
+        if (std::strstr(name, "Plane.002") == nullptr && std::strstr(name, "Plane.003") == nullptr) {
+            continue;
+        }
+        sawArmMesh = true;
+        EXPECT_EQ(0u, mesh->mNumBones);
+    }
+    EXPECT_TRUE(sawArmMesh);
 }

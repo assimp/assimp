@@ -12,23 +12,23 @@ namespace Blender {
 namespace {
 
 // Structure-backed readers (existing Assimp DNA converters).
-#define DECL_STRUCT_CUSTOMDATATYPEDESCRIPTION(ty)                                                  \
-    CustomDataTypeDescription {                                                                    \
-        [](void *out, size_t cnt, const FileDatabase &db) -> bool {                                \
-            ty *arr = static_cast<ty *>(out);                                                      \
-            const Structure &s = db.dna[#ty];                                                      \
-            for (size_t i = 0; i < cnt; ++i) {                                                     \
-                s.Convert(arr[i], db);                                                             \
-            }                                                                                      \
-            return true;                                                                           \
-        },                                                                                         \
-                [](size_t cnt) -> ElemBase * { return new ty[cnt]; },                              \
-                [](ElemBase *p) { delete[] static_cast<ty *>(p); }, #ty                            \
+#define DECL_STRUCT_CUSTOMDATATYPEDESCRIPTION(ty)                       \
+    CustomDataTypeDescription {                                         \
+        [](void *out, size_t cnt, const FileDatabase &db) -> bool {     \
+            ty *arr = static_cast<ty *>(out);                           \
+            const Structure &s = db.dna[#ty];                           \
+            for (size_t i = 0; i < cnt; ++i) {                          \
+                s.Convert(arr[i], db);                                  \
+            }                                                           \
+            return true;                                                \
+        },                                                              \
+                [](size_t cnt) -> ElemBase * { return new ty[cnt]; },   \
+                [](ElemBase *p) { delete[] static_cast<ty *>(p); }, #ty \
     }
 
-#define DECL_UNSUPPORTED_CUSTOMDATATYPEDESCRIPTION                                                 \
-    CustomDataTypeDescription {                                                                    \
-        nullptr, nullptr, nullptr, nullptr                                                         \
+#define DECL_UNSUPPORTED_CUSTOMDATATYPEDESCRIPTION \
+    CustomDataTypeDescription {                    \
+        nullptr, nullptr, nullptr, nullptr         \
     }
 
 struct CustomDataTypeDescription {
@@ -82,16 +82,16 @@ void destroyRaw(ElemBase *p) {
     delete static_cast<RawCustomData *>(p);
 }
 
-#define DECL_RAW_CUSTOMDATATYPEDESCRIPTION                                                         \
-    CustomDataTypeDescription {                                                                    \
-        nullptr, &createRaw, &destroyRaw, nullptr                                                  \
+#define DECL_RAW_CUSTOMDATATYPEDESCRIPTION        \
+    CustomDataTypeDescription {                   \
+        nullptr, &createRaw, &destroyRaw, nullptr \
     }
 
 // Index = eCustomDataType. Keep in sync with BlenderCustomData.h / DNA_customdata_types.h.
 static const std::array<CustomDataTypeDescription, CD_NUMTYPES> customDataTypeDescriptions = { {
         /* 0  CD_MVERT */ DECL_STRUCT_CUSTOMDATATYPEDESCRIPTION(MVert),
         /* 1 */ DECL_UNSUPPORTED_CUSTOMDATATYPEDESCRIPTION,
-        /* 2  CD_MDEFORMVERT */ DECL_UNSUPPORTED_CUSTOMDATATYPEDESCRIPTION,
+        /* 2  CD_MDEFORMVERT */ DECL_STRUCT_CUSTOMDATATYPEDESCRIPTION(MDeformVert),
         /* 3  CD_MEDGE */ DECL_STRUCT_CUSTOMDATATYPEDESCRIPTION(MEdge),
         /* 4  CD_MFACE */ DECL_STRUCT_CUSTOMDATATYPEDESCRIPTION(MFace),
         /* 5  CD_MTFACE */ DECL_STRUCT_CUSTOMDATATYPEDESCRIPTION(MTFace),

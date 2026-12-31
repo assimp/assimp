@@ -438,9 +438,9 @@ bool HydrateMeshFromAttributeStorage(Mesh &mesh, const FileDatabase &db) {
     if (needVerts) {
         const RawAttr *pos = FindAttr(attrs, "position", BlendAttrDomain::Point, BlendAttrType::Float3);
         const bool posSingle = pos && pos->storage == BlendAttrStorageType::Single && pos->size == 1 &&
-                pos->data.size() >= 12;
+                               pos->data.size() >= 12;
         const bool posArray = pos && pos->size >= mesh.totvert &&
-                pos->data.size() >= static_cast<size_t>(mesh.totvert) * 12;
+                              pos->data.size() >= static_cast<size_t>(mesh.totvert) * 12;
         if (pos == nullptr || (!posSingle && !posArray)) {
             ASSIMP_LOG_WARN("BLEND: missing position attr for hydrate (attrs=", attrs.size(),
                     " pos=", (pos ? pos->size : -1), " totvert=", mesh.totvert, ")");
@@ -448,7 +448,7 @@ bool HydrateMeshFromAttributeStorage(Mesh &mesh, const FileDatabase &db) {
             return false;
         }
         mesh.mvert.resize(static_cast<size_t>(mesh.totvert));
-        float singleCo[3] = {0.f, 0.f, 0.f};
+        float singleCo[3] = { 0.f, 0.f, 0.f };
         if (posSingle) {
             std::memcpy(singleCo, pos->data.data(), 12);
             if (!db.little) {
@@ -958,7 +958,15 @@ unsigned CollectMeshUVLayers(const Mesh &mesh, const FileDatabase &db, std::vect
                 if (!IsPublicUvName(a.name)) {
                     continue;
                 }
-                if (a.data.size() < expect) {
+                // AttrStorageType::Single stores one authored float2 for every corner
+                // (Blender 5.x UVMap all-equal, including all-zero). Array needs totloop.
+                const size_t uvStride = 8;
+                const bool uvSingle = a.storage == BlendAttrStorageType::Single;
+                if (uvSingle) {
+                    if (a.data.size() < uvStride) {
+                        continue;
+                    }
+                } else if (a.data.size() < expect) {
                     continue;
                 }
                 // Skip if name already collected from CustomData
@@ -973,15 +981,24 @@ unsigned CollectMeshUVLayers(const Mesh &mesh, const FileDatabase &db, std::vect
                     continue;
                 }
                 std::vector<float> uv(expect);
+                bool uvOk = true;
                 for (size_t i = 0; i < static_cast<size_t>(mesh.totloop); ++i) {
+                    const size_t src = uvSingle ? 0u : i;
+                    if ((src + 1) * uvStride > a.data.size()) {
+                        uvOk = false;
+                        break;
+                    }
                     float uv2[2];
-                    std::memcpy(uv2, a.data.data() + i * 8, 8);
+                    std::memcpy(uv2, a.data.data() + src * uvStride, uvStride);
                     if (!db.little) {
                         ByteSwap::Swap4(&uv2[0]);
                         ByteSwap::Swap4(&uv2[1]);
                     }
                     uv[i * 2 + 0] = uv2[0];
                     uv[i * 2 + 1] = uv2[1];
+                }
+                if (!uvOk) {
+                    continue;
                 }
                 PushUvLayer(found, a.name, std::move(uv), expect);
             }
@@ -1029,6 +1046,23 @@ unsigned CollectMeshUVLayers(const Mesh &mesh, const FileDatabase &db, std::vect
 
     out = std::move(found);
     return static_cast<unsigned>(out.size());
+}
+
+void BlendHydrateMeshDeformVerts(Mesh &mesh) {
+    if (!mesh.dvert.empty() || mesh.totvert <= 0) {
+        return;
+    }
+    for (const auto &layerPtr : mesh.vdata.layers) {
+        if (!layerPtr || layerPtr->type != CD_MDEFORMVERT || !layerPtr->data) {
+            continue;
+        }
+        if (layerPtr->data_count < static_cast<size_t>(mesh.totvert)) {
+            return;
+        }
+        const MDeformVert *arr = static_cast<const MDeformVert *>(layerPtr->data.get());
+        mesh.dvert.assign(arr, arr + mesh.totvert);
+        return;
+    }
 }
 
 } // namespace Blender

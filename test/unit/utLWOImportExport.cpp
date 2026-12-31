@@ -417,3 +417,14 @@ TEST_F(utLWOImportExport, importLWO2VMapStalePointCount) {
 
     EXPECT_NE(nullptr, scene);
 }
+
+// The last PTAG entry is cut off by the chunk end: only one of the two tag
+// bytes is present. LoadLWO2PolygonTags used to read the tag with GetU2()
+// without checking that a full entry fits in the chunk, reading past the
+// end of the file buffer.
+TEST_F(utLWOImportExport, importLWO2PTagTruncatedEntry) {
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/LWO/LWO2/invalid/PTagTruncatedEntry.lwo", aiProcess_ValidateDataStructure);
+
+    EXPECT_EQ(nullptr, scene);
+}

@@ -541,6 +541,29 @@ const Assimp::Blender::Bone *BlendCastBone(const Assimp::Blender::ElemBase *e) {
     return static_cast<const Bone *>(e);
 }
 
+const Assimp::Blender::Object *BlendCastObject(const Assimp::Blender::ElemBase *e) {
+    using namespace Assimp::Blender;
+    if (e == nullptr) {
+        return nullptr;
+    }
+    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*(e), "Object")) {
+        return nullptr;
+    }
+    return static_cast<const Object *>(e);
+}
+
+std::shared_ptr<Assimp::Blender::Base> BlendCastBasePtr(const std::shared_ptr<Assimp::Blender::ElemBase> &e) {
+    using namespace Assimp::Blender;
+    std::shared_ptr<Base> cur = std::dynamic_pointer_cast<Base>(e);
+    if (!cur) {
+        return nullptr;
+    }
+    if (cur->dna_type != nullptr && !BlendElemConvertedHullIs(*cur, "Base")) {
+        return nullptr;
+    }
+    return cur;
+}
+
 /** Parent-relative rest matrix from Bone.arm_mat (armature space). */
 void BlendBoneRestLocalM4(const Assimp::Blender::Bone *bone, const Assimp::Blender::Bone *parent,
         float out[4][4]) {
@@ -2107,7 +2130,7 @@ static void BlendCollectCollectionObjects(const std::shared_ptr<Collection> &col
     for (auto cur = std::dynamic_pointer_cast<CollectionObject>(collection->gobject.first);
             cur;
             cur = cur->next) {
-        if (cur->ob) {
+        if (BlendCastObject(cur->ob) != nullptr) {
             out.push_back(cur->ob);
         }
     }
@@ -2131,7 +2154,7 @@ void BlenderImporter::ParseSubCollection(const Blender::Scene &in, aiNode *root,
     std::set<const Object *> allSet(all.begin(), all.end());
     std::deque<const Object *> no_parents;
     for (Object *ob : all) {
-        if (ob == nullptr) {
+        if (BlendCastObject(ob) == nullptr) {
             continue;
         }
         if (ob->parent != nullptr && allSet.count(ob->parent) != 0) {
@@ -2197,19 +2220,21 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
         ParseSubCollection(in, root, in.master_collection, conv);
     } else {
         std::deque<const Object *> no_parents;
-        for (std::shared_ptr<Base> cur = std::static_pointer_cast<Base>(in.base.first); cur; cur = cur->next) {
-            if (cur->object) {
-                if (!cur->object->parent) {
-                    no_parents.push_back(cur->object.get());
+        for (std::shared_ptr<Base> cur = BlendCastBasePtr(in.base.first); cur; cur = BlendCastBasePtr(cur->next)) {
+            const Object *obj = BlendCastObject(cur->object.get());
+            if (obj != nullptr) {
+                if (!obj->parent) {
+                    no_parents.push_back(obj);
                 } else {
-                    conv.objects.insert(cur->object.get());
+                    conv.objects.insert(obj);
                 }
             }
         }
-        for (std::shared_ptr<Base> cur = in.basact; cur; cur = cur->next) {
-            if (cur->object) {
-                if (cur->object->parent) {
-                    conv.objects.insert(cur->object.get());
+        for (std::shared_ptr<Base> cur = BlendCastBasePtr(in.basact); cur; cur = BlendCastBasePtr(cur->next)) {
+            const Object *obj = BlendCastObject(cur->object.get());
+            if (obj != nullptr) {
+                if (obj->parent) {
+                    conv.objects.insert(obj);
                 }
             }
         }
@@ -3417,9 +3442,16 @@ void BlendCopyMat4ToAi(aiMatrix4x4 &out, const float m[4][4]) {
 
 // ------------------------------------------------------------------------------------------------
 aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, ConversionData &conv_data, const aiMatrix4x4 &parentTransform) {
+    if (BlendCastObject(obj) == nullptr) {
+        ThrowException("Expected Object");
+    }
     std::deque<const Object *> children;
     for (ObjectSet::iterator it = conv_data.objects.begin(); it != conv_data.objects.end();) {
-        const Object *object = *it;
+        const Object *object = BlendCastObject(*it);
+        if (object == nullptr) {
+            conv_data.objects.erase(it++);
+            continue;
+        }
         if (object->parent == obj) {
             children.push_back(object);
 

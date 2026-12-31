@@ -105,7 +105,7 @@ TEST_F( IOStreamBufferTest, open_close_Test ) {
         EXPECT_FALSE( myBuffer.open( &myStream ) );
         EXPECT_TRUE( myBuffer.close() );
     }
-    remove(fname);
+    remove(tmpName.c_str());
 }
 
 TEST_F( IOStreamBufferTest, readlineTest ) {
@@ -134,15 +134,18 @@ TEST_F( IOStreamBufferTest, readlineTest ) {
     IOStreamBuffer<char> myBuffer(tCacheSize);
     EXPECT_EQ(tCacheSize, myBuffer.cacheSize());
 
-    TestDefaultIOStream myStream(new_fs, fname);
-    auto size = myStream.FileSize();
-    auto numBlocks = size / myBuffer.cacheSize();
-    if ( size % myBuffer.cacheSize() > 0 ) {
-        numBlocks++;
+    {
+        TestDefaultIOStream myStream(new_fs, fname);
+        auto size = myStream.FileSize();
+        auto numBlocks = size / myBuffer.cacheSize();
+        if (size % myBuffer.cacheSize() > 0) {
+            numBlocks++;
+        }
+        EXPECT_TRUE(myBuffer.open(&myStream));
+        EXPECT_EQ(numBlocks, myBuffer.getNumBlocks());
+        EXPECT_TRUE(myBuffer.close());
     }
-    EXPECT_TRUE(myBuffer.open(&myStream));
-    EXPECT_EQ(numBlocks, myBuffer.getNumBlocks() );
-    EXPECT_TRUE(myBuffer.close() );
+    remove(tmpName.c_str());
 }
 
 TEST_F( IOStreamBufferTest, accessBlockIndexTest ) {

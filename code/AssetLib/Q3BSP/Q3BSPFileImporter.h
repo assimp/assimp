@@ -44,7 +44,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/BaseImporter.h>
 
 #include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 struct aiMesh;
 struct aiNode;
@@ -77,9 +79,9 @@ public:
     bool CanRead( const std::string& pFile, IOSystem* pIOHandler, bool checkSig ) const override;
 
 protected:
-    using FaceMap = std::map<std::string, std::vector<Q3BSP::sQ3BSPFace*>*>;
-    using FaceMapIt = std::map<std::string, std::vector<Q3BSP::sQ3BSPFace*>* >::iterator;
-    using FaceMapConstIt = std::map<std::string, std::vector<Q3BSP::sQ3BSPFace*>*>::const_iterator;
+    using FaceMap = std::map<std::string, std::vector<Q3BSP::sQ3BSPFace *>>;
+    using FaceMapIt = FaceMap::iterator;
+    using FaceMapConstIt = FaceMap::const_iterator;
 
     void clear();
     const aiImporterDesc* GetInfo () const override;
@@ -109,7 +111,7 @@ private:
     aiMesh *m_pCurrentMesh;
     aiFace *m_pCurrentFace;
     FaceMap m_MaterialLookupMap;
-    std::vector<aiTexture*> mTextures;
+    std::vector<std::unique_ptr<aiTexture>> mTextures;
 };
 
 // ------------------------------------------------------------------------------------------------

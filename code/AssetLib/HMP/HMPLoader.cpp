@@ -53,6 +53,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/DefaultLogger.hpp>
 #include <assimp/IOSystem.hpp>
 
+#include <limits>
 #include <memory>
 
 using namespace Assimp;
@@ -172,8 +173,27 @@ void HMPImporter::ValidateHeader_HMP457() {
     if (!std::isfinite(pcHeader->fnumverts_x))
         throw DeadlyImportError("Number of triangles in x direction is not finite");
 
-    if (pcHeader->fnumverts_x < 1.0f || (pcHeader->numverts / pcHeader->fnumverts_x) < 1.0f)
+    if (pcHeader->numverts <= 0 || pcHeader->fnumverts_x < 1.0f ||
+            pcHeader->fnumverts_x > static_cast<float>(pcHeader->numverts) ||
+            (pcHeader->numverts / pcHeader->fnumverts_x) < 1.0f)
         throw DeadlyImportError("Number of triangles in either x or y direction is zero");
+
+    const unsigned int width = static_cast<unsigned int>(pcHeader->fnumverts_x);
+    const unsigned int height = static_cast<unsigned int>(pcHeader->numverts / pcHeader->fnumverts_x);
+    const uint64_t vertexCount = static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
+    const uint64_t faceCount = static_cast<uint64_t>(width == 0 ? 0 : width - 1) *
+            static_cast<uint64_t>(height == 0 ? 0 : height - 1);
+    if (width == 0 || height == 0 || vertexCount > static_cast<uint64_t>(pcHeader->numverts) ||
+            static_cast<uint64_t>(pcHeader->numverts) > std::numeric_limits<size_t>::max() / sizeof(aiVector3D) ||
+            faceCount > std::numeric_limits<unsigned int>::max() / 4)
+        throw DeadlyImportError("HMP grid dimensions exceed the number of vertices");
+
+    // The vertex data starts at byte offset 120 at the earliest (later if skins
+    // are stored in front of it), so reject truncated files before the vertex,
+    // normal and texture coordinate arrays are allocated.
+    constexpr uint64_t minVertexDataOffset = 120;
+    if (static_cast<uint64_t>(iFileSize) < minVertexDataOffset + vertexCount * sizeof(HMP::Vertex_HMP7))
+        throw DeadlyImportError("HMP file is too small to contain all vertices");
 
     if (!pcHeader->numframes)
         throw DeadlyImportError("There are no frames. At least one should be there");

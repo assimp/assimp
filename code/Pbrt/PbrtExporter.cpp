@@ -91,36 +91,19 @@ namespace Assimp {
 
 void ExportScenePbrt(const char *pFile, IOSystem *pIOSystem, const aiScene *pScene,
         const ExportProperties *) {
-    std::string path = DefaultIOSystem::absolutePath(std::string(pFile));
-    std::string file = DefaultIOSystem::completeBaseName(std::string(pFile));
-    std::string texturesPath = path;
-    if (!texturesPath.empty()) {
-        texturesPath+=pIOSystem->getOsSeparator(); 
-    }
-    texturesPath+="textures";
-    
-    // initialize the exporter
-    PbrtExporter exporter(pScene, pIOSystem, path, file, texturesPath);
+    const std::string outputPath(pFile);
+    const auto separator = outputPath.find_last_of("/\\");
+    const std::string directory = separator == std::string::npos ? "" : outputPath.substr(0, separator + 1);
+    PbrtExporter exporter(pScene, pIOSystem, outputPath, DefaultIOSystem::completeBaseName(outputPath), directory + "textures");
 }
 
 } // end of namespace Assimp
 
-static void create_embedded_textures_folder(const aiScene *scene, IOSystem *pIOSystem, const std::string &texturesPath) {
-    if (scene->mNumTextures > 0) {
-        if (!pIOSystem->Exists(texturesPath)) {
-            if (!pIOSystem->CreateDirectory(texturesPath)) {
-                throw DeadlyExportError("Could not create textures/ directory.");
-            }
-        }
-    }
-}
-
 PbrtExporter::PbrtExporter(
         const aiScene *pScene, IOSystem *pIOSystem,
-        const std::string &path, const std::string &file, const std::string &texturesPath) :
+        const std::string &outputPath, const std::string &file, const std::string &texturesPath) :
         mScene(pScene),
         mIOSystem(pIOSystem),
-        mPath(path),
         mFile(file),
         mTexturesPath(texturesPath),
         mRootTransform(
@@ -140,8 +123,6 @@ PbrtExporter::PbrtExporter(
     ) * mRootTransform;
 
     // Export embedded textures.
-    create_embedded_textures_folder(mScene, mIOSystem, mTexturesPath);
-
     for (unsigned int i = 0; i < mScene->mNumTextures; ++i) {
         aiTexture* tex = mScene->mTextures[i];
         std::string fn = CleanTextureFilename(tex->mFilename, false);
@@ -149,6 +130,11 @@ PbrtExporter::PbrtExporter(
                   << fn << "\n";
 
         std::unique_ptr<IOStream> outfile(mIOSystem->Open(fn, "wb"));
+        // Blob streams need no directory and must not create one on disk.
+        if (!outfile && !mIOSystem->Exists(mTexturesPath)) {
+            mIOSystem->CreateDirectory(mTexturesPath);
+            outfile.reset(mIOSystem->Open(fn, "wb"));
+        }
         if (!outfile) {
             throw DeadlyExportError("could not open output texture file: " + fn);
         }
@@ -180,15 +166,9 @@ PbrtExporter::PbrtExporter(
     WriteWorldDefinition();
 
     // And write the file to disk...
-    std::string outputFilePath = mPath;
-    if (!outputFilePath.empty()) {
-        outputFilePath = outputFilePath + mIOSystem->getOsSeparator();
-    }
-    outputFilePath = outputFilePath + mFile +".pbrt";
-
-    std::unique_ptr<IOStream> outfile(mIOSystem->Open(outputFilePath,"wt"));
+    std::unique_ptr<IOStream> outfile(mIOSystem->Open(outputPath, "wt"));
     if (!outfile) {
-        throw DeadlyExportError("could not open output .pbrt file: " + std::string(mFile));
+        throw DeadlyExportError("could not open output .pbrt file: " + outputPath);
     }
     outfile->Write(mOutput.str().c_str(), mOutput.str().length(), 1);
 }

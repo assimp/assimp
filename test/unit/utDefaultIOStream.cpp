@@ -61,9 +61,17 @@ TEST_F( utDefaultIOStream, FileSizeTest ) {
     const auto dataSize = sizeof(data);
     const auto dataCount = dataSize / sizeof(*data);
 
-    char fpath[] = { TMP_PATH"rndfp.XXXXXX\0" };
+    std::string pathTemplate;
+#if !defined(_WIN32)
+    pathTemplate = ::testing::TempDir();
+    if (!pathTemplate.empty() && pathTemplate.back() != '/') {
+        pathTemplate += '/';
+    }
+#endif
+    pathTemplate += "rndfp.XXXXXX";
+
     std::string tmpName;
-    auto *fs = MakeTmpFile(fpath, std::strlen(fpath), tmpName);
+    auto *fs = MakeTmpFile(pathTemplate.data(), pathTemplate.size(), tmpName);
     ASSERT_NE(nullptr, fs);
     {
         auto written = std::fwrite(data, sizeof(*data), dataCount, fs );
@@ -77,7 +85,7 @@ TEST_F( utDefaultIOStream, FileSizeTest ) {
         EXPECT_TRUE(Unittest::TestTools::openFilestream(&fs, tmpName.c_str(), "r"));
         ASSERT_NE(nullptr, fs);
 
-        TestDefaultIOStream myStream( fs, fpath);
+        TestDefaultIOStream myStream(fs, tmpName);
         size_t size = myStream.FileSize();
         EXPECT_EQ( size, dataSize);
     }

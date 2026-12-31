@@ -312,7 +312,26 @@ void OpenGEXImporter::InternReadFile(const std::string &filename, aiScene *pScen
     pScene->mRootNode->mName.Set(filename);
     if (success) {
         m_ctx = myParser.getContext();
-        handleNodes(m_ctx->m_root, pScene);
+        try {
+            handleNodes(m_ctx->m_root, pScene);
+        } catch (...) {
+            for (auto &entry : m_nodeChildMap) {
+                for (aiNode *child : entry.second->m_children) {
+                    delete child;
+                }
+            }
+            for (aiMaterial *material : m_materialCache) {
+                delete material;
+            }
+            for (aiCamera *camera : m_cameraCache) {
+                delete camera;
+            }
+            for (aiLight *light : m_lightCache) {
+                delete light;
+            }
+            resetReadState();
+            throw;
+        }
     }
 
     copyMeshes(pScene);

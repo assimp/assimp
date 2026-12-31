@@ -167,3 +167,28 @@ TEST_F(utOpenGEXImportExport, IndexArrayOutOfRange_NoCrash) {
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/OpenGEX/invalid/index_out_of_range.ogex", 0);
     EXPECT_EQ(nullptr, scene);
 }
+
+TEST_F(utOpenGEXImportExport, invalidGeometryNodeNameDoesNotLeak) {
+    static const std::string file =
+            "GeometryNode $node1\n{\n"
+            "    Name {string {\"n1\"}}\n"
+            "    Transform {float[16] {{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}}}\n"
+            "}\n"
+            "GeometryNode $node2\n{\n"
+            "    Name {float {1.0}}\n"
+            "    Transform {float[16] {{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}}}\n"
+            "}\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(file.data(), file.size(), 0, "ogex");
+    EXPECT_EQ(nullptr, scene);
+}
+
+TEST_F(utOpenGEXImportExport, invalidCameraNodeNameDoesNotLeak) {
+    static const std::string file =
+            "CameraNode $camera1\n{\n"
+            "    Name {float {1.0}}\n"
+            "}\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(file.data(), file.size(), 0, "ogex");
+    EXPECT_EQ(nullptr, scene);
+}

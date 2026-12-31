@@ -99,6 +99,19 @@ bool CompareBones(const aiMesh* orig, const aiMesh* inst)
     return true;
 }
 
+#ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
+// ------------------------------------------------------------------------------------------------
+// Whether the bones of two meshes point at the same nodes
+static bool CompareBoneLinks(const aiMesh *orig, const aiMesh *inst) {
+    for (unsigned int i = 0; i < orig->mNumBones; ++i) {
+        if (orig->mBones[i]->mArmature != inst->mBones[i]->mArmature || orig->mBones[i]->mNode != inst->mBones[i]->mNode) {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
 // ------------------------------------------------------------------------------------------------
 // Update mesh indices in the node graph
 void UpdateMeshIndices(aiNode* node, unsigned int* lookup)
@@ -153,6 +166,12 @@ void FindInstancesProcess::Execute( aiScene* pScene)
                         orig->mMaterialIndex  != inst->mMaterialIndex ||
                         orig->mPrimitiveTypes != inst->mPrimitiveTypes)
                         continue;
+
+#ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
+                    // A shared mesh carries one set of bone links, so meshes on different rigs stay apart.
+                    if (!CompareBoneLinks(orig, inst))
+                        continue;
+#endif
 
                     // up to now the meshes are equal. Now compare vertex positions, normals,
                     // tangents and bitangents using this epsilon.

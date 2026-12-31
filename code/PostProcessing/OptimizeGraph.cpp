@@ -272,6 +272,12 @@ void OptimizeGraphProcess::Execute(aiScene *pScene) {
 
 			aiBone *bone = pScene->mMeshes[i]->mBones[a];
 			locked.insert(AI_OG_GETKEY(bone->mName));
+#ifndef ASSIMP_BUILD_NO_ARMATUREPOPULATE_PROCESS
+			// The bone points at its armature node, so that one has to stay too.
+			if (bone->mArmature != nullptr) {
+				locked.insert(AI_OG_GETKEY(bone->mArmature->mName));
+			}
+#endif
 
 			// HACK: Meshes referencing bones may not be transformed; we need to look them.
 			// The easiest way to do this is to increase their reference counters ...

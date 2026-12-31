@@ -307,6 +307,10 @@ IF (ASSIMP_WARNINGS_AS_ERRORS)
   ENDIF()
 ENDIF()
 
+if(ASSIMP_BLEND_HAS_ZSTD)
+  target_compile_definitions(unit PRIVATE ASSIMP_BLEND_SUPPORT_ZSTD)
+endif()
+
 target_link_libraries( unit assimp ${platform_libs} )
 
 add_subdirectory(headercheck)

@@ -3635,16 +3635,17 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
         if (dctx == nullptr) {
             return {{}, {}, "Failed to allocate Zstandard decompression context"};
         }
-        uncompressed->resize(srcSize * 8 + 256 * 1024);
+        const size_t maxSize = static_cast<size_t>(1) << 31;
+        uncompressed->resize(std::min<size_t>(srcSize * 8 + 256 * 1024, maxSize));
         ZSTD_inBuffer input{ src, srcSize, 0 };
         ZSTD_outBuffer output{ uncompressed->data(), uncompressed->size(), 0 };
         while (input.pos < input.size) {
             if (output.pos == output.size) {
-                const size_t newSize = uncompressed->size() * 2;
-                if (newSize > (1ull << 31)) {
+                if (uncompressed->size() >= maxSize) {
                     ZSTD_freeDCtx(dctx);
                     return {{}, {}, "Zstandard BLEND payload is unreasonably large"};
                 }
+                const size_t newSize = std::min<size_t>(uncompressed->size() * 2, maxSize);
                 uncompressed->resize(newSize);
                 output.dst = uncompressed->data();
                 output.size = uncompressed->size();

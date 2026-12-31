@@ -92,12 +92,18 @@ TEST(utBlenderImporter, importBlenderDefault250) {
 }
 
 TEST(utBlenderImporter, importBlenderDefault250ZstdCompressed) {
+#ifndef ASSIMP_BLEND_SUPPORT_ZSTD
+    GTEST_SKIP() << "Assimp built without ZSTD support";
+#endif
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/BLEND/BlenderDefault_250_zstd.blend", aiProcess_ValidateDataStructure);
     EXPECT_NE(nullptr, scene);
 }
 
 TEST(utBlenderImporter, importBlenderFormatV1Header) {
+#ifndef ASSIMP_BLEND_SUPPORT_ZSTD
+    GTEST_SKIP() << "Assimp built without ZSTD support";
+#endif
     // Blender 5.0 format-v1 container (ZSTD + BLENDER17-01v0500). Must not hit
     // "invalid size of file block". Mesh count depends on AttributeStorage hydrate.
     Assimp::Importer importer;

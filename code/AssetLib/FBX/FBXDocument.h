@@ -633,7 +633,7 @@ public:
 
     const uint8_t* Content() const {
         ai_assert(content);
-        return content;
+        return content.get();
     }
 
     uint64_t ContentLength() const {
@@ -641,9 +641,7 @@ public:
     }
 
     uint8_t* RelinquishContent() {
-        uint8_t* ptr = content;
-        content = nullptr;
-        return ptr;
+        return content.release();
     }
 
 private:
@@ -653,7 +651,7 @@ private:
     std::shared_ptr<const PropertyTable> props;
 
     uint64_t contentLength;
-    uint8_t* content;
+    std::unique_ptr<uint8_t[]> content;
 };
 
 /** DOM class for generic FBX materials */

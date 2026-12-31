@@ -90,6 +90,16 @@ TEST_F(utIrrImportExport, importBoxUTF16) {
 }
 
 
+TEST_F(utIrrImportExport, importWithoutIrrScene) {
+    static const char data[] = "<?xml version=\"1.0\"?>\n<scene />\n";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, 0, "irr");
+    EXPECT_EQ(nullptr, scene);
+    EXPECT_STREQ("IRR: <irr_scene> not found in file", importer.GetErrorString());
+}
+
+
 TEST_F(utIrrImportExport, importCellar) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/IRRMesh/cellar.irrmesh", aiProcess_ValidateDataStructure);

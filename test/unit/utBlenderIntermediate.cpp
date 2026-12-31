@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/light.h>
 #include <assimp/mesh.h>
 #include <assimp/texture.h>
+#include <cstdio>
 
 using namespace ::Assimp;
 using namespace ::Assimp::Blender;
@@ -77,8 +78,8 @@ TEST_F(BlenderIntermediateTest, ConversionData_ObjectCompareTest) {
     EXPECT_FALSE(res);
 
     Object prefix, extended;
-    strncpy(prefix.id.name, "OBstore_armature", sizeof(prefix.id.name));
-    strncpy(extended.id.name, "OBstore_armature.001", sizeof(extended.id.name));
+    std::snprintf(prefix.id.name, sizeof(prefix.id.name), "%s", "OBstore_armature");
+    std::snprintf(extended.id.name, sizeof(extended.id.name), "%s", "OBstore_armature.001");
     Blender::ObjectCompare cmp;
     EXPECT_TRUE(cmp(&prefix, &extended));
     EXPECT_FALSE(cmp(&extended, &prefix));

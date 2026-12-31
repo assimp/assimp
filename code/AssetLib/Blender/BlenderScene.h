@@ -1280,7 +1280,7 @@ struct FCurve final : ElemBase {
 /** DNA bDeformGroup - vertex group name. */
 struct bDeformGroup final : ElemBase {
     std::shared_ptr<ElemBase> next WARN;
-    std::shared_ptr<ElemBase> prev WARN;
+    std::weak_ptr<ElemBase> prev WARN;
     char name[64] WARN;
 
     bDeformGroup() {
@@ -1327,7 +1327,7 @@ struct Key final : ElemBase {
 /** DNA Bone - rest pose bone in an Armature. */
 struct Bone final : ElemBase {
     std::shared_ptr<ElemBase> next WARN;
-    std::shared_ptr<Bone> parent WARN;
+    std::weak_ptr<Bone> parent WARN;
     ListBase childbase; // Bone
     char name[64];
     float arm_mat[4][4];

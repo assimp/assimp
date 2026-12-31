@@ -179,7 +179,11 @@ void Structure::Convert<Bone>(
         Bone &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.parent, "*parent", db);
+    {
+        std::shared_ptr<Bone> parent;
+        ReadFieldPtr<ErrorPolicy_Igno>(parent, "*parent", db);
+        dest.parent = parent;
+    }
     ReadField<ErrorPolicy_Igno>(dest.childbase, "childbase", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
     ReadFieldArray2<ErrorPolicy_Igno>(dest.arm_mat, "arm_mat", db);
@@ -1507,7 +1511,11 @@ void Structure::Convert<bDeformGroup>(
         bDeformGroup &dest,
         const FileDatabase &db) const {
     ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.prev, "*prev", db);
+    {
+        std::shared_ptr<ElemBase> prev;
+        ReadFieldPtr<ErrorPolicy_Igno>(prev, "*prev", db);
+        dest.prev = prev;
+    }
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
     db.reader->IncPtr(size);
 }

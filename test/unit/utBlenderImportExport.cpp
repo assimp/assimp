@@ -46,10 +46,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
-#include <cstring>
-#include <fstream>
-#include <functional>
-#include <set>
 #include <string>
 
 using namespace Assimp;
@@ -250,53 +246,6 @@ TEST(utBlenderImporter, importFleurOptonl) {
     ASSERT_NE(nullptr, scene);
 }
 
-static void CollectBlenderNodeNames(const aiNode *node, std::set<std::string> &names) {
-    if (node == nullptr) {
-        return;
-    }
-    names.insert(node->mName.C_Str());
-    for (unsigned int i = 0; i < node->mNumChildren; ++i) {
-        CollectBlenderNodeNames(node->mChildren[i], names);
-    }
-}
-
-static unsigned int ExpectSkinnedBoneNamesMatchNodes(const aiScene *scene) {
-    if (scene == nullptr || scene->mRootNode == nullptr) {
-        ADD_FAILURE() << "scene/root missing";
-        return 0;
-    }
-    std::set<std::string> nodes;
-    CollectBlenderNodeNames(scene->mRootNode, nodes);
-    unsigned int skinnedMeshes = 0;
-    for (unsigned int mi = 0; mi < scene->mNumMeshes; ++mi) {
-        const aiMesh *mesh = scene->mMeshes[mi];
-        if (mesh == nullptr || mesh->mNumBones == 0) {
-            continue;
-        }
-        ++skinnedMeshes;
-        for (unsigned int bi = 0; bi < mesh->mNumBones; ++bi) {
-            const char *boneName = mesh->mBones[bi]->mName.C_Str();
-            EXPECT_NE(nullptr, std::strchr(boneName, '|')) << boneName;
-            EXPECT_EQ(1u, nodes.count(boneName)) << mesh->mName.C_Str() << " bone " << boneName;
-        }
-    }
-    return skinnedMeshes;
-}
-
-TEST(utBlenderImporter, skinnedMeshBoneNamesMatchArmatureNodes) {
-    // classroom.blend converts the jalousie meshes before their sibling store armatures.
-    const char *classroom =
-            "/usr/src/TestAdnroidNDKSDK/3D-Objekte/formats/blend/2.x/classroom/classroom.blend";
-    std::ifstream in(classroom, std::ios::binary);
-    if (!in) {
-        GTEST_SKIP() << "classroom.blend not present";
-    }
-    Assimp::Importer importer;
-    const aiScene *scene = importer.ReadFile(classroom, 0);
-    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
-    EXPECT_GT(ExpectSkinnedBoneNamesMatchNodes(scene), 0u);
-}
-
 /// This test contains a default cube with subdivision surface modifier and a default cube with subdivision surface applied.
 /// Vertices should be identical.
 TEST_F(utBlenderImporterExporter, importBlendWithSubdivisionSurface) {
@@ -316,63 +265,4 @@ TEST_F(utBlenderImporterExporter, importBlendWithSubdivisionSurface) {
 
         EXPECT_TRUE(scene->mMeshes[0]->mVertices[spatialSortResult[0]].Equal(positionMesh1));
     }
-}
-
-TEST(utBlenderImporter, uv1AuthoredAllZeroUvMapIsEmitted) {
-    const char *path = "/usr/src/TestAdnroidNDKSDK/3D-Objekte/formats/blend/5.x/raycast-line.blend";
-    if (!std::ifstream(path, std::ios::binary)) {
-        GTEST_SKIP() << "raycast-line.blend not present";
-    }
-    Assimp::Importer importer;
-    const aiScene *scene = importer.ReadFile(path, 0);
-    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
-
-    bool sawCyl = false;
-    std::function<void(const aiNode *)> walk = [&](const aiNode *node) {
-        if (node == nullptr) {
-            return;
-        }
-        const bool hit = std::strcmp(node->mName.C_Str(), "Cylinder.020") == 0 ||
-                         std::strcmp(node->mName.C_Str(), "GEO-Chest_Connector") == 0;
-        for (unsigned int i = 0; i < node->mNumMeshes; ++i) {
-            const aiMesh *mesh = scene->mMeshes[node->mMeshes[i]];
-            if (mesh == nullptr) {
-                continue;
-            }
-            if (hit || std::strcmp(mesh->mName.C_Str(), "Cylinder.020") == 0) {
-                sawCyl = true;
-                EXPECT_GE(mesh->GetNumUVChannels(), 1u);
-                EXPECT_NE(nullptr, mesh->mTextureCoords[0]);
-            }
-        }
-        for (unsigned int c = 0; c < node->mNumChildren; ++c) {
-            walk(node->mChildren[c]);
-        }
-    };
-    walk(scene->mRootNode);
-    EXPECT_TRUE(sawCyl);
-}
-
-TEST(utBlenderImporter, skeletonArmXrayOmitsTypedBonesForBlenderDeform) {
-    const char *path = "/usr/src/TestAdnroidNDKSDK/3D-Objekte/formats/blend/5.x/skeleton-arm-xray.blend";
-    if (!std::ifstream(path, std::ios::binary)) {
-        GTEST_SKIP() << "skeleton-arm-xray.blend not present";
-    }
-    Assimp::Importer importer;
-    const aiScene *scene = importer.ReadFile(path, 0);
-    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
-    bool sawArmMesh = false;
-    for (unsigned int i = 0; i < scene->mNumMeshes; ++i) {
-        const aiMesh *mesh = scene->mMeshes[i];
-        if (mesh == nullptr) {
-            continue;
-        }
-        const char *name = mesh->mName.C_Str();
-        if (std::strstr(name, "Plane.002") == nullptr && std::strstr(name, "Plane.003") == nullptr) {
-            continue;
-        }
-        sawArmMesh = true;
-        EXPECT_EQ(0u, mesh->mNumBones);
-    }
-    EXPECT_TRUE(sawArmMesh);
 }

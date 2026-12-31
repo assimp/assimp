@@ -109,17 +109,17 @@ aiMatrix4x4t<TReal>::aiMatrix4x4t (const aiVector3t<TReal>& scaling, const aiQua
     aiMatrix3x3t<TReal> m = rotation.GetMatrix();
 
     a1 = m.a1 * scaling.x;
-    a2 = m.a2 * scaling.x;
-    a3 = m.a3 * scaling.x;
+    a2 = m.a2 * scaling.y;
+    a3 = m.a3 * scaling.z;
     a4 = position.x;
 
-    b1 = m.b1 * scaling.y;
+    b1 = m.b1 * scaling.x;
     b2 = m.b2 * scaling.y;
-    b3 = m.b3 * scaling.y;
+    b3 = m.b3 * scaling.z;
     b4 = position.y;
 
-    c1 = m.c1 * scaling.z;
-    c2 = m.c2 * scaling.z;
+    c1 = m.c1 * scaling.x;
+    c2 = m.c2 * scaling.y;
     c3 = m.c3 * scaling.z;
     c4= position.z;
 

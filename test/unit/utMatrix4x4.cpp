@@ -104,3 +104,24 @@ TEST_F(utMatrix4x4, identityMatrixTest) {
     EXPECT_TRUE(m2.IsIdentity(1e-1f));
     EXPECT_FALSE(m3.IsIdentity(1e-3f));
 }
+
+TEST_F(utMatrix4x4, scalingRotationPositionTest) {
+    const aiVector3D scaling(2.f, 3.f, 4.f);
+    const aiQuaternion rotation(aiVector3D(1.f, 2.f, 3.f), 1.f);
+    const aiVector3D position(5.f, 6.f, 7.f);
+    const aiMatrix4x4 m(scaling, rotation, position);
+
+    // The scaling is applied first, then the rotation and then the translation.
+    aiMatrix4x4 s, t;
+    aiMatrix4x4::Scaling(scaling, s);
+    aiMatrix4x4::Translation(position, t);
+    EXPECT_TRUE(m.Equal(t * aiMatrix4x4(rotation.GetMatrix()) * s, 1e-5f));
+
+    // Decompose() returns the components that the matrix was made of.
+    aiVector3D outScaling, outPosition;
+    aiQuaternion outRotation;
+    m.Decompose(outScaling, outRotation, outPosition);
+    EXPECT_TRUE(outScaling.Equal(scaling, 1e-5f));
+    EXPECT_TRUE(outRotation.Equal(rotation, 1e-5f));
+    EXPECT_TRUE(outPosition.Equal(position, 1e-5f));
+}

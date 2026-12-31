@@ -63,6 +63,24 @@ TEST_F( utPMXImporter, importTest ) {
     EXPECT_TRUE( importerTest() );
 }
 
+TEST_F( utPMXImporter, importInvalidSkinningType ) {
+    const float version = 2.0f;
+    const int32_t numVertices = 1;
+
+    std::string data( "PMX " );
+    data.append( reinterpret_cast<const char *>( &version ), sizeof( version ) );
+    data.append( "\x08\x01\0\x01\x01\x01\x01\x01\x01", 9 ); // eight settings
+    data.append( 4 * sizeof( int32_t ), '\0' ); // four empty names
+    data.append( reinterpret_cast<const char *>( &numVertices ), sizeof( numVertices ) );
+    data.append( 8 * sizeof( float ), '\0' ); // position, normal, uv
+    data.append( "\x05" ); // skinning types are 0 to 4
+    data.resize( sizeof( pmx::PmxModel ) ); // smaller files are rejected earlier
+
+    Assimp::Importer importer;
+    EXPECT_EQ( nullptr, importer.ReadFileFromMemory( data.data(), data.size(), 0, "pmx" ) );
+    EXPECT_STREQ( "MMD: invalid skinning type", importer.GetErrorString() );
+}
+
 TEST_F( utPMXImporter, importInvalidUVCount ) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile( ASSIMP_TEST_MODELS_DIR "/MMD/invalid/InvalidUVCount.pmx", 0 );

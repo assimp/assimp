@@ -195,6 +195,13 @@ void MD2Importer::ValidateHeader( )
 
     if (m_pcHeader->numFrames <= configFrameID )
         throw DeadlyImportError("MD2: The requested frame (", configFrameID, ") does not exist in the file");
+
+    // The frame table is walked with the stored frameSize field, which nothing above
+    // cross-checks against the layout derived from numVertices, so bound the frame that
+    // will actually be read. Keeping the product below fileSize also keeps the 32-bit
+    // multiply at the navigation site from wrapping.
+    if ((uint64_t)m_pcHeader->offsetFrames + (uint64_t)m_pcHeader->frameSize * configFrameID + frameSize > fileSize)
+        throw DeadlyImportError("Invalid MD2 header: The requested frame (", configFrameID, ") is outside the file");
 }
 
 // ------------------------------------------------------------------------------------------------

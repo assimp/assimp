@@ -95,7 +95,11 @@ void DNAParser::Parse() {
         throw DeadlyImportError("BlenderDNA: Expected NAME field");
     }
 
-    std::vector<std::string> names(stream.GetI4());
+    const int32_t nameCount = stream.GetI4();
+    if (nameCount < 0 || static_cast<size_t>(nameCount) > stream.GetRemainingSize()) {
+        throw DeadlyImportError("BlenderDNA: NAME count exceeds remaining DNA bytes");
+    }
+    std::vector<std::string> names(static_cast<size_t>(nameCount));
     for (std::string &s : names) {
         while (char c = stream.GetI1()) {
             s += c;
@@ -108,7 +112,11 @@ void DNAParser::Parse() {
         throw DeadlyImportError("BlenderDNA: Expected TYPE field");
     }
 
-    std::vector<Type> types(stream.GetI4());
+    const int32_t typeCount = stream.GetI4();
+    if (typeCount < 0 || static_cast<size_t>(typeCount) > stream.GetRemainingSize()) {
+        throw DeadlyImportError("BlenderDNA: TYPE count exceeds remaining DNA bytes");
+    }
+    std::vector<Type> types(static_cast<size_t>(typeCount));
     for (Type &s : types) {
         while (char c = stream.GetI1()) {
             s.name += c;
@@ -131,7 +139,11 @@ void DNAParser::Parse() {
         throw DeadlyImportError("BlenderDNA: Expected STRC field");
     }
 
-    size_t end = stream.GetI4(), fields = 0;
+    const int32_t endRaw = stream.GetI4();
+    if (endRaw < 0 || static_cast<size_t>(endRaw) > stream.GetRemainingSize() / 4u) {
+        throw DeadlyImportError("BlenderDNA: STRC count exceeds remaining DNA bytes");
+    }
+    size_t end = static_cast<size_t>(endRaw), fields = 0;
 
     dna.structures.reserve(end);
     for (size_t i = 0; i != end; ++i) {
@@ -282,10 +294,11 @@ std::shared_ptr<ElemBase> DNA ::ConvertBlobToStructure(
     if (ret) {
         const auto genIt = converters.find("GenericModifierData");
         const bool usedGeneric = genIt != converters.end() &&
-                structure.name != "GenericModifierData" &&
-                (*it).second.first == genIt->second.first;
+                                 structure.name != "GenericModifierData" &&
+                                 (*it).second.first == genIt->second.first;
         BlendElemBindConvertedHull(*ret, structure.name.c_str(),
                 usedGeneric ? "GenericModifierData" : structure.name.c_str());
+        BlendConvertUnconvertedListNext(structure, *ret, db);
     }
 
     return ret;
@@ -354,7 +367,7 @@ void DNA ::AddPrimitiveStructures() {
 }
 
 // ------------------------------------------------------------------------------------------------
-void SectionParser ::Next() {
+void SectionParser::Next() {
     stream.SetCurrentPos(current.start + current.size);
 
     const char tmp[] = {
@@ -363,7 +376,9 @@ void SectionParser ::Next() {
         (char)stream.GetI1(),
         (char)stream.GetI1()
     };
-    current.id = std::string(tmp, tmp[3] ? 4 : tmp[2] ? 3 : tmp[1] ? 2 : 1);
+    current.id = std::string(tmp, tmp[3] ? 4 : tmp[2] ? 3 :
+                                       tmp[1]         ? 2 :
+                                                        1);
 
     if (largeBHead) {
         // Blender LargeBHead8 (format v1): code, SDNAnr, old, len, nr
@@ -387,6 +402,9 @@ void SectionParser ::Next() {
     current.start = stream.GetCurrentPos();
     if (stream.GetRemainingSizeToLimit() < current.size) {
         throw DeadlyImportError("BLEND: invalid size of file block");
+    }
+    if (current.size == 0 && current.id != "ENDB") {
+        throw DeadlyImportError("BLEND: zero-size file block");
     }
 
 #ifdef ASSIMP_BUILD_BLENDER_DEBUG

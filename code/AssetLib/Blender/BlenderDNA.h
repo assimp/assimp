@@ -133,6 +133,12 @@ inline void BlendElemBindConvertedHull(ElemBase &e, const char *fileSdnaName, co
     e.converted_hull = allocatedHullName != nullptr ? allocatedHullName : fileSdnaName;
 }
 
+std::shared_ptr<ElemBase> BlendDnaListNext(const ElemBase &e);
+class Structure;
+class FileDatabase;
+void BlendConvertUnconvertedListNext(const Structure &s, ElemBase &head, const FileDatabase &db);
+void BlendBreakCachedListCycles(FileDatabase &db);
+
 // -------------------------------------------------------------------------------
 /** Represents a generic pointer to a memory location, which can be either 32
  *  or 64 bits. These pointers are loaded from the BLEND file and finally
@@ -257,6 +263,14 @@ public:
     // --------------------------------------------------------
     inline bool operator!=(const Structure &other) const {
         return name != other.name;
+    }
+
+    size_t CacheIndex() const {
+        return cache_idx;
+    }
+
+    const FileBlockHead *LocateBlock(const Pointer &ptrval, const FileDatabase &db) const {
+        return LocateFileBlockForAddress(ptrval, db);
     }
 
     // --------------------------------------------------------
@@ -694,6 +708,34 @@ public:
             const Pointer &ptr,
             uint64_t owner_id = 0);
 
+    template <typename Fn>
+    void forEach(Fn fn) const {
+        for (const StructureCache &cache : caches) {
+            for (const auto &kv : cache) {
+                if (kv.second) {
+                    fn(kv.second);
+                }
+            }
+        }
+    }
+
+    bool find(const ElemBase *obj, size_t &cacheIdx, uint64_t &ownerId, uint64_t &address) const {
+        if (obj == nullptr) {
+            return false;
+        }
+        for (size_t i = 0; i < caches.size(); ++i) {
+            for (const auto &kv : caches[i]) {
+                if (kv.second.get() == obj) {
+                    cacheIdx = i;
+                    ownerId = kv.first.first;
+                    address = kv.first.second;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
 private:
     // Cache key: (owner_id_old, pointer). DATA blocks share `old` across IDs;
     // owner disambiguates like Blender's per-ID datamap.
@@ -749,6 +791,15 @@ public:
     template <typename T>
     ObjectCache<vector> &cache(vector<T> & /*in*/) const {
         return _cacheArrays;
+    }
+
+    template <typename Fn>
+    void forEachCached(Fn fn) const {
+        _cache.forEach(fn);
+    }
+
+    bool findCached(const ElemBase *obj, size_t &cacheIdx, uint64_t &ownerId, uint64_t &address) const {
+        return _cache.find(obj, cacheIdx, ownerId, address);
     }
 
 public:

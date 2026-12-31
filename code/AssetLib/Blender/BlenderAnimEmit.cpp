@@ -60,7 +60,8 @@ const FCurve *BlendCastFCurve(const ElemBase *e) {
 }
 
 void BlendCollectActionFCurves(const bAction &act, std::vector<const FCurve *> &out) {
-    for (std::shared_ptr<ElemBase> cur = act.curves.first; cur;) {
+    BlendPtrVisit curves;
+    for (std::shared_ptr<ElemBase> cur = act.curves.first; cur && curves.enter(cur.get());) {
         const FCurve *fc = BlendCastFCurve(cur.get());
         if (fc == nullptr) {
             break;
@@ -556,8 +557,9 @@ const Bone *BlendCastBone(const ElemBase *e) {
 bool BlendArmatureBoneRestLocal(const bArmature &arm, const std::string &boneName, float out[4][4]) {
     const Bone *found = nullptr;
     const Bone *parent = nullptr;
+    BlendPtrVisit bonesSeen;
     std::function<bool(const Bone *, const Bone *)> walk = [&](const Bone *b, const Bone *p) -> bool {
-        if (b == nullptr) {
+        if (b == nullptr || !bonesSeen.enter(b)) {
             return false;
         }
         if (boneName == (b->name[0] ? b->name : "")) {
@@ -565,7 +567,8 @@ bool BlendArmatureBoneRestLocal(const bArmature &arm, const std::string &boneNam
             parent = p;
             return true;
         }
-        for (std::shared_ptr<ElemBase> cur = b->childbase.first; cur;) {
+        BlendPtrVisit kids;
+        for (std::shared_ptr<ElemBase> cur = b->childbase.first; cur && kids.enter(cur.get());) {
             const Bone *ch = BlendCastBone(cur.get());
             if (ch == nullptr) {
                 break;
@@ -577,7 +580,8 @@ bool BlendArmatureBoneRestLocal(const bArmature &arm, const std::string &boneNam
         }
         return false;
     };
-    for (std::shared_ptr<ElemBase> cur = arm.bonebase.first; cur;) {
+    BlendPtrVisit bones;
+    for (std::shared_ptr<ElemBase> cur = arm.bonebase.first; cur && bones.enter(cur.get());) {
         const Bone *b = BlendCastBone(cur.get());
         if (b == nullptr) {
             break;
@@ -782,7 +786,8 @@ void BlendForEachObjectAction(const Object &obj,
         fn(act, strip);
     };
     tryAct(obj.adt->action, nullptr);
-    for (std::shared_ptr<ElemBase> tcur = obj.adt->nla_tracks.first; tcur;) {
+    BlendPtrVisit tracks;
+    for (std::shared_ptr<ElemBase> tcur = obj.adt->nla_tracks.first; tcur && tracks.enter(tcur.get());) {
         const NlaTrack *track = nullptr;
         if (tcur->dna_type == nullptr || std::strcmp(tcur->dna_type, "NlaTrack") == 0) {
             track = static_cast<const NlaTrack *>(tcur.get());
@@ -790,7 +795,8 @@ void BlendForEachObjectAction(const Object &obj,
         if (track == nullptr) {
             break;
         }
-        for (std::shared_ptr<ElemBase> scur = track->strips.first; scur;) {
+        BlendPtrVisit strips;
+        for (std::shared_ptr<ElemBase> scur = track->strips.first; scur && strips.enter(scur.get());) {
             const NlaStrip *strip = nullptr;
             if (scur->dna_type == nullptr || std::strcmp(scur->dna_type, "NlaStrip") == 0) {
                 strip = static_cast<const NlaStrip *>(scur.get());
@@ -808,7 +814,8 @@ void BlendForEachObjectAction(const Object &obj,
 std::vector<std::string> BlendCollectVGroupNames(const Object &obj, const Mesh &mesh) {
     std::vector<std::string> names;
     auto pushList = [&](const ListBase &lb) {
-        for (std::shared_ptr<ElemBase> cur = lb.first; cur;) {
+        BlendPtrVisit groups;
+        for (std::shared_ptr<ElemBase> cur = lb.first; cur && groups.enter(cur.get());) {
             const bDeformGroup *dg = nullptr;
             if (cur->dna_type == nullptr || std::strcmp(cur->dna_type, "bDeformGroup") == 0) {
                 dg = static_cast<const bDeformGroup *>(cur.get());
@@ -830,7 +837,8 @@ std::vector<std::string> BlendCollectVGroupNames(const Object &obj, const Mesh &
 
 const ArmatureModifierData *BlendFindArmatureModifier(const Object &obj) {
     const SharedModifierData *cur = static_cast<const SharedModifierData *>(obj.modifiers.first.get());
-    for (; cur; cur = static_cast<const SharedModifierData *>(cur->modifier.next.get())) {
+    BlendPtrVisit mods;
+    for (; cur && mods.enter(cur); cur = static_cast<const SharedModifierData *>(cur->modifier.next.get())) {
         if (cur->dna_type != nullptr && std::strcmp(cur->dna_type, "ArmatureModifierData") == 0) {
             return static_cast<const ArmatureModifierData *>(cur);
         }
@@ -858,7 +866,8 @@ static bool BlendArmatureHasPoseConstraints(const Object *armObj) {
     if (armObj == nullptr || !armObj->pose) {
         return false;
     }
-    for (std::shared_ptr<ElemBase> cur = armObj->pose->chanbase.first; cur;) {
+    BlendPtrVisit chans;
+    for (std::shared_ptr<ElemBase> cur = armObj->pose->chanbase.first; cur && chans.enter(cur.get());) {
         const bPoseChannel *ch = BlendCastPoseChannel(cur.get());
         if (ch == nullptr) {
             break;
@@ -966,14 +975,16 @@ void Assimp::Blender::BlendConvertShapeKeyAnimations(std::vector<aiAnimation *> 
                 BlendCollectActionFCurves(*act, fcurves);
             };
             grab(adt->action);
-            for (std::shared_ptr<ElemBase> tcur = adt->nla_tracks.first; tcur;) {
+            BlendPtrVisit tracks;
+            for (std::shared_ptr<ElemBase> tcur = adt->nla_tracks.first; tcur && tracks.enter(tcur.get());) {
                 const NlaTrack *track = (tcur->dna_type == nullptr || std::strcmp(tcur->dna_type, "NlaTrack") == 0) ?
                                                 static_cast<const NlaTrack *>(tcur.get()) :
                                                 nullptr;
                 if (track == nullptr) {
                     break;
                 }
-                for (std::shared_ptr<ElemBase> scur = track->strips.first; scur;) {
+                BlendPtrVisit strips;
+                for (std::shared_ptr<ElemBase> scur = track->strips.first; scur && strips.enter(scur.get());) {
                     const NlaStrip *strip = (scur->dna_type == nullptr || std::strcmp(scur->dna_type, "NlaStrip") == 0) ?
                                                     static_cast<const NlaStrip *>(scur.get()) :
                                                     nullptr;
@@ -1063,8 +1074,7 @@ void Assimp::Blender::BlendAttachMeshBones(aiMesh *out, const Object &obj, const
     if (amd == nullptr) {
         return;
     }
-    const std::shared_ptr<Object> armOb = amd->object.lock();
-    const Object *armObj = armOb.get();
+    const Object *armObj = amd->object;
     if (armObj == nullptr || !armObj->data ||
             (armObj->data->dna_type != nullptr && std::strcmp(armObj->data->dna_type, "bArmature") != 0)) {
         return;
@@ -1080,12 +1090,14 @@ void Assimp::Blender::BlendAttachMeshBones(aiMesh *out, const Object &obj, const
 
     // Map bone name -> rest arm_mat
     std::unordered_map<std::string, const Bone *> bones;
+    BlendPtrVisit bonesSeen;
     std::function<void(const Bone *)> walk = [&](const Bone *b) {
-        if (b == nullptr) {
+        if (b == nullptr || !bonesSeen.enter(b)) {
             return;
         }
         bones[b->name] = b;
-        for (std::shared_ptr<ElemBase> cur = b->childbase.first; cur;) {
+        BlendPtrVisit kids;
+        for (std::shared_ptr<ElemBase> cur = b->childbase.first; cur && kids.enter(cur.get());) {
             const Bone *ch = BlendCastBone(cur.get());
             if (ch == nullptr) {
                 break;
@@ -1094,7 +1106,8 @@ void Assimp::Blender::BlendAttachMeshBones(aiMesh *out, const Object &obj, const
             cur = ch->next;
         }
     };
-    for (std::shared_ptr<ElemBase> cur = arm->bonebase.first; cur;) {
+    BlendPtrVisit boneVisit;
+    for (std::shared_ptr<ElemBase> cur = arm->bonebase.first; cur && boneVisit.enter(cur.get());) {
         const Bone *b = BlendCastBone(cur.get());
         if (b == nullptr) {
             break;
@@ -1158,7 +1171,8 @@ void Assimp::Blender::BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj,
     }
     const Key &key = *mesh.key;
     std::vector<const KeyBlock *> blocks;
-    for (std::shared_ptr<ElemBase> cur = key.block.first; cur;) {
+    BlendPtrVisit blocksVisit;
+    for (std::shared_ptr<ElemBase> cur = key.block.first; cur && blocksVisit.enter(cur.get());) {
         const KeyBlock *kb = nullptr;
         if (cur->dna_type == nullptr || std::strcmp(cur->dna_type, "KeyBlock") == 0) {
             kb = static_cast<const KeyBlock *>(cur.get());

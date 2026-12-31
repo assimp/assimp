@@ -48,6 +48,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "BlenderDNA.h"
 
 #include <cstring>
+#include <set>
 #include <string>
 
 namespace Assimp::Blender {
@@ -136,7 +137,10 @@ struct ID final : ElemBase {
 // -------------------------------------------------------------------------------
 struct ListBase final : ElemBase {
     std::shared_ptr<ElemBase> first;
-    std::weak_ptr<ElemBase> last;
+    ElemBase *last;
+
+    ListBase() :
+            last(nullptr) {}
 };
 
 // -------------------------------------------------------------------------------
@@ -163,8 +167,13 @@ struct ImagePackedFile final : ElemBase {
 
 // -------------------------------------------------------------------------------
 struct GroupObject final : ElemBase {
-    std::shared_ptr<GroupObject> prev, next FAIL;
-    std::shared_ptr<Object> ob;
+    GroupObject *prev FAIL;
+    std::shared_ptr<GroupObject> next FAIL;
+    Object *ob;
+
+    GroupObject() :
+            prev(nullptr),
+            ob(nullptr) {}
 };
 
 // -------------------------------------------------------------------------------
@@ -180,12 +189,20 @@ struct CollectionObject final : ElemBase {
     // CollectionObject* prev;
     std::shared_ptr<CollectionObject> next;
     Object *ob;
+
+    CollectionObject() :
+            ob(nullptr) {}
 };
 
 // -------------------------------------------------------------------------------
 struct CollectionChild final : ElemBase {
-    std::shared_ptr<CollectionChild> next, prev;
-    std::shared_ptr<Collection> collection;
+    std::shared_ptr<CollectionChild> next;
+    CollectionChild *prev;
+    Collection *collection;
+
+    CollectionChild() :
+            prev(nullptr),
+            collection(nullptr) {}
 };
 
 // -------------------------------------------------------------------------------
@@ -632,7 +649,10 @@ struct Library final : ElemBase {
 
     char name[240] WARN;
     char filename[240] FAIL;
-    std::shared_ptr<Library> parent WARN;
+    Library *parent WARN;
+
+    Library() :
+            parent(nullptr) {}
 };
 
 // -------------------------------------------------------------------------------
@@ -781,10 +801,17 @@ struct ModifierData final : ElemBase {
     };
 
     std::shared_ptr<ElemBase> next WARN;
-    std::weak_ptr<ElemBase> prev WARN;
+    ElemBase *prev WARN;
 
     int type, mode;
     char name[32];
+
+    ModifierData() :
+            prev(nullptr),
+            type(0),
+            mode(0) {
+        memset(name, 0, sizeof name);
+    }
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -797,13 +824,14 @@ struct GenericModifierData final : SharedModifierData {};
 
 /** DNA ArmatureModifierData - armature Object* for skinning bind. */
 struct ArmatureModifierData final : SharedModifierData {
-    std::weak_ptr<Object> object;
+    Object *object;
     char defgrp_name[64];
     /** DNA ArmatureModifierData.deformflag (eArmature_DeformFlag). Omit when unread. */
     short deformflag = 0;
     bool hasDeformflag = false;
 
-    ArmatureModifierData() {
+    ArmatureModifierData() :
+            object(nullptr) {
         memset(defgrp_name, 0, sizeof defgrp_name);
     }
 };
@@ -898,7 +926,13 @@ struct MirrorModifierData final : SharedModifierData {
 
     short axis, flag;
     float tolerance;
-    std::weak_ptr<Object> mirror_ob;
+    Object *mirror_ob;
+
+    MirrorModifierData() :
+            axis(0),
+            flag(0),
+            tolerance(0.f),
+            mirror_ob(nullptr) {}
 };
 
 // -------------------------------------------------------------------------------
@@ -958,9 +992,9 @@ struct Object final : ElemBase {
     char parsubstr[32] WARN;
 
     Object *parent WARN;
-    std::shared_ptr<Object> track WARN;
+    Object *track WARN;
 
-    std::shared_ptr<Object> proxy, proxy_from, proxy_group WARN;
+    Object *proxy, *proxy_from, *proxy_group WARN;
     std::shared_ptr<Group> dup_group WARN;
     std::shared_ptr<ElemBase> data FAIL;
     std::shared_ptr<struct AnimData> adt WARN; // object animation (Actions / NLA)
@@ -976,7 +1010,11 @@ struct Object final : ElemBase {
             drotAngle(0.f),
             rotmode(1), // ROT_MODE_EUL / XYZ
             has_world_matrix(false),
-            parent(nullptr) {
+            parent(nullptr),
+            track(nullptr),
+            proxy(nullptr),
+            proxy_from(nullptr),
+            proxy_group(nullptr) {
         // Identity parentinv / unit scale / unit quat (Blender defaults).
         for (unsigned int i = 0; i < 4; ++i) {
             for (unsigned int j = 0; j < 4; ++j) {
@@ -1211,7 +1249,7 @@ struct MTex final : ElemBase {
     MapType mapto;
 
     BlendType blendtype;
-    std::shared_ptr<Object> object;
+    Object *object;
     std::shared_ptr<Tex> tex;
     char uvname[32];
 
@@ -1242,7 +1280,8 @@ struct MTex final : ElemBase {
     // float shadowfac;
     // float zenupfac, zendownfac, blendfac;
 
-    MTex() = default;
+    MTex() :
+            object(nullptr) {}
 };
 
 // -------------------------------------------------------------------------------
@@ -1280,10 +1319,11 @@ struct FCurve final : ElemBase {
 /** DNA bDeformGroup - vertex group name. */
 struct bDeformGroup final : ElemBase {
     std::shared_ptr<ElemBase> next WARN;
-    std::weak_ptr<ElemBase> prev WARN;
+    ElemBase *prev WARN;
     char name[64] WARN;
 
-    bDeformGroup() {
+    bDeformGroup() :
+            prev(nullptr) {
         name[0] = '\0';
     }
 };
@@ -1327,12 +1367,13 @@ struct Key final : ElemBase {
 /** DNA Bone - rest pose bone in an Armature. */
 struct Bone final : ElemBase {
     std::shared_ptr<ElemBase> next WARN;
-    std::weak_ptr<Bone> parent WARN;
+    Bone *parent WARN;
     ListBase childbase; // Bone
     char name[64];
     float arm_mat[4][4];
 
-    Bone() {
+    Bone() :
+            parent(nullptr) {
         memset(name, 0, sizeof name);
         for (unsigned i = 0; i < 4; ++i) {
             for (unsigned j = 0; j < 4; ++j) {
@@ -1403,6 +1444,22 @@ struct NlaTrack final : ElemBase {
 struct AnimData final : ElemBase {
     std::shared_ptr<bAction> action;
     ListBase nla_tracks;
+};
+
+/** Next pointer of a DNA linked-list node, or null if the type is not a list node. */
+std::shared_ptr<ElemBase> BlendDnaListNext(const ElemBase &e);
+
+/** Sever cyclic DNA next pointers held by the file cache (fuzzed shared_ptr cycles). */
+void BlendBreakCachedListCycles(FileDatabase &db);
+
+/** True on first visit; false if this pointer was already seen (cycle). */
+struct BlendPtrVisit {
+    bool enter(const void *p) {
+        return p != nullptr && seen.insert(p).second;
+    }
+
+private:
+    std::set<const void *> seen;
 };
 
 } // namespace Assimp::Blender

@@ -43,8 +43,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *  @brief Implementation of the Blender3D importer class.
  */
 
-//#define ASSIMP_BUILD_NO_COMPRESSED_BLEND
-// Uncomment this to disable support for (gzip/zstd)compressed .BLEND files
+// #define ASSIMP_BUILD_NO_COMPRESSED_BLEND
+//  Uncomment this to disable support for (gzip/zstd)compressed .BLEND files
 
 #ifndef ASSIMP_BUILD_NO_BLEND_IMPORTER
 
@@ -87,6 +87,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #endif
 
 namespace {
+using Assimp::Blender::BlendPtrVisit;
 enum BlendShaderNodeType : short {
     kSH_NODE_OUTPUT_MATERIAL = 124,
     kSH_NODE_MIX_SHADER = 128,
@@ -395,9 +396,9 @@ bool BlendNodeIsTexWalkBarrier(const Assimp::Blender::bNode &n) {
 /** Higher = try first when several inputs are linked (Fac/Scale last). */
 int BlendSockTexWalkPriority(const Assimp::Blender::bNodeSocket &sock) {
     if (BlendSockNameIsAny(sock, { "Fac", "Factor", "Scale", "Strength", "Distance",
-                "Epsilon", "Weight", "Roughness", "Detail", "Dimension", "Lacunarity",
-                "Offset", "Gain", "Gamma", "From Max", "From Min", "To Max", "To Min",
-                "Steps", "Interpolation Type" })) {
+                                         "Epsilon", "Weight", "Roughness", "Detail", "Dimension", "Lacunarity",
+                                         "Offset", "Gain", "Gamma", "From Max", "From Min", "To Max", "To Min",
+                                         "Steps", "Interpolation Type" })) {
         return 0;
     }
     if (BlendSockNameIsAny(sock, { "Color", "Image", "Height", "Normal" })) {
@@ -594,9 +595,10 @@ void BlendBoneRestLocalM4(const Assimp::Blender::Bone *bone, const Assimp::Blend
 /** Recursively emit bone aiNodes under an Armature object node. */
 void BlendEmitBoneNodeTree(aiNode *parentNode, const Assimp::Blender::Bone *bone,
         const Assimp::Blender::Bone *parentBone, const Assimp::Blender::Object &armObj,
-        Assimp::Blender::ConversionData &conv_data, std::vector<aiNode *> &outChildren) {
+        Assimp::Blender::ConversionData &conv_data, std::vector<aiNode *> &outChildren,
+        BlendPtrVisit &bonesSeen) {
     using namespace Assimp::Blender;
-    if (bone == nullptr || parentNode == nullptr) {
+    if (bone == nullptr || parentNode == nullptr || !bonesSeen.enter(bone)) {
         return;
     }
     const std::string armName = armObj.id.name + 2;
@@ -611,12 +613,13 @@ void BlendEmitBoneNodeTree(aiNode *parentNode, const Assimp::Blender::Bone *bone
     BlendCopyMat4ToAi(node->mTransformation, restLocal);
 
     std::vector<aiNode *> childNodes;
-    for (std::shared_ptr<ElemBase> cur = bone->childbase.first; cur;) {
+    BlendPtrVisit children;
+    for (std::shared_ptr<ElemBase> cur = bone->childbase.first; cur && children.enter(cur.get());) {
         const Bone *child = BlendCastBone(cur.get());
         if (child == nullptr) {
             break;
         }
-        BlendEmitBoneNodeTree(node.get(), child, bone, armObj, conv_data, childNodes);
+        BlendEmitBoneNodeTree(node.get(), child, bone, armObj, conv_data, childNodes, bonesSeen);
         cur = child->next;
     }
     if (!childNodes.empty()) {
@@ -640,12 +643,13 @@ void BlendAttachArmatureBones(aiNode *armNode, const Assimp::Blender::Object &ob
         return;
     }
     const bArmature *arm = static_cast<const bArmature *>(obj.data.get());
-    for (std::shared_ptr<ElemBase> cur = arm->bonebase.first; cur;) {
+    BlendPtrVisit bones;
+    for (std::shared_ptr<ElemBase> cur = arm->bonebase.first; cur && bones.enter(cur.get());) {
         const Bone *bone = BlendCastBone(cur.get());
         if (bone == nullptr) {
             break;
         }
-        BlendEmitBoneNodeTree(armNode, bone, nullptr, obj, conv_data, boneRoots);
+        BlendEmitBoneNodeTree(armNode, bone, nullptr, obj, conv_data, boneRoots, bones);
         cur = bone->next;
     }
 }
@@ -659,7 +663,8 @@ const Assimp::Blender::PackedFile *BlendImageGetPacked(const Assimp::Blender::Im
     if (img->packedfile) {
         return img->packedfile.get();
     }
-    for (std::shared_ptr<ElemBase> cur = img->packedfiles.first; cur;) {
+    BlendPtrVisit packed;
+    for (std::shared_ptr<ElemBase> cur = img->packedfiles.first; cur && packed.enter(cur.get());) {
         const ImagePackedFile *ipf = nullptr;
         if (cur->dna_type == nullptr || BlendElemConvertedHullIs(*(cur), "ImagePackedFile")) {
             ipf = static_cast<const ImagePackedFile *>(cur.get());
@@ -700,7 +705,8 @@ const char *BlendImageDisplayPath(const Assimp::Blender::Image *img) {
     if (img->name[0] != '\0') {
         return img->name;
     }
-    for (std::shared_ptr<ElemBase> cur = img->packedfiles.first; cur;) {
+    BlendPtrVisit packed;
+    for (std::shared_ptr<ElemBase> cur = img->packedfiles.first; cur && packed.enter(cur.get());) {
         const ImagePackedFile *ipf = nullptr;
         if (cur->dna_type == nullptr || BlendElemConvertedHullIs(*(cur), "ImagePackedFile")) {
             ipf = static_cast<const ImagePackedFile *>(cur.get());
@@ -900,7 +906,8 @@ struct BlendNodeGraph {
             if (frame.host == nullptr || frame.instance == nullptr) {
                 return nullptr;
             }
-            for (std::shared_ptr<ElemBase> cur = frame.instance->inputs.first; cur;) {
+            BlendPtrVisit socks;
+            for (std::shared_ptr<ElemBase> cur = frame.instance->inputs.first; cur && socks.enter(cur.get());) {
                 const bNodeSocket *is = BlendCastSocket(cur.get());
                 if (is == nullptr) {
                     break;
@@ -943,7 +950,8 @@ struct BlendNodeGraph {
                 if (gn == nullptr || !BlendNodeIsGroupOutput(*gn)) {
                     continue;
                 }
-                for (std::shared_ptr<ElemBase> cur = gn->inputs.first; cur;) {
+                BlendPtrVisit socks;
+                for (std::shared_ptr<ElemBase> cur = gn->inputs.first; cur && socks.enter(cur.get());) {
                     const bNodeSocket *is = BlendCastSocket(cur.get());
                     if (is == nullptr) {
                         break;
@@ -969,7 +977,8 @@ struct BlendNodeGraph {
                 if (gn == nullptr || !BlendNodeIsGroupOutput(*gn)) {
                     continue;
                 }
-                for (std::shared_ptr<ElemBase> cur = gn->inputs.first; cur;) {
+                BlendPtrVisit socks2;
+                for (std::shared_ptr<ElemBase> cur = gn->inputs.first; cur && socks2.enter(cur.get());) {
                     const bNodeSocket *is = BlendCastSocket(cur.get());
                     if (is == nullptr) {
                         break;
@@ -1009,7 +1018,8 @@ struct BlendNodeGraph {
                 }
                 return std::strstr(sock.identifier, colorTag) != nullptr;
             };
-            for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur;) {
+            BlendPtrVisit socks;
+            for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur && socks.enter(cur.get());) {
                 const bNodeSocket *sock = BlendCastSocket(cur.get());
                 if (sock == nullptr) {
                     break;
@@ -1085,7 +1095,8 @@ struct BlendNodeGraph {
             const bNodeLink *link;
         };
         std::vector<Cand> cands;
-        for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur;) {
+        BlendPtrVisit socks;
+        for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur && socks.enter(cur.get());) {
             const bNodeSocket *sock = BlendCastSocket(cur.get());
             if (sock == nullptr) {
                 break;
@@ -1129,7 +1140,8 @@ struct BlendNodeGraph {
                 const bNodeLink *link;
             };
             std::vector<Cand> cands;
-            for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur;) {
+            BlendPtrVisit socks;
+            for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur && socks.enter(cur.get());) {
                 const bNodeSocket *sock = BlendCastSocket(cur.get());
                 if (sock == nullptr) {
                     break;
@@ -1156,7 +1168,8 @@ struct BlendNodeGraph {
             return false;
         }
         if (BlendNodeIsValue(*n)) {
-            for (std::shared_ptr<ElemBase> cur = n->outputs.first; cur;) {
+            BlendPtrVisit socks;
+            for (std::shared_ptr<ElemBase> cur = n->outputs.first; cur && socks.enter(cur.get());) {
                 const bNodeSocket *sock = BlendCastSocket(cur.get());
                 if (sock == nullptr) {
                     break;
@@ -1170,7 +1183,8 @@ struct BlendNodeGraph {
         }
         if (BlendNodeIsRGB(*n)) {
             float tmp[4]{};
-            for (std::shared_ptr<ElemBase> cur = n->outputs.first; cur;) {
+            BlendPtrVisit socks2;
+            for (std::shared_ptr<ElemBase> cur = n->outputs.first; cur && socks2.enter(cur.get());) {
                 const bNodeSocket *sock = BlendCastSocket(cur.get());
                 if (sock == nullptr) {
                     break;
@@ -1190,7 +1204,8 @@ struct BlendNodeGraph {
                 const bNodeLink *link;
             };
             std::vector<Cand> cands;
-            for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur;) {
+            BlendPtrVisit socks3;
+            for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur && socks3.enter(cur.get());) {
                 const bNodeSocket *sock = BlendCastSocket(cur.get());
                 if (sock == nullptr) {
                     break;
@@ -1226,7 +1241,8 @@ struct BlendNodeGraph {
         if (!BlendNodeIsPrincipled(n) && !BlendNodeIsGlass(n) && !BlendNodeIsGlossy(n) && !BlendNodeIsDiffuse(n)) {
             return score;
         }
-        for (std::shared_ptr<Assimp::Blender::ElemBase> cur = n.inputs.first; cur;) {
+        BlendPtrVisit socks;
+        for (std::shared_ptr<Assimp::Blender::ElemBase> cur = n.inputs.first; cur && socks.enter(cur.get());) {
             const Assimp::Blender::bNodeSocket *sock = BlendCastSocket(cur.get());
             if (sock == nullptr) {
                 break;
@@ -1276,7 +1292,8 @@ struct BlendNodeGraph {
         if (BlendNodeIsMixShader(*n)) {
             sawMix = true;
             const bNode *best = nullptr;
-            for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur;) {
+            BlendPtrVisit socks;
+            for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur && socks.enter(cur.get());) {
                 const bNodeSocket *sock = BlendCastSocket(cur.get());
                 if (sock == nullptr) {
                     break;
@@ -1304,7 +1321,8 @@ struct BlendNodeGraph {
 BlendNodeGraph BlendBuildGraph(const Assimp::Blender::bNodeTree &tree) {
     using namespace Assimp::Blender;
     BlendNodeGraph g;
-    for (std::shared_ptr<ElemBase> cur = tree.nodes.first; cur;) {
+    BlendPtrVisit nodes;
+    for (std::shared_ptr<ElemBase> cur = tree.nodes.first; cur && nodes.enter(cur.get());) {
         const bNode *n = BlendCastNode(cur.get());
         if (n == nullptr) {
             break;
@@ -1312,7 +1330,8 @@ BlendNodeGraph BlendBuildGraph(const Assimp::Blender::bNodeTree &tree) {
         g.nodes.push_back(n);
         cur = n->next;
     }
-    for (std::shared_ptr<ElemBase> cur = tree.links.first; cur;) {
+    BlendPtrVisit links;
+    for (std::shared_ptr<ElemBase> cur = tree.links.first; cur && links.enter(cur.get());) {
         const bNodeLink *l = BlendCastLink(cur.get());
         if (l == nullptr) {
             break;
@@ -1346,7 +1365,8 @@ void BlendResolveTexImageUvName(const BlendNodeGraph &g, const Assimp::Blender::
         if (!graphHasNode(gg, texNode)) {
             return false;
         }
-        for (std::shared_ptr<ElemBase> cur = texNode.inputs.first; cur;) {
+        BlendPtrVisit socks;
+        for (std::shared_ptr<ElemBase> cur = texNode.inputs.first; cur && socks.enter(cur.get());) {
             const bNodeSocket *sock = BlendCastSocket(cur.get());
             if (sock == nullptr) {
                 break;
@@ -1383,7 +1403,8 @@ void BlendResolveTexImageUvName(const BlendNodeGraph &g, const Assimp::Blender::
                     break;
                 }
                 const bNodeLink *rl = nullptr;
-                for (std::shared_ptr<ElemBase> ic = src->inputs.first; ic;) {
+                BlendPtrVisit insocks;
+                for (std::shared_ptr<ElemBase> ic = src->inputs.first; ic && insocks.enter(ic.get());) {
                     const bNodeSocket *is = BlendCastSocket(ic.get());
                     if (is == nullptr) {
                         break;
@@ -1509,7 +1530,8 @@ BlendShaderFlat BlendFlattenFromNode(const BlendNodeGraph &g, const Assimp::Blen
     using namespace Assimp::Blender;
 
     auto foreachInput = [&](const auto &fn) {
-        for (std::shared_ptr<ElemBase> cur = node.inputs.first; cur;) {
+        BlendPtrVisit socks;
+        for (std::shared_ptr<ElemBase> cur = node.inputs.first; cur && socks.enter(cur.get());) {
             const bNodeSocket *sock = BlendCastSocket(cur.get());
             if (sock == nullptr) {
                 break;
@@ -1707,7 +1729,8 @@ BlendShaderFlat BlendFlattenMaterialNodes(const Assimp::Blender::Material &mat) 
     bool sawMix = false;
     const bNode *chosen = nullptr;
     if (outputNode != nullptr) {
-        for (std::shared_ptr<ElemBase> cur = outputNode->inputs.first; cur;) {
+        BlendPtrVisit socks;
+        for (std::shared_ptr<ElemBase> cur = outputNode->inputs.first; cur && socks.enter(cur.get());) {
             const bNodeSocket *sock = BlendCastSocket(cur.get());
             if (sock == nullptr) {
                 break;
@@ -1789,7 +1812,7 @@ void BlendAttachNodeImage(aiMaterial *mout, const BlendTexMap &map, aiTextureTyp
     if (BlendEnsureEmbeddedPackedTexture(img, conv_data, &texIndex)) {
         name.data[0] = '*';
         name.length = 1 + Assimp::ASSIMP_itoa10(name.data + 1, static_cast<unsigned int>(AI_MAXLEN - 1),
-                static_cast<int32_t>(texIndex));
+                                  static_cast<int32_t>(texIndex));
     } else {
         name = aiString(BlendNormalizeRelativePath(BlendImageDisplayPath(img)));
     }
@@ -1861,6 +1884,7 @@ void BlendApplyFlatToMaterial(aiMaterial *mout, const BlendShaderFlat &flat,
 // zlib is needed for compressed blend files
 #ifndef ASSIMP_BUILD_NO_COMPRESSED_BLEND
 #include "Common/Compression.h"
+#include <zlib.h>
 #endif
 
 namespace Assimp {
@@ -1961,7 +1985,7 @@ void BlenderImporter::InternReadFile(const std::string &pFile,
         blenderVersionStr[3] = hdr[4];
         blenderVersionStr[4] = '\0';
     } else if (std::isdigit(static_cast<unsigned char>(hdr[0])) &&
-            std::isdigit(static_cast<unsigned char>(hdr[1]))) {
+               std::isdigit(static_cast<unsigned char>(hdr[1]))) {
         // Format v1: ASCII header size ("17"), then 5 more bytes already partially read...
         // Bytes read so far after magic: [0]=size tens, [1]=size ones, need rest of 17-byte header.
         const int header_size = (hdr[0] - '0') * 10 + (hdr[1] - '0');
@@ -2024,6 +2048,15 @@ void BlenderImporter::InternReadFile(const std::string &pFile,
     ParseBlendFile(file, std::move(stream));
 
     Scene scene;
+    struct BlendCycleGuard {
+        FileDatabase &db;
+        explicit BlendCycleGuard(FileDatabase &d) :
+                db(d) {}
+        ~BlendCycleGuard() {
+            BlendBreakCachedListCycles(db);
+        }
+    } cycle_guard(file);
+
     ExtractScene(scene, file);
 
     ConvertBlendFile(pScene, scene, file, blenderVersionStr, pFile, pIOHandler);
@@ -2093,7 +2126,7 @@ void BlenderImporter::ExtractScene(Scene &out, const FileDatabase &file) {
     for (const FileBlockHead &bl : file.entries) {
 
         // Fix: using the DNA index is more reliable to locate scenes
-        //if (bl.id == "SC") {
+        // if (bl.id == "SC") {
 
         if (bl.dna_index == (*it).second) {
             block = &bl;
@@ -2122,25 +2155,25 @@ void BlenderImporter::ExtractScene(Scene &out, const FileDatabase &file) {
 
 // ------------------------------------------------------------------------------------------------
 /** Gather Object* from a Collection and nested children (Blender 2.8+ view layer). */
-static void BlendCollectCollectionObjects(const std::shared_ptr<Collection> &collection,
-        std::vector<Object *> &out) {
-    if (!collection) {
+static void BlendCollectCollectionObjects(const Collection *collection,
+        std::vector<Object *> &out, BlendPtrVisit &collections) {
+    if (collection == nullptr || !collections.enter(collection)) {
         return;
     }
+    BlendPtrVisit objects;
     for (auto cur = std::dynamic_pointer_cast<CollectionObject>(collection->gobject.first);
-            cur;
+            cur && objects.enter(cur.get());
             cur = cur->next) {
         if (BlendCastObject(cur->ob) != nullptr) {
             out.push_back(cur->ob);
         }
     }
+    BlendPtrVisit children;
     for (std::shared_ptr<CollectionChild> cur =
                     std::dynamic_pointer_cast<CollectionChild>(collection->children.first);
-            cur;
+            cur && children.enter(cur.get());
             cur = cur->next) {
-        if (cur->collection) {
-            BlendCollectCollectionObjects(cur->collection, out);
-        }
+        BlendCollectCollectionObjects(cur->collection, out, collections);
     }
 }
 
@@ -2150,7 +2183,8 @@ void BlenderImporter::ParseSubCollection(const Blender::Scene &in, aiNode *root,
     // Kept for API stability: build Object.parent hierarchy from all objects in this
     // collection tree (same as ConvertBlendFile master_collection path).
     std::vector<Object *> all;
-    BlendCollectCollectionObjects(collection, all);
+    BlendPtrVisit collections;
+    BlendCollectCollectionObjects(collection.get(), all, collections);
     std::set<const Object *> allSet(all.begin(), all.end());
     std::deque<const Object *> no_parents;
     for (Object *ob : all) {
@@ -2169,10 +2203,17 @@ void BlenderImporter::ParseSubCollection(const Blender::Scene &in, aiNode *root,
         return;
     }
     root->mChildren = new aiNode *[root->mNumChildren]();
+    unsigned int nRoot = 0;
     for (unsigned int i = 0; i < root->mNumChildren; ++i) {
-        root->mChildren[i] = ConvertNode(in, no_parents[i], conv_data, aiMatrix4x4());
-        root->mChildren[i]->mParent = root;
+        aiNode *child = ConvertNode(in, no_parents[i], conv_data, aiMatrix4x4());
+        if (child == nullptr) {
+            continue;
+        }
+        root->mChildren[nRoot] = child;
+        root->mChildren[nRoot]->mParent = root;
+        ++nRoot;
     }
+    root->mNumChildren = nRoot;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -2220,7 +2261,8 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
         ParseSubCollection(in, root, in.master_collection, conv);
     } else {
         std::deque<const Object *> no_parents;
-        for (std::shared_ptr<Base> cur = BlendCastBasePtr(in.base.first); cur; cur = BlendCastBasePtr(cur->next)) {
+        BlendPtrVisit bases;
+        for (std::shared_ptr<Base> cur = BlendCastBasePtr(in.base.first); cur && bases.enter(cur.get()); cur = BlendCastBasePtr(cur->next)) {
             const Object *obj = BlendCastObject(cur->object.get());
             if (obj != nullptr) {
                 if (!obj->parent) {
@@ -2230,7 +2272,8 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
                 }
             }
         }
-        for (std::shared_ptr<Base> cur = BlendCastBasePtr(in.basact); cur; cur = BlendCastBasePtr(cur->next)) {
+        BlendPtrVisit basact;
+        for (std::shared_ptr<Base> cur = BlendCastBasePtr(in.basact); cur && basact.enter(cur.get()); cur = BlendCastBasePtr(cur->next)) {
             const Object *obj = BlendCastObject(cur->object.get());
             if (obj != nullptr) {
                 if (obj->parent) {
@@ -2245,10 +2288,17 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
 
         root->mNumChildren = static_cast<unsigned int>(no_parents.size());
         root->mChildren = new aiNode *[root->mNumChildren]();
+        unsigned int nRoot = 0;
         for (unsigned int i = 0; i < root->mNumChildren; ++i) {
-            root->mChildren[i] = ConvertNode(in, no_parents[i], conv, aiMatrix4x4());
-            root->mChildren[i]->mParent = root;
+            aiNode *child = ConvertNode(in, no_parents[i], conv, aiMatrix4x4());
+            if (child == nullptr) {
+                continue;
+            }
+            root->mChildren[nRoot] = child;
+            root->mChildren[nRoot]->mParent = root;
+            ++nRoot;
         }
+        root->mNumChildren = nRoot;
     }
 
     BuildMaterials(conv);
@@ -2338,7 +2388,6 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
     }
     // Presence: only DNA AssetMetaData strings (not Text datablocks).
     BlendEmitAssetBrowserMetadata(out->mMetaData, in.id.asset_data.get(), true);
-
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -2369,20 +2418,20 @@ void BlenderImporter::ResolveImage(aiMaterial *out, const Material *mat, const M
         texture_type = aiTextureType_SPECULAR;
     else if (map_type & MTex::MapType_COLMIR)
         texture_type = aiTextureType_REFLECTION;
-    //else if (map_type & MTex::MapType_REF)
+    // else if (map_type & MTex::MapType_REF)
     else if (map_type & MTex::MapType_SPEC)
         texture_type = aiTextureType_SHININESS;
     else if (map_type & MTex::MapType_EMIT)
         texture_type = aiTextureType_EMISSIVE;
-    //else if (map_type & MTex::MapType_ALPHA)
-    //else if (map_type & MTex::MapType_HAR)
-    //else if (map_type & MTex::MapType_RAYMIRR)
-    //else if (map_type & MTex::MapType_TRANSLU)
+    // else if (map_type & MTex::MapType_ALPHA)
+    // else if (map_type & MTex::MapType_HAR)
+    // else if (map_type & MTex::MapType_RAYMIRR)
+    // else if (map_type & MTex::MapType_TRANSLU)
     else if (map_type & MTex::MapType_AMB)
         texture_type = aiTextureType_AMBIENT;
     else if (map_type & MTex::MapType_DISPLACE)
         texture_type = aiTextureType_DISPLACEMENT;
-    //else if (map_type & MTex::MapType_WARP)
+    // else if (map_type & MTex::MapType_WARP)
 
     const unsigned matIndex = BlendMaterialRawIndex(conv_data, mat);
     const int uvIndex = BlendFindUvIndex(conv_data, matIndex, tex->uvname);
@@ -2727,7 +2776,8 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
         if (!HydrateMeshGeometry(*mutableMesh, conv_data.db)) {
             LogWarn("mesh '", mesh->id.name + 2,
                     "' has no classic arrays and geometry hydrate failed "
-                    "(file_version=", conv_data.db.blender_file_version,
+                    "(file_version=",
+                    conv_data.db.blender_file_version,
                     " totvert=", mesh->totvert, " mvert=", mesh->mvert.size(),
                     " totloop=", mesh->totloop, " mloop=", mesh->mloop.size(), ")");
             return;
@@ -2796,8 +2846,8 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
         out->mVertices = new aiVector3D[per_mat_verts[it.first]];
         out->mNormals = new aiVector3D[per_mat_verts[it.first]];
 
-        //out->mNumFaces = 0
-        //out->mNumVertices = 0
+        // out->mNumFaces = 0
+        // out->mNumVertices = 0
         out->mFaces = new aiFace[it.second]();
 
         // all sub-meshes created from this mesh are named equally. this allows
@@ -3147,7 +3197,6 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
         }
     }
 
-
     // Typed skinning / shape keys / MeshCache MDD from DNA via ConvertMesh corner map.
     // Host postprocess that remaps vertices must rebuild this mapping itself.
     // NOTE: For some anim kinds (e.g. MeshCache MDD next to ShapeKeys, PC2, Alembic
@@ -3436,9 +3485,9 @@ void BlendEulXYZToMat3(float m[3][3], const float eul[3]) {
 void BlendObjectToMat4(const Object &ob, float r_mat[4][4]) {
     float smat[3][3], rmat[3][3], dmat[3][3], tmat[3][3];
     float size[3] = {
-            ob.scale[0] * ob.dscale[0],
-            ob.scale[1] * ob.dscale[1],
-            ob.scale[2] * ob.dscale[2]
+        ob.scale[0] * ob.dscale[0],
+        ob.scale[1] * ob.dscale[1],
+        ob.scale[2] * ob.dscale[2]
     };
     BlendSizeToMat3(smat, size);
 
@@ -3485,6 +3534,9 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
     if (BlendCastObject(obj) == nullptr) {
         ThrowException("Expected Object");
     }
+    if (!conv_data.converted_objects.insert(obj).second) {
+        return nullptr;
+    }
     std::deque<const Object *> children;
     for (ObjectSet::iterator it = conv_data.objects.begin(); it != conv_data.objects.end();) {
         const Object *object = BlendCastObject(*it);
@@ -3507,11 +3559,11 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
     }
     if (obj->data) {
         switch (obj->type) {
-        case Object ::Type_EMPTY:
+        case Object::Type_EMPTY:
             break; // do nothing
 
             // supported object types
-        case Object ::Type_MESH: {
+        case Object::Type_MESH: {
             const size_t old = conv_data.meshes->size();
 
             CheckActualType(obj->data.get(), "Mesh");
@@ -3524,7 +3576,7 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
                 }
             }
         } break;
-        case Object ::Type_LAMP: {
+        case Object::Type_LAMP: {
             CheckActualType(obj->data.get(), "Lamp");
             aiLight *mesh = ConvertLight(in, obj, static_cast<const Lamp *>(obj->data.get()), conv_data);
 
@@ -3532,7 +3584,7 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
                 conv_data.lights->push_back(mesh);
             }
         } break;
-        case Object ::Type_CAMERA: {
+        case Object::Type_CAMERA: {
             CheckActualType(obj->data.get(), "Camera");
             const Camera *camData = static_cast<const Camera *>(obj->data.get());
             aiCamera *mesh = ConvertCamera(in, obj, camData, conv_data);
@@ -3545,14 +3597,14 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
             BlendEmitCameraFilmNodeMetadata(node.get(), camData);
         } break;
 
-        case Object ::Type_ARMATURE: {
+        case Object::Type_ARMATURE: {
             CheckActualType(obj->data.get(), "bArmature");
             conv_data.armature_objects.push_back(obj);
         } break;
 
             // Grease Pencil 3 (bpy 'GREASEPENCIL' / OB_GREASE_PENCIL): no stroke mesh yet,
             // but register DNA materials so packed fill/stroke / node images embed+assign.
-        case Object ::Type_GREASE_PENCIL: {
+        case Object::Type_GREASE_PENCIL: {
             CheckActualType(obj->data.get(), "GreasePencil");
             const GreasePencil *gp = static_cast<const GreasePencil *>(obj->data.get());
             for (const std::shared_ptr<Material> &mat : gp->material_array) {
@@ -3567,27 +3619,27 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
         } break;
 
             // Legacy GP (bpy 'GPENCIL' / OB_GPENCIL_LEGACY): data is bGPdata (unsupported).
-        case Object ::Type_GPENCIL_LEGACY:
+        case Object::Type_GPENCIL_LEGACY:
             NotSupportedObjectType(obj, "GPencil");
             break;
 
             // unsupported object types / log, but do not break
-        case Object ::Type_CURVE:
+        case Object::Type_CURVE:
             NotSupportedObjectType(obj, "Curve");
             break;
-        case Object ::Type_SURF:
+        case Object::Type_SURF:
             NotSupportedObjectType(obj, "Surface");
             break;
-        case Object ::Type_FONT:
+        case Object::Type_FONT:
             NotSupportedObjectType(obj, "Font");
             break;
-        case Object ::Type_MBALL:
+        case Object::Type_MBALL:
             NotSupportedObjectType(obj, "MetaBall");
             break;
-        case Object ::Type_WAVE:
+        case Object::Type_WAVE:
             NotSupportedObjectType(obj, "Wave");
             break;
-        case Object ::Type_LATTICE:
+        case Object::Type_LATTICE:
             NotSupportedObjectType(obj, "Lattice");
             break;
 
@@ -3623,8 +3675,15 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
         BlendAttachArmatureBones(node.get(), *obj, conv_data, boneRoots);
     }
 
-    const size_t nChildObj = children.size();
-    const size_t nChildAll = nChildObj + boneRoots.size();
+    std::vector<aiNode *> childNodes;
+    childNodes.reserve(children.size());
+    for (const Object *nobj : children) {
+        aiNode *child = ConvertNode(in, nobj, conv_data, node->mTransformation * parentTransform);
+        if (child != nullptr) {
+            childNodes.push_back(child);
+        }
+    }
+    const size_t nChildAll = childNodes.size() + boneRoots.size();
     if (nChildAll) {
         node->mNumChildren = static_cast<unsigned int>(nChildAll);
         aiNode **nd = node->mChildren = new aiNode *[node->mNumChildren]();
@@ -3632,8 +3691,8 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
             *nd = bn;
             (*nd++)->mParent = node.get();
         }
-        for (const Object *nobj : children) {
-            *nd = ConvertNode(in, nobj, conv_data, node->mTransformation * parentTransform);
+        for (aiNode *child : childNodes) {
+            *nd = child;
             (*nd++)->mParent = node.get();
         }
     }
@@ -3650,28 +3709,28 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
 BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::string &pFile, IOSystem *pIOHandler) const {
     std::shared_ptr<IOStream> stream(pIOHandler->Open(pFile, "rb"));
     if (stream == nullptr) {
-        return {{}, {}, "Could not open file for reading"};
+        return { {}, {}, "Could not open file for reading" };
     }
 
     char magic[8] = { 0 };
     stream->Read(magic, 7, 1);
     if (strcmp(magic, Token) == 0) {
-        return {stream, {}, {}};
+        return { stream, {}, {} };
     }
 
     // Check for gzip (legacy) or zstd (Blender 3+ default) compressed blend files.
 #ifdef ASSIMP_BUILD_NO_COMPRESSED_BLEND
-    return {{}, {}, "BLENDER magic bytes are missing, is this file compressed (Assimp was built without decompression support)?"};
+    return { {}, {}, "BLENDER magic bytes are missing, is this file compressed (Assimp was built without decompression support)?" };
 #else
     const bool isGzip = (magic[0] == 0x1f && static_cast<uint8_t>(magic[1]) == 0x8b);
     // Zstandard magic: 0x28 0xB5 0x2F 0xFD (little-endian frame header)
     const bool isZstd = (static_cast<uint8_t>(magic[0]) == 0x28 &&
-            static_cast<uint8_t>(magic[1]) == 0xb5 &&
-            static_cast<uint8_t>(magic[2]) == 0x2f &&
-            static_cast<uint8_t>(magic[3]) == 0xfd);
+                         static_cast<uint8_t>(magic[1]) == 0xb5 &&
+                         static_cast<uint8_t>(magic[2]) == 0x2f &&
+                         static_cast<uint8_t>(magic[3]) == 0xfd);
 
     if (!isGzip && !isZstd) {
-        return {{}, {}, "BLENDER magic bytes are missing, couldn't find GZIP or Zstandard header either"};
+        return { {}, {}, "BLENDER magic bytes are missing, couldn't find GZIP or Zstandard header either" };
     }
 
     stream->Seek(0L, aiOrigin_SET);
@@ -3681,16 +3740,38 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
     if (isGzip) {
         LogDebug("Found no BLENDER magic word but a GZIP header, might be a compressed file");
         if (magic[2] != 8) {
-            return {{}, {}, "Unsupported GZIP compression method"};
+            return { {}, {}, "Unsupported GZIP compression method" };
         }
 
         // http://www.gzip.org/zlib/rfc-gzip.html#header-trailer
         std::shared_ptr<StreamReaderLE> reader = std::shared_ptr<StreamReaderLE>(new StreamReaderLE(stream));
-        Compression compression;
-        if (compression.open(Compression::Format::Binary, Compression::FlushMode::NoFlush, 16 + Compression::MaxWBits)) {
-            total = compression.decompress((unsigned char *)reader->GetPtr(), reader->GetRemainingSize(), *uncompressed);
-            compression.close();
+        z_stream zs{};
+        if (inflateInit2(&zs, 16 + MAX_WBITS) != Z_OK) {
+            return { {}, {}, "Failed to allocate GZIP decompression context" };
         }
+        const size_t maxSize = static_cast<size_t>(1) << 31;
+        zs.next_in = reinterpret_cast<Bytef *>(const_cast<int8_t *>(reader->GetPtr()));
+        zs.avail_in = static_cast<uInt>(reader->GetRemainingSize());
+        int zret = Z_OK;
+        do {
+            if (uncompressed->size() >= maxSize) {
+                inflateEnd(&zs);
+                return { {}, {}, "GZIP BLEND payload is unreasonably large" };
+            }
+            const size_t old = uncompressed->size();
+            const size_t grow = std::min<size_t>(std::max<size_t>(old, 256 * 1024), maxSize - old);
+            uncompressed->resize(old + grow);
+            zs.next_out = reinterpret_cast<Bytef *>(uncompressed->data() + old);
+            zs.avail_out = static_cast<uInt>(grow);
+            zret = inflate(&zs, Z_NO_FLUSH);
+            uncompressed->resize(old + grow - zs.avail_out);
+            if (zret != Z_OK && zret != Z_STREAM_END) {
+                inflateEnd(&zs);
+                return { {}, {}, "Failure decompressing this file using gzip." };
+            }
+        } while (zret != Z_STREAM_END);
+        inflateEnd(&zs);
+        total = uncompressed->size();
     } else {
 #if defined(ASSIMP_BLEND_SUPPORT_ZSTD)
         // Blender often writes multi-frame ZSTD (not a single frame). Always stream
@@ -3701,7 +3782,7 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
         const size_t srcSize = reader->GetRemainingSize();
         ZSTD_DCtx *dctx = ZSTD_createDCtx();
         if (dctx == nullptr) {
-            return {{}, {}, "Failed to allocate Zstandard decompression context"};
+            return { {}, {}, "Failed to allocate Zstandard decompression context" };
         }
         const size_t maxSize = static_cast<size_t>(1) << 31;
         uncompressed->resize(std::min<size_t>(srcSize * 8 + 256 * 1024, maxSize));
@@ -3711,7 +3792,7 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
             if (output.pos == output.size) {
                 if (uncompressed->size() >= maxSize) {
                     ZSTD_freeDCtx(dctx);
-                    return {{}, {}, "Zstandard BLEND payload is unreasonably large"};
+                    return { {}, {}, "Zstandard BLEND payload is unreasonably large" };
                 }
                 const size_t newSize = std::min<size_t>(uncompressed->size() * 2, maxSize);
                 uncompressed->resize(newSize);
@@ -3721,7 +3802,7 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
             const size_t ret = ZSTD_decompressStream(dctx, &output, &input);
             if (ZSTD_isError(ret)) {
                 ZSTD_freeDCtx(dctx);
-                return {{}, {}, std::string("Zstandard decompress failed: ") + ZSTD_getErrorName(ret)};
+                return { {}, {}, std::string("Zstandard decompress failed: ") + ZSTD_getErrorName(ret) };
             }
             // ret==0 means a frame finished; continue for further frames / skippable frames.
         }
@@ -3729,7 +3810,7 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
         total = output.pos;
         uncompressed->resize(total);
 #else
-        return {{}, {}, "BLENDER file appears Zstandard-compressed, but Assimp was built without ZSTD support"};
+        return { {}, {}, "BLENDER file appears Zstandard-compressed, but Assimp was built without ZSTD support" };
 #endif
     }
 
@@ -3739,9 +3820,9 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
     // .. and retry
     stream->Read(magic, 7, 1);
     if (strcmp(magic, Token) == 0) {
-        return {stream, uncompressed, {}};
+        return { stream, uncompressed, {} };
     }
-    return {{}, {}, isGzip ? "Found no BLENDER magic word in decompressed GZIP file" : "Found no BLENDER magic word in decompressed Zstandard file"};
+    return { {}, {}, isGzip ? "Found no BLENDER magic word in decompressed GZIP file" : "Found no BLENDER magic word in decompressed Zstandard file" };
 #endif
 }
 

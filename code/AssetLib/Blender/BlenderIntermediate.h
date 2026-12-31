@@ -56,6 +56,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/texture.h>
 #include <cstring>
 #include <deque>
+#include <set>
 #include <unordered_map>
 
 namespace Assimp {
@@ -159,6 +160,7 @@ namespace Blender {
         };
 
         ObjectSet objects;
+        std::set<const Object *> converted_objects;
 
         TempArray <std::vector, aiMesh> meshes;
         TempArray <std::vector, aiCamera> cameras;

@@ -335,8 +335,8 @@ aiMesh *MakeSubmesh(const aiMesh *superMesh, const std::vector<unsigned int> &su
 // all steps which use it to speedup its computations.
 class ComputeSpatialSortProcess : public BaseProcess {
     bool IsActive(unsigned int pFlags) const {
-        return nullptr != shared && 0 != (pFlags & (aiProcess_CalcTangentSpace |
-                                                           aiProcess_GenSmoothNormals));
+        constexpr unsigned int kSpatialSortFlags = aiProcess_CalcTangentSpace | aiProcess_GenSmoothNormals;
+        return nullptr != shared && (pFlags & kSpatialSortFlags) == kSpatialSortFlags;
     }
 
     void Execute(aiScene *pScene) {
@@ -361,8 +361,8 @@ class ComputeSpatialSortProcess : public BaseProcess {
 // ... and the same again to cleanup the whole stuff
 class DestroySpatialSortProcess : public BaseProcess {
     bool IsActive(unsigned int pFlags) const {
-        return nullptr != shared && 0 != (pFlags & (aiProcess_CalcTangentSpace |
-                                                        aiProcess_GenSmoothNormals));
+        constexpr unsigned int kSpatialSortFlags = aiProcess_CalcTangentSpace | aiProcess_GenSmoothNormals;
+        return nullptr != shared && (pFlags & kSpatialSortFlags) == kSpatialSortFlags;
     }
 
     void Execute(aiScene * /*pScene*/) {

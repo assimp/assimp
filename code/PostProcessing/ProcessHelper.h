@@ -336,7 +336,7 @@ aiMesh *MakeSubmesh(const aiMesh *superMesh, const std::vector<unsigned int> &su
 class ComputeSpatialSortProcess : public BaseProcess {
     bool IsActive(unsigned int pFlags) const {
         return nullptr != shared && 0 != (pFlags & (aiProcess_CalcTangentSpace |
-                                                           aiProcess_GenNormals | aiProcess_JoinIdenticalVertices));
+                                                           aiProcess_GenSmoothNormals));
     }
 
     void Execute(aiScene *pScene) {
@@ -362,7 +362,7 @@ class ComputeSpatialSortProcess : public BaseProcess {
 class DestroySpatialSortProcess : public BaseProcess {
     bool IsActive(unsigned int pFlags) const {
         return nullptr != shared && 0 != (pFlags & (aiProcess_CalcTangentSpace |
-                                                        aiProcess_GenNormals | aiProcess_JoinIdenticalVertices));
+                                                        aiProcess_GenSmoothNormals));
     }
 
     void Execute(aiScene * /*pScene*/) {

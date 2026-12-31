@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "AbstractImportExportBase.h"
 #include <assimp/postprocess.h>
+#include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
 using namespace ::Assimp;
@@ -73,3 +74,24 @@ TEST_F(utMS3DImporter, importInvalidMaterialIndex) {
     EXPECT_NE(nullptr, scene);
 #endif
 }
+
+#ifndef ASSIMP_BUILD_NO_MS3D_IMPORTER
+// Joints sharing a name are claimed by the first matching node of the hierarchy. The node
+// which counted them as well must not keep uninitialized child pointers.
+TEST_F(utMS3DImporter, importDuplicateJointNames) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/MS3D/invalid/DuplicateJointNames.ms3d", 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_NE(nullptr, scene->mRootNode);
+    ASSERT_EQ(1u, scene->mRootNode->mNumChildren);
+
+    // both joints match the joint root, but the second one is claimed by the first one
+    const aiNode *jointRoot = scene->mRootNode->mChildren[0];
+    ASSERT_EQ(1u, jointRoot->mNumChildren);
+    const aiNode *first = jointRoot->mChildren[0];
+    ASSERT_EQ(1u, first->mNumChildren);
+    const aiNode *second = first->mChildren[0];
+    EXPECT_EQ(0u, second->mNumChildren);
+    EXPECT_EQ(nullptr, second->mChildren);
+}
+#endif

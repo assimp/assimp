@@ -52,7 +52,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/IOSystem.hpp>
 #include <assimp/importerdesc.h>
+#include <algorithm>
 #include <map>
+#include <vector>
 
 using namespace Assimp;
 
@@ -145,18 +147,13 @@ void MS3DImporter :: CollectChildJoints(const std::vector<TempJoint>& joints,
     aiNode* nd,
     const aiMatrix4x4& absTrafo)
 {
-    unsigned int cnt = 0;
+    // The recursion below may claim further joints matching this node if joint names are not
+    // unique, so the number of children is only known afterwards.
+    std::vector<aiNode*> children;
     for(size_t i = 0; i < joints.size(); ++i) {
         if (!hadit[i] && !strcmp(joints[i].parentName,nd->mName.data)) {
-            ++cnt;
-        }
-    }
-
-    nd->mChildren = new aiNode*[nd->mNumChildren = cnt];
-    cnt = 0;
-    for(size_t i = 0; i < joints.size(); ++i) {
-        if (!hadit[i] && !strcmp(joints[i].parentName,nd->mName.data)) {
-            aiNode* ch = nd->mChildren[cnt++] = new aiNode(joints[i].name);
+            aiNode* ch = new aiNode(joints[i].name);
+            children.push_back(ch);
             ch->mParent = nd;
 
             ch->mTransformation = aiMatrix4x4::Translation(joints[i].position,aiMatrix4x4()=aiMatrix4x4())*
@@ -178,6 +175,8 @@ void MS3DImporter :: CollectChildJoints(const std::vector<TempJoint>& joints,
             CollectChildJoints(joints,hadit,ch,abs);
         }
     }
+
+    nd->addChildren(static_cast<unsigned int>(children.size()), children.data());
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -608,6 +607,13 @@ void MS3DImporter::InternReadFile( const std::string& pFile,
         // to pass the validation)
         // anim->mDuration = totalframes/animfps;
 
+        // leave the channels empty to pass the validation if not a single one is non-trivial
+        if (std::all_of(joints.begin(), joints.end(), [](const TempJoint &joint) {
+                return joint.rotFrames.empty() && joint.posFrames.empty();
+            })) {
+            return;
+        }
+
         anim->mChannels = new aiNodeAnim*[joints.size()]();
         for (auto it = joints.begin(); it != joints.end(); ++it) {
             if ((*it).rotFrames.empty() && (*it).posFrames.empty()) {
@@ -638,10 +644,6 @@ void MS3DImporter::InternReadFile( const std::string& pFile,
                     v.mValue = (*it).position + (*pos).value;
                 }
             }
-        }
-        // fixup to pass the validation if not a single animation channel is non-trivial
-        if (!anim->mNumChannels) {
-            anim->mChannels = nullptr;
         }
     }
 }

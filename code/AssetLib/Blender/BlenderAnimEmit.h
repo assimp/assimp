@@ -33,7 +33,7 @@ std::string BlendArmatureBoneNodeName(const std::string &armName, const std::str
 
 /** Skinning: MDeformVert + Armature VGroups -> aiBone on each submesh. */
 void BlendAttachMeshBones(aiMesh *out, const Object &obj, const Mesh &mesh,
-        ConversionData &conv_data, const std::vector<int> &outToSrcVert);
+        const std::vector<int> &outToSrcVert);
 
 /** Shape key blocks -> aiAnimMesh targets (absolute positions from DNA). */
 void BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj, const Mesh &mesh,

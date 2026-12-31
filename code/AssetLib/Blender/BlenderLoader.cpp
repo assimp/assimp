@@ -1092,14 +1092,10 @@ struct BlendNodeGraph {
         // factor - never promote v -> (v,v,v) into an albedo/emission constant
         // (tiger_body Value=-20 became baseColor [-20,-20,-20]).
         if (BlendNodeIsRGB(*n)) {
-            // RGB node: first output socket carries the color default.
-            for (std::shared_ptr<ElemBase> cur = n->outputs.first; cur;) {
-                const bNodeSocket *sock = BlendCastSocket(cur.get());
-                if (sock == nullptr) {
-                    break;
-                }
-                BlendReadSocketColor(*sock, out);
-                return true;
+            // RGB / Combine*: first (and only) output socket carries the color default.
+            const bNodeSocket *sock = BlendCastSocket(n->outputs.first.get());
+            if (sock != nullptr) {
+                return BlendReadSocketColor(*sock, out);
             }
         }
         // Follow linked inputs (same priority as Tex walk) until an RGB node.
@@ -3113,7 +3109,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
                 }
                 continue;
             }
-            Assimp::Blender::BlendAttachMeshBones(sub, *obj, *mesh, conv_data, map);
+            Assimp::Blender::BlendAttachMeshBones(sub, *obj, *mesh, map);
             Assimp::Blender::BlendAttachShapeKeyTargets(sub, obj, *mesh, map, conv_data);
             // MeshCache MDD/PC2: Host-only via BLEND_mesh_cache + mesh sidecar srcVert.
         }
@@ -3409,12 +3405,12 @@ void BlendObjectToMat4(const Object &ob, float r_mat[4][4]) {
 }
 
 void BlendCopyMat4ToAi(aiMatrix4x4 &out, const float m[4][4]) {
-    // Same transpose as historic obmat → aiNode path.
-    for (unsigned int x = 0; x < 4; ++x) {
-        for (unsigned int y = 0; y < 4; ++y) {
-            out[y][x] = m[x][y];
-        }
-    }
+    // Blender m[col][row] -> Assimp row-major, same transpose as historic obmat path.
+    out = aiMatrix4x4(
+            m[0][0], m[1][0], m[2][0], m[3][0],
+            m[0][1], m[1][1], m[2][1], m[3][1],
+            m[0][2], m[1][2], m[2][2], m[3][2],
+            m[0][3], m[1][3], m[2][3], m[3][3]);
 }
 
 } // namespace

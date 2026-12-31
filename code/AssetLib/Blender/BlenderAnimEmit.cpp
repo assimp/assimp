@@ -182,11 +182,12 @@ void BlendMulM4(float r[4][4], const float a[4][4], const float b[4][4]) {
 }
 
 void BlendCopyMat4ToAi(aiMatrix4x4 &out, const float m[4][4]) {
-    for (unsigned x = 0; x < 4; ++x) {
-        for (unsigned y = 0; y < 4; ++y) {
-            out[y][x] = m[x][y];
-        }
-    }
+    // Blender m[col][row] -> Assimp row-major, same transpose as historic obmat path.
+    out = aiMatrix4x4(
+            m[0][0], m[1][0], m[2][0], m[3][0],
+            m[0][1], m[1][1], m[2][1], m[3][1],
+            m[0][2], m[1][2], m[2][2], m[3][2],
+            m[0][3], m[1][3], m[2][3], m[3][3]);
 }
 
 struct ObjTrsCurves {
@@ -1054,7 +1055,7 @@ std::string Assimp::Blender::BlendArmatureBoneNodeName(const std::string &armNam
 }
 
 void Assimp::Blender::BlendAttachMeshBones(aiMesh *out, const Object &obj, const Mesh &mesh,
-        ConversionData &conv_data, const std::vector<int> &outToSrcVert) {
+        const std::vector<int> &outToSrcVert) {
     if (out == nullptr || mesh.dvert.empty() || outToSrcVert.empty()) {
         return;
     }

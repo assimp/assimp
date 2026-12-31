@@ -680,7 +680,8 @@ void glTFImporter::ImportEmbeddedTextures(Asset &r) {
         tex->pcData = static_cast<aiTexel *>(data);
 
         if (!img.mimeType.empty()) {
-            if (const char *ext = strchr(img.mimeType.c_str(), '/') + 1) {
+            if (const char *separator = strchr(img.mimeType.c_str(), '/')) {
+                const char *ext = separator + 1;
                 if (strncmp(ext, "jpeg", 4) == 0) {
                     ext = "jpg";
                 }

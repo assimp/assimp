@@ -46,32 +46,59 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "utf8.h"
 #include <assimp/Exceptional.h>
 
-namespace pmx
-{
-	int ReadIndex(std::istream *stream, int size)
-	{
-		switch (size)
-		{
+namespace pmx {
+
+	int ReadIndex(std::istream *stream, int size) {
+		if (stream == nullptr) {
+			return -1;
+		}
+		
+		switch (size) {
 		case 1:
 			uint8_t tmp8;
 			stream->read((char*) &tmp8, sizeof(uint8_t));
-			if (255 == tmp8)
-			{
+			if (255 == tmp8) {
 				return -1;
-			}
-			else {
+			} else {
 				return (int) tmp8;
 			}
 		case 2:
 			uint16_t tmp16;
 			stream->read((char*) &tmp16, sizeof(uint16_t));
-			if (65535 == tmp16)
-			{
+			if (65535 == tmp16) {
 				return -1;
-			}
-			else {
+			} else {
 				return (int) tmp16;
 			}
+		case 4:
+			int tmp32;
+			stream->read((char*) &tmp32, sizeof(int));
+			return tmp32;
+			
+		default:
+			return -1;
+		}
+	}
+
+	// Vertex indices are unsigned in PMX: with one- or two-byte indices
+	// the all-ones values 255 and 65535 are valid references to the last
+	// vertex of a 256- or 65536-vertex model, not a "no index" sentinel.
+	// The tables that do use a sentinel (bone, texture, material, morph,
+	// rigid body) keep reading through ReadIndex.
+	int ReadUIndex(std::istream *stream, int size) {
+		if (stream == nullptr) {
+			return -1;
+		}
+
+		switch (size) {
+		case 1:
+			uint8_t tmp8;
+			stream->read((char*) &tmp8, sizeof(uint8_t));
+			return static_cast<int>(tmp8);
+		case 2:
+			uint16_t tmp16;
+			stream->read((char*) &tmp16, sizeof(uint16_t));
+			return static_cast<int>(tmp16);
 		case 4:
 			int tmp32;
 			stream->read((char*) &tmp32, sizeof(int));
@@ -81,8 +108,7 @@ namespace pmx
 		}
 	}
 
-	std::string ReadString(std::istream *stream, uint8_t encoding)
-	{
+	std::string ReadString(std::istream *stream, uint8_t encoding) {
 		int size;
 		stream->read((char*) &size, sizeof(int));
 		
@@ -564,9 +590,12 @@ namespace pmx
 		// read indices
 		stream->read((char*) &index_count, sizeof(int));
 		this->indices = mmd::make_unique<int []>(index_count);
+		// Vertex indices carry no sentinel: they are decoded as unsigned
+		// values so 255/65535 address the last vertex of a 256/65536-vertex
+		// model instead of turning into -1.
 		for (int i = 0; i < index_count; i++)
 		{
-			this->indices[i] = ReadIndex(stream, setting.vertex_index_size);
+			this->indices[i] = ReadUIndex(stream, setting.vertex_index_size);
 		}
 
 		// read texture names
@@ -591,6 +620,16 @@ namespace pmx
 		for (int i = 0; i < this->bone_count; i++)
 		{
 			this->bones[i].Read(stream, &setting);
+		}
+		// The parent index is used to index the bone table (both for the node
+		// hierarchy and for parent positions); anything outside it would read
+		// out of bounds in the importer, and -1 means no parent.
+		for (int i = 0; i < this->bone_count; i++)
+		{
+			if (this->bones[i].parent_index >= this->bone_count)
+			{
+				throw DeadlyImportError("MMD: bone ", i, " has an invalid parent index");
+			}
 		}
 
 		// read morphs

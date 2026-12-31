@@ -161,6 +161,61 @@ TEST_F(utglTF2ImportExport, importBinaryglTF2FromFileTest) {
     EXPECT_TRUE(binaryImporterTest());
 }
 
+TEST_F(utglTF2ImportExport, importglTF2WithOnlyExplicitMaterials) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/BoxTextured-glTF/BoxTextured.gltf", 0);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMaterials);
+    EXPECT_STREQ("Texture", scene->mMaterials[0]->GetName().C_Str());
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(0u, scene->mMeshes[0]->mMaterialIndex);
+}
+
+TEST_F(utglTF2ImportExport, importglTF2WithExplicitAndDefaultMaterials) {
+    const char gltf[] = R"({
+        "asset": {"version": "2.0"},
+        "scenes": [{"nodes": [0, 1]}],
+        "scene": 0,
+        "nodes": [{"mesh": 0}, {"mesh": 1}],
+        "meshes": [{"primitives": [
+            {"attributes": {"POSITION": 0}, "material": 0},
+            {"attributes": {"POSITION": 0}},
+            {"attributes": {"POSITION": 0}}
+        ]}, {"primitives": [
+            {"attributes": {"POSITION": 0}, "material": 1}
+        ]}],
+        "materials": [{"name": "First"}, {"name": "Second"}],
+        "buffers": [{"byteLength": 36, "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}],
+        "bufferViews": [{"buffer": 0, "byteLength": 36}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]}]
+    })";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(gltf, sizeof(gltf) - 1, 0, "gltf");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(3u, scene->mNumMaterials);
+    EXPECT_STREQ("First", scene->mMaterials[0]->GetName().C_Str());
+    EXPECT_STREQ("Second", scene->mMaterials[1]->GetName().C_Str());
+    EXPECT_STREQ(AI_DEFAULT_MATERIAL_NAME, scene->mMaterials[2]->GetName().C_Str());
+    ASSERT_EQ(4u, scene->mNumMeshes);
+    EXPECT_EQ(0u, scene->mMeshes[0]->mMaterialIndex);
+    EXPECT_EQ(2u, scene->mMeshes[1]->mMaterialIndex);
+    EXPECT_EQ(2u, scene->mMeshes[2]->mMaterialIndex);
+    EXPECT_EQ(1u, scene->mMeshes[3]->mMaterialIndex);
+}
+
+TEST_F(utglTF2ImportExport, importglTF2WithoutMaterials) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF2/glTF-Asset-Generator/Mesh_PrimitiveMode/Mesh_PrimitiveMode_06.gltf", 0);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMaterials);
+    EXPECT_STREQ(AI_DEFAULT_MATERIAL_NAME, scene->mMaterials[0]->GetName().C_Str());
+    ai_real metallicFactor = 0;
+    EXPECT_EQ(aiReturn_SUCCESS, scene->mMaterials[0]->Get(AI_MATKEY_METALLIC_FACTOR, metallicFactor));
+    EXPECT_EQ(ai_real(1), metallicFactor);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(0u, scene->mMeshes[0]->mMaterialIndex);
+}
+
 TEST_F(utglTF2ImportExport, importglTF2_KHR_materials_pbrSpecularGlossiness) {
     EXPECT_TRUE(importerMatTest(ASSIMP_TEST_MODELS_DIR "/glTF2/BoxTextured-glTF-pbrSpecularGlossiness/BoxTextured.gltf", true, true));
 }

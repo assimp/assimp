@@ -397,16 +397,21 @@ static aiMaterial *ImportMaterial(std::vector<int> &embeddedTexIdxs, Asset &r, M
     }
 }
 
-void glTF2Importer::ImportMaterials(Asset &r) {
-    const unsigned int numImportedMaterials = unsigned(r.materials.Size());
+void glTF2Importer::ImportMaterials(Asset &r, bool needsDefaultMaterial) {
+    const unsigned int numImportedMaterials = r.materials.Size();
     ASSIMP_LOG_DEBUG("Importing ", numImportedMaterials, " materials");
-    Material defaultMaterial;
-    defaultMaterial.name = AI_DEFAULT_MATERIAL_NAME;
 
-    mScene->mNumMaterials = numImportedMaterials + 1;
+    mScene->mNumMaterials = numImportedMaterials + (needsDefaultMaterial ? 1u : 0u);
+    if (!mScene->mNumMaterials) {
+        return;
+    }
     mScene->mMaterials = new aiMaterial *[mScene->mNumMaterials];
     std::fill(mScene->mMaterials, mScene->mMaterials + mScene->mNumMaterials, nullptr);
-    mScene->mMaterials[numImportedMaterials] = ImportMaterial(mEmbeddedTexIdxs, r, defaultMaterial);
+    if (needsDefaultMaterial) {
+        Material defaultMaterial;
+        defaultMaterial.name = AI_DEFAULT_MATERIAL_NAME;
+        mScene->mMaterials[numImportedMaterials] = ImportMaterial(mEmbeddedTexIdxs, r, defaultMaterial);
+    }
 
     for (unsigned int i = 0; i < numImportedMaterials; ++i) {
         mScene->mMaterials[i] = ImportMaterial(mEmbeddedTexIdxs, r, r.materials[i]);
@@ -520,9 +525,12 @@ float *GetMorphWeightsForType(Ref<Accessor> input) {
     return output.release();
 }
 
-void glTF2Importer::ImportMeshes(glTF2::Asset &r) {
+bool glTF2Importer::ImportMeshes(glTF2::Asset &r) {
     ASSIMP_LOG_DEBUG("Importing ", r.meshes.Size(), " meshes");
     std::vector<std::unique_ptr<aiMesh>> meshes;
+    bool needsDefaultMaterial = false;
+    // ImportMaterials appends the fallback after the explicit materials.
+    const unsigned int defaultMaterialIndex = r.materials.Size();
 
     meshOffsets.clear();
     meshOffsets.reserve(r.meshes.Size() + 1);
@@ -968,12 +976,14 @@ void glTF2Importer::ImportMeshes(glTF2::Asset &r) {
             if (prim.material) {
                 aim->mMaterialIndex = prim.material.GetIndex();
             } else {
-                aim->mMaterialIndex = mScene->mNumMaterials - 1;
+                aim->mMaterialIndex = defaultMaterialIndex;
+                needsDefaultMaterial = true;
             }
         }
     }
 
     CopyVector(meshes, mScene->mMeshes, mScene->mNumMeshes);
+    return needsDefaultMaterial;
 }
 
 void glTF2Importer::ImportCameras(glTF2::Asset &r) {
@@ -1989,9 +1999,8 @@ void glTF2Importer::InternReadFile(const std::string &pFile, aiScene *pScene, IO
 
     // Copy the data out
     ImportEmbeddedTextures(asset);
-    ImportMaterials(asset);
-
-    ImportMeshes(asset);
+    const bool needsDefaultMaterial = ImportMeshes(asset);
+    ImportMaterials(asset, needsDefaultMaterial);
 
     ImportCameras(asset);
     ImportLights(asset);

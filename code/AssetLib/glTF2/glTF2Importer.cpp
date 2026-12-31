@@ -397,16 +397,33 @@ static aiMaterial *ImportMaterial(std::vector<int> &embeddedTexIdxs, Asset &r, M
     }
 }
 
-void glTF2Importer::ImportMaterials(Asset &r) {
-    const unsigned int numImportedMaterials = unsigned(r.materials.Size());
-    ASSIMP_LOG_DEBUG("Importing ", numImportedMaterials, " materials");
-    Material defaultMaterial;
-    defaultMaterial.name = AI_DEFAULT_MATERIAL_NAME;
+static bool NeedsDefaultMaterial(Asset &r) {
+    for (unsigned int i = 0; i < r.meshes.Size(); ++i) {
+        for (const auto &primitive : r.meshes[i].primitives) {
+            if (!primitive.material) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 
-    mScene->mNumMaterials = numImportedMaterials + 1;
+void glTF2Importer::ImportMaterials(Asset &r) {
+    const unsigned int numImportedMaterials = r.materials.Size();
+    ASSIMP_LOG_DEBUG("Importing ", numImportedMaterials, " materials");
+
+    const bool needsDefaultMaterial = NeedsDefaultMaterial(r);
+    mScene->mNumMaterials = numImportedMaterials + (needsDefaultMaterial ? 1u : 0u);
+    if (!mScene->mNumMaterials) {
+        return;
+    }
     mScene->mMaterials = new aiMaterial *[mScene->mNumMaterials];
     std::fill(mScene->mMaterials, mScene->mMaterials + mScene->mNumMaterials, nullptr);
-    mScene->mMaterials[numImportedMaterials] = ImportMaterial(mEmbeddedTexIdxs, r, defaultMaterial);
+    if (needsDefaultMaterial) {
+        Material defaultMaterial;
+        defaultMaterial.name = AI_DEFAULT_MATERIAL_NAME;
+        mScene->mMaterials[numImportedMaterials] = ImportMaterial(mEmbeddedTexIdxs, r, defaultMaterial);
+    }
 
     for (unsigned int i = 0; i < numImportedMaterials; ++i) {
         mScene->mMaterials[i] = ImportMaterial(mEmbeddedTexIdxs, r, r.materials[i]);

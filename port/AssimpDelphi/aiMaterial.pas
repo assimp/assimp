@@ -225,13 +225,21 @@ implementation
 // aiGetMaterialFloat and aiGetMaterialInteger are inline functions in C, so the DLL does not export them
 
 function aiGetMaterialFloat( var pMat: TaiMaterial; pKey: PAnsiChar; nType: Cardinal; nIndex: Cardinal; var pOut: ai_real): aiReturn;
+var
+   iMax: Cardinal;
 begin
-   result := aiGetMaterialFloatArray( pMat, pKey, nType, nIndex, pOut, nil);
+   // pOut is a single value, so cap the array reader at one element
+   iMax := 1;
+   result := aiGetMaterialFloatArray( pMat, pKey, nType, nIndex, pOut, @iMax);
 end;
 
 function aiGetMaterialInteger(var pMat: TaiMaterial; pKey: PAnsiChar; nType: Cardinal; nIndex: Cardinal; var pOut: integer): aiReturn;
+var
+   iMax: Cardinal;
 begin
-   result := aiGetMaterialIntegerArray( pMat, pKey, nType, nIndex, pOut, nil);
+   // pOut is a single value, so cap the array reader at one element
+   iMax := 1;
+   result := aiGetMaterialIntegerArray( pMat, pKey, nType, nIndex, pOut, @iMax);
 end;
 
 end.

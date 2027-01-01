@@ -52,7 +52,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/DefaultLogger.hpp>
 #include <assimp/MathFunctions.h>
 #include <memory>
+#include <cmath>
 #include <cstring>
+#include <limits>
 
 using namespace Assimp;
 
@@ -242,6 +244,28 @@ aiReturn aiGetMaterialIntegerArray(const aiMaterial *pMat,
         }
         for (unsigned int a = 0; a < iWrite; ++a) {
             pOut[a] = static_cast<int>(reinterpret_cast<float *>(prop->mData)[a]);
+        }
+        if (pMax) {
+            *pMax = iWrite;
+        }
+    }
+    // data is given in doubles convert to int
+    else if (aiPTI_Double == prop->mType) {
+        iWrite = prop->mDataLength / sizeof(double);
+        if (pMax) {
+            iWrite = std::min(*pMax, iWrite);
+        }
+        for (unsigned int a = 0; a < iWrite; ++a) {
+            // the conversion truncates towards zero, so test the truncated value: NaN and
+            // anything still outside the integer range has no representable conversion
+            const double value = std::trunc(reinterpret_cast<double *>(prop->mData)[a]);
+            if (!(value >= static_cast<double>(std::numeric_limits<int>::min()) &&
+                        value <= static_cast<double>(std::numeric_limits<int>::max()))) {
+                ASSIMP_LOG_ERROR("Material property ", pKey,
+                                 " holds a double that does not fit into an integer.");
+                return AI_FAILURE;
+            }
+            pOut[a] = static_cast<int>(value);
         }
         if (pMax) {
             *pMax = iWrite;

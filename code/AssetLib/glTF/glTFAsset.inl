@@ -221,6 +221,10 @@ inline void Buffer::Read(Value &obj, Asset &r) {
         }
     } else { // Local file
         if (byteLength > 0) {
+            if (!glTFCommon::Util::IsLocalRelativeURI(uri)) {
+                throw DeadlyImportError("GLTF: buffer \"", id, "\" refers to \"", uri,
+                        "\", which is not a file at or below the asset's folder");
+            }
             std::string dir = !r.mCurrentAssetDir.empty() ? (
                                                                     r.mCurrentAssetDir.back() == '/' ?
                                                                             r.mCurrentAssetDir :

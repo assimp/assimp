@@ -977,7 +977,12 @@ void ColladaExporter::WriteController(size_t pIndex) {
     std::vector<ai_uint> num_influences(mesh->mNumVertices, (ai_uint)0);
     for (size_t i = 0; i < mesh->mNumBones; ++i) {
         for (size_t j = 0; j < mesh->mBones[i]->mNumWeights; ++j) {
-            ++num_influences[mesh->mBones[i]->mWeights[j].mVertexId];
+            const unsigned int vertexId = mesh->mBones[i]->mWeights[j].mVertexId;
+            // A malformed scene may contain weights for vertices that do not
+            // exist. Skip them instead of writing outside num_influences.
+            if (vertexId < mesh->mNumVertices) {
+                ++num_influences[vertexId];
+            }
         }
     }
 
@@ -1001,12 +1006,14 @@ void ColladaExporter::WriteController(size_t pIndex) {
     std::vector<ai_int> joint_weight_indices(2 * joint_weight_indices_length, (ai_int)-1);
     for (unsigned int i = 0; i < mesh->mNumBones; ++i) {
         for (unsigned j = 0; j < mesh->mBones[i]->mNumWeights; ++j) {
-            unsigned int vId = mesh->mBones[i]->mWeights[j].mVertexId;
-            for (ai_uint k = 0; k < num_influences[vId]; ++k) {
-                if (joint_weight_indices[2 * (accum_influences[vId] + k)] == -1) {
-                    joint_weight_indices[2 * (accum_influences[vId] + k)] = i;
-                    joint_weight_indices[2 * (accum_influences[vId] + k) + 1] = weight_index;
-                    break;
+            const unsigned int vId = mesh->mBones[i]->mWeights[j].mVertexId;
+            if (vId < mesh->mNumVertices) {
+                for (ai_uint k = 0; k < num_influences[vId]; ++k) {
+                    if (joint_weight_indices[2 * (accum_influences[vId] + k)] == -1) {
+                        joint_weight_indices[2 * (accum_influences[vId] + k)] = i;
+                        joint_weight_indices[2 * (accum_influences[vId] + k) + 1] = weight_index;
+                        break;
+                    }
                 }
             }
             ++weight_index;

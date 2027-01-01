@@ -174,6 +174,27 @@ inline void CopyData(size_t count, const uint8_t *src, size_t src_stride,
     }
 }
 
+#ifdef AI_BUILD_BIG_ENDIAN
+inline void SwapLittleEndianComponents(uint8_t *data, size_t count, size_t elemStride,
+        unsigned int numComponents, unsigned int bytesPerComponent) {
+    if (bytesPerComponent != 2 && bytesPerComponent != 4) {
+        return;
+    }
+
+    for (size_t i = 0; i < count; ++i) {
+        uint8_t *elem = data + i * elemStride;
+        for (unsigned int c = 0; c < numComponents; ++c) {
+            uint8_t *comp = elem + c * bytesPerComponent;
+            if (bytesPerComponent == 2) {
+                Assimp::ByteSwap::Swap2(comp);
+            } else {
+                Assimp::ByteSwap::Swap4(comp);
+            }
+        }
+    }
+}
+#endif
+
 void SetVector(vec4 &v, const float (&in)[4]) {
     v[0] = in[0];
     v[1] = in[1];
@@ -877,12 +898,20 @@ inline void Accessor::Sparse::PatchData(unsigned int elementSize) {
         case ComponentType_UNSIGNED_BYTE:
             offset = *pIndices;
             break;
-        case ComponentType_UNSIGNED_SHORT:
-            offset = *reinterpret_cast<uint16_t *>(pIndices);
+        case ComponentType_UNSIGNED_SHORT: {
+            uint16_t idx;
+            std::memcpy(&idx, pIndices, sizeof(idx));
+            AI_SWAP2(idx);
+            offset = idx;
             break;
-        case ComponentType_UNSIGNED_INT:
-            offset = *reinterpret_cast<uint32_t *>(pIndices);
+        }
+        case ComponentType_UNSIGNED_INT: {
+            uint32_t idx;
+            std::memcpy(&idx, pIndices, sizeof(idx));
+            AI_SWAP4(idx);
+            offset = idx;
             break;
+        }
         default:
             // have fun with float and negative values from signed types as indices.
             throw DeadlyImportError("Unsupported component type in index.");
@@ -1109,6 +1138,12 @@ size_t Accessor::ExtractData(T *&outData, const std::vector<unsigned int> *remap
             }
         }
     }
+#ifdef AI_BUILD_BIG_ENDIAN
+    if (!decodedBuffer) {
+        SwapLittleEndianComponents(reinterpret_cast<uint8_t *>(outData), usedCount,
+                targetElemSize, GetNumComponents(), GetBytesPerComponent());
+    }
+#endif
     return usedCount;
 }
 
@@ -1123,6 +1158,9 @@ inline void Accessor::WriteData(size_t _count, const void *src_buffer, size_t sr
 
     ai_assert(dst + _count * dst_stride <= buffer_ptr + bufferView->buffer->byteLength);
     CopyData(_count, src, src_stride, dst, dst_stride);
+#ifdef AI_BUILD_BIG_ENDIAN
+    SwapLittleEndianComponents(dst, _count, dst_stride, GetNumComponents(), GetBytesPerComponent());
+#endif
 }
 
 inline void Accessor::WriteSparseValues(size_t _count, const void *src_data, size_t src_dataStride) {
@@ -1137,6 +1175,9 @@ inline void Accessor::WriteSparseValues(size_t _count, const void *src_data, siz
     uint8_t *value_dst = reinterpret_cast<uint8_t *>(value_buffer_ptr + value_offset);
     ai_assert(value_dst + _count * value_dst_stride <= value_buffer_ptr + sparse->values->buffer->byteLength);
     CopyData(_count, value_src, src_dataStride, value_dst, value_dst_stride);
+#ifdef AI_BUILD_BIG_ENDIAN
+    SwapLittleEndianComponents(value_dst, _count, value_dst_stride, GetNumComponents(), GetBytesPerComponent());
+#endif
 }
 
 inline void Accessor::WriteSparseIndices(size_t _count, const void *src_idx, size_t src_idxStride) {
@@ -1151,6 +1192,9 @@ inline void Accessor::WriteSparseIndices(size_t _count, const void *src_idx, siz
     uint8_t *indices_dst = reinterpret_cast<uint8_t *>(indices_buffer_ptr + indices_offset);
     ai_assert(indices_dst + _count * indices_dst_stride <= indices_buffer_ptr + sparse->indices->buffer->byteLength);
     CopyData(_count, indices_src, src_idxStride, indices_dst, indices_dst_stride);
+#ifdef AI_BUILD_BIG_ENDIAN
+    SwapLittleEndianComponents(indices_dst, _count, indices_dst_stride, 1, static_cast<unsigned int>(sizeof(unsigned short)));
+#endif
 }
 
 inline Accessor::Indexer::Indexer(Accessor &acc) :
@@ -1170,8 +1214,30 @@ T Accessor::Indexer::GetValue(int i) {
     // Ensure that the memcpy doesn't overwrite the local.
     const size_t sizeToCopy = std::min(elemSize, sizeof(T));
     T value = T();
-    // Assume platform endianness matches GLTF binary data (which is little-endian).
+#ifdef AI_BUILD_BIG_ENDIAN
+    const uint8_t *src = data + i * stride;
+    uint8_t *dst = reinterpret_cast<uint8_t *>(&value);
+    const unsigned int numComponents = accessor.GetNumComponents();
+    if (!accessor.decodedBuffer) {
+        if (numComponents == 1 && elemSize <= sizeof(T)) {
+            for (size_t b = 0; b < sizeToCopy; ++b) {
+                dst[sizeof(T) - 1 - b] = src[b];
+            }
+        } else {
+            memcpy(dst, src, sizeToCopy);
+            const unsigned int bytesPerComponent = accessor.GetBytesPerComponent();
+            if (bytesPerComponent > 0) {
+                const unsigned int swapComponents = std::min(numComponents, static_cast<unsigned int>(sizeToCopy / bytesPerComponent));
+                SwapLittleEndianComponents(dst, 1, sizeToCopy, swapComponents, bytesPerComponent);
+            }
+        }
+    } else {
+        const size_t dstOffset = (numComponents == 1 && elemSize <= sizeof(T)) ? (sizeof(T) - sizeToCopy) : 0;
+        memcpy(dst + dstOffset, src, sizeToCopy);
+    }
+#else
     memcpy(&value, data + i * stride, sizeToCopy);
+#endif
     return value;
 }
 
@@ -1902,7 +1968,13 @@ inline void Skin::Read(Value &obj, Asset &r) {
                 throw DeadlyImportError("GLTF: inverseBindMatrices accessor data is out of range");
             }
             for (size_t i = 0; i < inverseBindMatrices->count; ++i) {
-                const float *m = reinterpret_cast<const float *>(ptr + i * stride);
+                float m[16];
+                memcpy(m, ptr + i * stride, sizeof(m));
+#ifdef AI_BUILD_BIG_ENDIAN
+                if (!inverseBindMatrices->decodedBuffer) {
+                    SwapLittleEndianComponents(reinterpret_cast<uint8_t *>(m), 1, sizeof(m), 16, sizeof(float));
+                }
+#endif
                 if (m[3] != 0.0f || m[7] != 0.0f || m[11] != 0.0f || m[15] != 1.0f) {
                     throw DeadlyImportError("GLTF: inverseBindMatrices[", i, "] fourth row must be [0, 0, 0, 1]");
                 }

@@ -165,6 +165,16 @@ void ReportSceneNotFoundError() {
 }
 
 // ------------------------------------------------------------------------------------------------
+// Makes the reason of a failed post-processing run available through aiGetErrorString().
+// Must be called before the importer is deleted.
+static void StorePostProcessingError(const Importer &importer) {
+    gLastErrorString = importer.GetErrorString();
+    if (gLastErrorString.empty()) {
+        gLastErrorString = "Post processing failed, see the log for details";
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
 // Reads the given file and returns its content.
 const aiScene *aiImportFile(const char *pFile, unsigned int pFlags) {
     return aiImportFileEx(pFile, pFlags, nullptr);
@@ -314,10 +324,15 @@ ASSIMP_API const aiScene *aiApplyPostProcessing(const aiScene *pScene,
         return nullptr;
     }
 
-    sc = priv->mOrigImporter->ApplyPostProcessing(pFlags);
+    // A failing post-processing step deletes the scene (see BaseProcess::ExecuteOnScene),
+    // so pScene must not be used after this call. Delete the importer directly instead of
+    // calling aiReleaseImport(pScene); this also deletes the scene if it is still alive.
+    Importer *importer = priv->mOrigImporter;
+    sc = importer->ApplyPostProcessing(pFlags);
 
     if (!sc) {
-        aiReleaseImport(pScene);
+        StorePostProcessingError(*importer);
+        delete importer;
         return nullptr;
     }
 
@@ -340,10 +355,13 @@ ASSIMP_API const aiScene *aiApplyCustomizedPostProcessing(const aiScene *scene,
         return nullptr;
     }
 
-    sc = priv->mOrigImporter->ApplyCustomizedPostProcessing(process, requestValidation);
+    // The scene may already be deleted on failure, see aiApplyPostProcessing().
+    Importer *importer = priv->mOrigImporter;
+    sc = importer->ApplyCustomizedPostProcessing(process, requestValidation);
 
     if (!sc) {
-        aiReleaseImport(scene);
+        StorePostProcessingError(*importer);
+        delete importer;
         return nullptr;
     }
 

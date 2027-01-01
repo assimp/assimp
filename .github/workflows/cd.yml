@@ -3,7 +3,10 @@ name: Build and Publish Prebuilt Binaries
 on:
   release:
     types: [created]
-    
+
+permissions:
+  contents: read
+
 jobs:
   build:
     name: ${{ matrix.name }}
@@ -24,18 +27,20 @@ jobs:
             arch: arm64
             cmake_args: -A ARM64
           - name: macos-x64
-            os: macos-13
+            os: macos-15-intel
           - name: macos-arm64
             os: macos-latest
           - name: linux-x64
             os: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - uses: lukka/get-cmake@latest
+      - uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
 
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         with:
           arch: ${{ matrix.arch }}
       
@@ -44,13 +49,68 @@ jobs:
           cmake -B build -S . ${{ matrix.cmake_args }} -DCMAKE_BUILD_TYPE=Release -DASSIMP_BUILD_TESTS=OFF
           cmake --build build --config Release
 
-      - uses: TheDoctor0/zip-release@0.7.6
+      - uses: TheDoctor0/zip-release@b57d897cb5d60cb78b51a507f63fa184cfe35554 # 0.7.6
         with:
           filename: ${{ matrix.name }}-${{ github.event.release.tag_name }}.zip
           directory: build/bin/
 
-      - uses: softprops/action-gh-release@v3
+      - name: Upload release artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: build/bin/${{ matrix.name }}-${{ github.event.release.tag_name }}.zip
+          name: release-${{ github.run_id }}-${{ matrix.name }}
+          path: build/bin/${{ matrix.name }}-${{ github.event.release.tag_name }}.zip
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    name: publish-release-artifacts
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-${{ github.run_id }}-*
+          path: release-artifacts
+          merge-multiple: true
+          digest-mismatch: error
+
+      - name: Verify release artifact set
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          expected=(
+            "windows-x64-${RELEASE_TAG}.zip"
+            "windows-x86-${RELEASE_TAG}.zip"
+            "windows-arm64-${RELEASE_TAG}.zip"
+            "macos-x64-${RELEASE_TAG}.zip"
+            "macos-arm64-${RELEASE_TAG}.zip"
+            "linux-x64-${RELEASE_TAG}.zip"
+          )
+
+          printf '%s\n' "${expected[@]}" | LC_ALL=C sort > "$RUNNER_TEMP/expected-release-files"
+          find release-artifacts -mindepth 1 -maxdepth 1 -printf '%f\n' |
+            LC_ALL=C sort > "$RUNNER_TEMP/actual-release-files"
+          diff -u "$RUNNER_TEMP/expected-release-files" "$RUNNER_TEMP/actual-release-files"
+
+          for file in "${expected[@]}"; do
+            if [[ ! -f "release-artifacts/$file" || -L "release-artifacts/$file" ]]; then
+              echo "Missing or invalid release artifact: $file" >&2
+              exit 1
+            fi
+          done
+
+      - name: Upload artifacts to release
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        with:
+          files: release-artifacts/*.zip
           append_body: true
           fail_on_unmatched_files: true

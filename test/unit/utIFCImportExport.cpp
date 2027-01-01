@@ -96,3 +96,35 @@ TEST_F(utIFCImportExport, rejectsInvalidStepCp1252EscapeInSchema) {
     const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc");
     EXPECT_EQ(nullptr, scene);
 }
+
+static std::string makeStepWithHeaderInteger(const std::string &value) {
+    return "ISO-10303-21;\n"
+           "HEADER;\n"
+           "FILE_SCHEMA( ( 'IFC2X3' ), " + value + " );\n"
+           "ENDSEC;\n"
+           "DATA;\n"
+           "ENDSEC;\n"
+           "END-ISO-10303-21;\n";
+}
+
+TEST_F(utIFCImportExport, parseStepIntegerLimits) {
+    // The most negative 64-bit value must be read without overflowing (#7149).
+    // The file has no IfcProject, so the import only gets past the header.
+    std::string asset = makeStepWithHeaderInteger("-9223372036854775808");
+    Assimp::Importer importer;
+    EXPECT_EQ(nullptr, importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc"));
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("missing IfcProject"));
+
+    // Leading zeros do not count towards the limit.
+    asset = makeStepWithHeaderInteger("-0000000000000000000009223372036854775808");
+    EXPECT_EQ(nullptr, importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc"));
+    EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("missing IfcProject"));
+
+    // Values which do not fit into a signed 64-bit integer are rejected. The last one
+    // is 2^63 again after wrapping around in 64 bits.
+    for (const char *value : { "9223372036854775808", "-9223372036854775809", "-27670116110564327424" }) {
+        asset = makeStepWithHeaderInteger(value);
+        EXPECT_EQ(nullptr, importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc"));
+        EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("integer out of range")) << value;
+    }
+}

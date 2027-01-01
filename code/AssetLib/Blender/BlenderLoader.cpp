@@ -87,6 +87,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #endif
 
 namespace {
+using Assimp::Blender::BlendBoundedString;
+using Assimp::Blender::BlendCopyCStr;
+using Assimp::Blender::BlendCStrEq;
+using Assimp::Blender::BlendDnaCStrContains;
+using Assimp::Blender::BlendDnaCStrEq;
 using Assimp::Blender::BlendPtrVisit;
 enum BlendShaderNodeType : short {
     kSH_NODE_OUTPUT_MATERIAL = 124,
@@ -162,10 +167,10 @@ bool BlendSockNameIs(const Assimp::Blender::bNodeSocket &sock, const char *want)
     if (want == nullptr) {
         return false;
     }
-    if (sock.identifier[0] != '\0' && std::strcmp(sock.identifier, want) == 0) {
+    if (sock.identifier[0] != '\0' && BlendDnaCStrEq(sock.identifier, want)) {
         return true;
     }
-    return std::strcmp(sock.name, want) == 0;
+    return BlendDnaCStrEq(sock.name, want);
 }
 
 bool BlendSockNameIsAny(const Assimp::Blender::bNodeSocket &sock, std::initializer_list<const char *> names) {
@@ -230,56 +235,56 @@ const Assimp::Blender::bNodeSocket *BlendCastSocket(const Assimp::Blender::ElemB
 }
 
 bool BlendNodeIsPrincipled(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeBsdfPrincipled") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeBsdfPrincipled")) {
         return true;
     }
     return n.type == kSH_NODE_BSDF_PRINCIPLED;
 }
 
 bool BlendNodeIsGlass(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeBsdfGlass") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeBsdfGlass")) {
         return true;
     }
     return n.type == kSH_NODE_BSDF_GLASS;
 }
 
 bool BlendNodeIsGlossy(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeBsdfGlossy") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeBsdfGlossy")) {
         return true;
     }
     return n.type == kSH_NODE_BSDF_GLOSSY || n.type == kSH_NODE_BSDF_GLOSSY_LEGACY;
 }
 
 bool BlendNodeIsDiffuse(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeBsdfDiffuse") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeBsdfDiffuse")) {
         return true;
     }
     return n.type == kSH_NODE_BSDF_DIFFUSE;
 }
 
 bool BlendNodeIsOutput(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeOutputMaterial") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeOutputMaterial")) {
         return true;
     }
     return n.type == kSH_NODE_OUTPUT_MATERIAL;
 }
 
 bool BlendNodeIsEmission(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeEmission") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeEmission")) {
         return true;
     }
     return n.type == kSH_NODE_EMISSION;
 }
 
 bool BlendNodeIsTexImage(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeTexImage") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeTexImage")) {
         return true;
     }
     return n.type == kSH_NODE_TEX_IMAGE;
 }
 
 bool BlendNodeIsUVMap(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeUVMap") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeUVMap")) {
         return true;
     }
     // SH_NODE_UVMAP historically 311 in DNA_node_types.h
@@ -287,7 +292,7 @@ bool BlendNodeIsUVMap(const Assimp::Blender::bNode &n) {
 }
 
 bool BlendNodeIsTexCoord(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeTexCoord") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeTexCoord")) {
         return true;
     }
     // SH_NODE_TEX_COORD historically 311+; idname is authoritative on 2.8+.
@@ -295,37 +300,37 @@ bool BlendNodeIsTexCoord(const Assimp::Blender::bNode &n) {
 }
 
 bool BlendNodeIsMixShader(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeMixShader") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeMixShader")) {
         return true;
     }
     return n.type == kSH_NODE_MIX_SHADER;
 }
 
 bool BlendNodeIsRGB(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && (std::strcmp(n.idname, "ShaderNodeRGB") == 0 ||
-                                       std::strcmp(n.idname, "ShaderNodeCombineRGB") == 0 ||
-                                       std::strcmp(n.idname, "ShaderNodeCombineColor") == 0)) {
+    if (n.idname[0] != '\0' && (BlendDnaCStrEq(n.idname, "ShaderNodeRGB") ||
+                                       BlendDnaCStrEq(n.idname, "ShaderNodeCombineRGB") ||
+                                       BlendDnaCStrEq(n.idname, "ShaderNodeCombineColor"))) {
         return true;
     }
     return n.type == kSH_NODE_RGB;
 }
 
 bool BlendNodeIsValue(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeValue") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeValue")) {
         return true;
     }
     return n.type == kSH_NODE_VALUE;
 }
 
 bool BlendNodeIsNormalMap(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeNormalMap") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeNormalMap")) {
         return true;
     }
     return n.type == kSH_NODE_NORMAL_MAP;
 }
 
 bool BlendNodeIsBump(const Assimp::Blender::bNode &n) {
-    if (n.idname[0] != '\0' && std::strcmp(n.idname, "ShaderNodeBump") == 0) {
+    if (n.idname[0] != '\0' && BlendDnaCStrEq(n.idname, "ShaderNodeBump")) {
         return true;
     }
     return n.type == kSH_NODE_BUMP;
@@ -333,8 +338,8 @@ bool BlendNodeIsBump(const Assimp::Blender::bNode &n) {
 
 bool BlendNodeIsGroup(const Assimp::Blender::bNode &n) {
     if (n.idname[0] != '\0') {
-        return std::strcmp(n.idname, "ShaderNodeGroup") == 0 ||
-               std::strcmp(n.idname, "NodeGroup") == 0;
+        return BlendDnaCStrEq(n.idname, "ShaderNodeGroup") ||
+               BlendDnaCStrEq(n.idname, "NodeGroup");
     }
     // Legacy NODE_GROUP
     return n.type == 2;
@@ -342,8 +347,8 @@ bool BlendNodeIsGroup(const Assimp::Blender::bNode &n) {
 
 bool BlendNodeIsMixColor(const Assimp::Blender::bNode &n) {
     if (n.idname[0] != '\0') {
-        return std::strcmp(n.idname, "ShaderNodeMix") == 0 ||
-               std::strcmp(n.idname, "ShaderNodeMixRGB") == 0;
+        return BlendDnaCStrEq(n.idname, "ShaderNodeMix") ||
+               BlendDnaCStrEq(n.idname, "ShaderNodeMixRGB");
     }
     return n.type == 75; // SH_NODE_MIX_RGB_LEGACY
 }
@@ -351,14 +356,14 @@ bool BlendNodeIsMixColor(const Assimp::Blender::bNode &n) {
 /** MixRGB / ShaderNodeMixRGB: custom1 is MA_RAMP_* blend type. ShaderNodeMix uses custom1 as data_type. */
 bool BlendNodeIsMixRgbBlendType(const Assimp::Blender::bNode &n) {
     if (n.idname[0] != '\0') {
-        return std::strcmp(n.idname, "ShaderNodeMixRGB") == 0;
+        return BlendDnaCStrEq(n.idname, "ShaderNodeMixRGB");
     }
     return n.type == 75; // SH_NODE_MIX_RGB_LEGACY
 }
 
 bool BlendNodeIsGroupOutput(const Assimp::Blender::bNode &n) {
     if (n.idname[0] != '\0') {
-        return std::strcmp(n.idname, "NodeGroupOutput") == 0;
+        return BlendDnaCStrEq(n.idname, "NodeGroupOutput");
     }
     // NODE_GROUP_OUTPUT
     return n.type == 3;
@@ -366,7 +371,7 @@ bool BlendNodeIsGroupOutput(const Assimp::Blender::bNode &n) {
 
 bool BlendNodeIsGroupInput(const Assimp::Blender::bNode &n) {
     if (n.idname[0] != '\0') {
-        return std::strcmp(n.idname, "NodeGroupInput") == 0;
+        return BlendDnaCStrEq(n.idname, "NodeGroupInput");
     }
     // NODE_GROUP_INPUT
     return n.type == 7;
@@ -447,8 +452,7 @@ void BlendCopyUvName(char out[64], const char *src) {
     if (src == nullptr || src[0] == '\0') {
         return;
     }
-    std::strncpy(out, src, 63);
-    out[63] = '\0';
+    BlendCopyCStr(out, 64, src, 64);
 }
 
 /** Match UV layer to aiMesh texcoord index (Blender: name, or default/render when empty).
@@ -601,8 +605,8 @@ void BlendEmitBoneNodeTree(aiNode *parentNode, const Assimp::Blender::Bone *bone
     if (bone == nullptr || parentNode == nullptr || !bonesSeen.enter(bone)) {
         return;
     }
-    const std::string armName = armObj.id.name + 2;
-    const std::string boneName = bone->name;
+    const std::string armName = BlendBoundedString(armObj.id.name + 2, MaxNameLen - 2);
+    const std::string boneName = BlendBoundedString(bone->name);
     // Unique Assimp node name: ArmatureObject|BoneName (pose channels target this).
     const std::string nodeName = BlendArmatureBoneNodeName(armName, boneName);
     conv_data.armatureBoneNodeNames[armName][boneName] = nodeName;
@@ -752,7 +756,8 @@ bool BlendEnsureEmbeddedPackedTexture(const Assimp::Blender::Image *img,
     conv_data.textures->push_back(new aiTexture());
     aiTexture *curTex = conv_data.textures->back();
     const char *dispPath = BlendImageDisplayPath(img);
-    const size_t nlen = std::strlen(dispPath);
+    const size_t pathBound = (img != nullptr && dispPath == img->id.name + 2) ? (MaxNameLen - 2) : MaxNameLen;
+    const size_t nlen = BlendStrnlen(dispPath, pathBound);
     const char *s = dispPath + nlen, *e = s;
     while (s >= dispPath && *s != '.') {
         --s;
@@ -883,15 +888,15 @@ struct BlendNodeGraph {
                 return true;
             }
             if (a.identifier[0] != '\0' && b.identifier[0] != '\0' &&
-                    std::strcmp(a.identifier, b.identifier) == 0) {
+                    BlendDnaCStrEq(a.identifier, b.identifier)) {
                 return true;
             }
             if (a.identifier[0] != '\0' &&
-                    (BlendSockNameIs(b, a.identifier) || std::strcmp(b.name, a.identifier) == 0)) {
+                    (BlendSockNameIs(b, a.identifier) || BlendDnaCStrEq(b.name, a.identifier))) {
                 return true;
             }
             if (b.identifier[0] != '\0' &&
-                    (BlendSockNameIs(a, b.identifier) || std::strcmp(a.name, b.identifier) == 0)) {
+                    (BlendSockNameIs(a, b.identifier) || BlendDnaCStrEq(a.name, b.identifier))) {
                 return true;
             }
             return false;
@@ -1013,10 +1018,10 @@ struct BlendNodeGraph {
                 if (sock.identifier[0] == '\0') {
                     return true; // legacy MixRGB: identifier often empty
                 }
-                if (std::strcmp(sock.identifier, sock.name) == 0) {
+                if (BlendDnaCStrEq(sock.identifier, sock.name)) {
                     return true;
                 }
-                return std::strstr(sock.identifier, colorTag) != nullptr;
+                return BlendDnaCStrContains(sock.identifier, colorTag);
             };
             BlendPtrVisit socks;
             for (std::shared_ptr<ElemBase> cur = n->inputs.first; cur && socks.enter(cur.get());) {
@@ -1031,7 +1036,7 @@ struct BlendNodeGraph {
                            (BlendSockNameIs(*sock, "B") && mixIdentOk(*sock, "Color"))) {
                     sockB = sock;
                 } else if (BlendSockNameIsAny(*sock, { "Fac", "Factor" }) &&
-                           (sock->identifier[0] == '\0' || std::strstr(sock->identifier, "Vector") == nullptr)) {
+                           (sock->identifier[0] == '\0' || !BlendDnaCStrContains(sock->identifier, "Vector"))) {
                     sockFac = sock;
                 }
                 cur = sock->next;
@@ -1395,10 +1400,10 @@ void BlendResolveTexImageUvName(const BlendNodeGraph &g, const Assimp::Blender::
                 }
                 const bool passthroughVec =
                         (src->idname[0] != '\0' &&
-                                (std::strcmp(src->idname, "NodeReroute") == 0 ||
-                                        std::strcmp(src->idname, "ShaderNodeMapping") == 0 ||
-                                        std::strcmp(src->idname, "ShaderNodeVectorMath") == 0 ||
-                                        std::strcmp(src->idname, "ShaderNodeVectorTransform") == 0));
+                                (BlendDnaCStrEq(src->idname, "NodeReroute") ||
+                                        BlendDnaCStrEq(src->idname, "ShaderNodeMapping") ||
+                                        BlendDnaCStrEq(src->idname, "ShaderNodeVectorMath") ||
+                                        BlendDnaCStrEq(src->idname, "ShaderNodeVectorTransform")));
                 if (!passthroughVec) {
                     break;
                 }
@@ -1409,12 +1414,12 @@ void BlendResolveTexImageUvName(const BlendNodeGraph &g, const Assimp::Blender::
                     if (is == nullptr) {
                         break;
                     }
-                    if (std::strcmp(src->idname, "ShaderNodeMapping") == 0 &&
+                    if (BlendDnaCStrEq(src->idname, "ShaderNodeMapping") &&
                             !BlendSockNameIsAny(*is, { "Vector", "Vector2" })) {
                         ic = is->next;
                         continue;
                     }
-                    if (std::strcmp(src->idname, "ShaderNodeVectorMath") == 0 &&
+                    if (BlendDnaCStrEq(src->idname, "ShaderNodeVectorMath") &&
                             !BlendSockNameIsAny(*is, { "Vector", "Vector2", "A" })) {
                         ic = is->next;
                         continue;
@@ -2502,7 +2507,7 @@ void BlenderImporter::BuildDefaultMaterial(Blender::ConversionData &conv_data) {
 
             if (index == static_cast<unsigned int>(-1)) {
                 std::shared_ptr<Material> p(new Material());
-                const size_t len = ::strlen(AI_DEFAULT_MATERIAL_NAME);
+                const size_t len = sizeof(AI_DEFAULT_MATERIAL_NAME) - 1;
                 ai_assert(len < sizeof(p->id.name) - 2);
                 memcpy(p->id.name + 2, AI_DEFAULT_MATERIAL_NAME, len);
 
@@ -2643,12 +2648,13 @@ void BlenderImporter::BuildMaterials(ConversionData &conv_data) {
         conv_data.materials->push_back(mout);
 
         // set material name
-        aiString name = aiString(mat->id.name + 2); // skip over the name prefix 'MA'
+        aiString name;
+        name.Set(mat->id.name + 2, MaxNameLen - 2); // skip over the name prefix 'MA'
         mout->AddProperty(&name, AI_MATKEY_NAME);
 
         // Assimp DefaultMaterial policy (ScenePreprocessor): name + diffuse 0.6 only.
         // Do not invent $mat.blend.* / Ka / Ks / procedural $tex.file for this placeholder.
-        if (std::strcmp(mat->id.name + 2, AI_DEFAULT_MATERIAL_NAME) == 0) {
+        if (BlendCStrEq(mat->id.name + 2, AI_DEFAULT_MATERIAL_NAME, MaxNameLen - 2)) {
             aiColor3D clr(0.6f, 0.6f, 0.6f);
             mout->AddProperty(&clr, 1, AI_MATKEY_COLOR_DIFFUSE);
             continue;
@@ -2852,7 +2858,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
 
         // all sub-meshes created from this mesh are named equally. this allows
         // curious users to recover the original adjacency.
-        out->mName = aiString(mesh->id.name + 2);
+        out->mName.Set(mesh->id.name + 2, MaxNameLen - 2);
         // skip over the name prefix 'ME'
 
         // resolve the material reference and add this material to the set of
@@ -3274,7 +3280,7 @@ static void BlendEmitCameraFilmNodeMetadata(aiNode *node, const Assimp::Blender:
 // ------------------------------------------------------------------------------------------------
 aiCamera *BlenderImporter::ConvertCamera(const Scene & /*in*/, const Object *obj, const Camera *cam, ConversionData & /*conv_data*/) {
     std::unique_ptr<aiCamera> out(new aiCamera());
-    out->mName = obj->id.name + 2;
+    out->mName.Set(obj->id.name + 2, MaxNameLen - 2);
     out->mPosition = aiVector3D(0.f, 0.f, 0.f);
     out->mUp = aiVector3D(0.f, 1.f, 0.f);
     out->mLookAt = aiVector3D(0.f, 0.f, -1.f);
@@ -3294,7 +3300,7 @@ aiCamera *BlenderImporter::ConvertCamera(const Scene & /*in*/, const Object *obj
 // ------------------------------------------------------------------------------------------------
 aiLight *BlenderImporter::ConvertLight(const Scene & /*in*/, const Object *obj, const Lamp *lamp, ConversionData & /*conv_data*/) {
     std::unique_ptr<aiLight> out(new aiLight());
-    out->mName = obj->id.name + 2;
+    out->mName.Set(obj->id.name + 2, MaxNameLen - 2);
 
     switch (lamp->type) {
     case Lamp::Type_Local:
@@ -3553,7 +3559,7 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
         ++it;
     }
 
-    std::unique_ptr<aiNode> node(new aiNode(obj->id.name + 2)); // skip over the name prefix 'OB'
+    std::unique_ptr<aiNode> node(new aiNode(BlendBoundedString(obj->id.name + 2, MaxNameLen - 2))); // skip over the name prefix 'OB'
     if (obj->adt) {
         conv_data.trs_anim_objects.push_back(obj);
     }

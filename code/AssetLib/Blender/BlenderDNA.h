@@ -53,6 +53,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <map>
 #include <cstring>
 #include <memory>
+#include <string>
 
 // enable verbose log output. really verbose, so be careful.
 #ifdef ASSIMP_BUILD_DEBUG
@@ -120,17 +121,172 @@ struct ElemBase {
     const char *converted_hull;
 };
 
+inline bool BlendCStrEq(const char *s, const char *lit, size_t maxLen = 1024);
+
 inline bool BlendElemConvertedHullIs(const ElemBase &e, const char *need) {
     if (need == nullptr) {
         return false;
     }
     const char *have = e.converted_hull != nullptr ? e.converted_hull : e.dna_type;
-    return have != nullptr && std::strcmp(have, need) == 0;
+    return BlendCStrEq(have, need);
 }
 
 inline void BlendElemBindConvertedHull(ElemBase &e, const char *fileSdnaName, const char *allocatedHullName) {
     e.dna_type = fileSdnaName;
     e.converted_hull = allocatedHullName != nullptr ? allocatedHullName : fileSdnaName;
+}
+
+/** Bound for SDNA type names and DNA char arrays used as C strings. */
+static const size_t kBlendDnaCStringMax = 1024;
+
+inline size_t BlendStrnlen(const char *s, size_t maxLen) {
+    size_t n = 0;
+    if (s == nullptr) {
+        return 0;
+    }
+    while (n < maxLen && s[n] != '\0') {
+        ++n;
+    }
+    return n;
+}
+
+inline bool BlendCStrEq(const char *s, const char *lit, size_t maxLen) {
+    if (s == nullptr || lit == nullptr || maxLen == 0) {
+        return false;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return false;
+    }
+    const size_t m = BlendStrnlen(lit, maxLen);
+    if (m == maxLen || n != m) {
+        return false;
+    }
+    return std::memcmp(s, lit, n) == 0;
+}
+
+inline bool BlendCStrEndsWith(const char *s, const char *suffix, size_t maxLen = kBlendDnaCStringMax) {
+    if (s == nullptr || suffix == nullptr || maxLen == 0) {
+        return false;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return false;
+    }
+    const size_t m = BlendStrnlen(suffix, maxLen);
+    if (m == 0 || m == maxLen || n < m) {
+        return false;
+    }
+    return std::memcmp(s + (n - m), suffix, m) == 0;
+}
+
+inline void BlendCopyCStr(char *out, size_t outSize, const char *src, size_t srcMax) {
+    if (out == nullptr || outSize == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (src == nullptr || srcMax == 0) {
+        return;
+    }
+    const size_t cap = (srcMax < outSize) ? srcMax : outSize;
+    const size_t n = BlendStrnlen(src, cap - 1);
+    if (n > 0) {
+        std::memcpy(out, src, n);
+    }
+    out[n] = '\0';
+}
+
+template <size_t N>
+inline void BlendCopyCStr(char *out, size_t outSize, const char (&src)[N]) {
+    BlendCopyCStr(out, outSize, src, N);
+}
+
+template <size_t M>
+inline bool BlendDnaCStrEq(const char (&s)[M], const char *lit) {
+    return BlendCStrEq(s, lit, M);
+}
+
+
+inline bool BlendCStrStartsWith(const char *s, const char *prefix, size_t maxLen) {
+    if (s == nullptr || prefix == nullptr || maxLen == 0) {
+        return false;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return false;
+    }
+    const size_t m = BlendStrnlen(prefix, maxLen);
+    if (m == 0 || m == maxLen || n < m) {
+        return false;
+    }
+    return std::memcmp(s, prefix, m) == 0;
+}
+
+template <size_t M>
+inline bool BlendDnaCStrStartsWith(const char (&s)[M], const char *prefix) {
+    return BlendCStrStartsWith(s, prefix, M);
+}
+
+inline bool BlendCStrContains(const char *s, const char *needle, size_t maxLen) {
+    if (s == nullptr || needle == nullptr || maxLen == 0) {
+        return false;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return false;
+    }
+    const size_t m = BlendStrnlen(needle, maxLen);
+    if (m == 0 || m == maxLen || m > n) {
+        return false;
+    }
+    for (size_t i = 0; i + m <= n; ++i) {
+        if (std::memcmp(s + i, needle, m) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+template <size_t M>
+inline bool BlendDnaCStrContains(const char (&s)[M], const char *needle) {
+    return BlendCStrContains(s, needle, M);
+}
+
+inline const char *BlendCStrRchr(const char *s, char ch, size_t maxLen) {
+    if (s == nullptr || maxLen == 0) {
+        return nullptr;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return nullptr;
+    }
+    for (size_t i = n; i > 0; --i) {
+        if (s[i - 1] == ch) {
+            return s + (i - 1);
+        }
+    }
+    return nullptr;
+}
+
+template <size_t M>
+inline const char *BlendDnaCStrRchr(const char (&s)[M], char ch) {
+    return BlendCStrRchr(s, ch, M);
+}
+
+inline std::string BlendBoundedString(const char *s, size_t maxLen) {
+    if (s == nullptr || maxLen == 0) {
+        return {};
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return {};
+    }
+    return std::string(s, n);
+}
+
+template <size_t M>
+inline std::string BlendBoundedString(const char (&s)[M]) {
+    return BlendBoundedString(s, M);
 }
 
 std::shared_ptr<ElemBase> BlendDnaListNext(const ElemBase &e);

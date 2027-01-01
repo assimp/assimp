@@ -102,6 +102,9 @@ void DNAParser::Parse() {
     std::vector<std::string> names(static_cast<size_t>(nameCount));
     for (std::string &s : names) {
         while (char c = stream.GetI1()) {
+            if (s.size() >= kBlendDnaCStringMax) {
+                throw DeadlyImportError("BlenderDNA: NAME string exceeds C-string bound");
+            }
             s += c;
         }
     }
@@ -119,6 +122,9 @@ void DNAParser::Parse() {
     std::vector<Type> types(static_cast<size_t>(typeCount));
     for (Type &s : types) {
         while (char c = stream.GetI1()) {
+            if (s.name.size() >= kBlendDnaCStringMax) {
+                throw DeadlyImportError("BlenderDNA: TYPE string exceeds C-string bound");
+            }
             s.name += c;
         }
     }
@@ -151,6 +157,9 @@ void DNAParser::Parse() {
         uint16_t n = stream.GetI2();
         if (n >= types.size()) {
             throw DeadlyImportError("BlenderDNA: Invalid type index in structure name", n, " (there are only ", types.size(), " entries)");
+        }
+        if (dna.indices.find(types[n].name) != dna.indices.end()) {
+            throw DeadlyImportError("BlenderDNA: duplicate structure name `", types[n].name, "`");
         }
 
         // maintain separate indexes

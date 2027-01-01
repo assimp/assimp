@@ -53,7 +53,7 @@ const FCurve *BlendCastFCurve(const ElemBase *e) {
     if (e == nullptr) {
         return nullptr;
     }
-    if (e->dna_type != nullptr && std::strcmp(e->dna_type, "FCurve") != 0) {
+    if (e->dna_type != nullptr && !BlendCStrEq(e->dna_type, "FCurve")) {
         return nullptr;
     }
     return static_cast<const FCurve *>(e);
@@ -333,7 +333,7 @@ aiNodeAnim *BlendBuildObjectNodeAnim(const Object &obj, const bAction &act, cons
     }
 
     std::unique_ptr<aiNodeAnim> nd(new aiNodeAnim());
-    nd->mNodeName.Set(obj.id.name + 2);
+    nd->mNodeName.Set(obj.id.name + 2, MaxNameLen - 2);
     nd->mNumPositionKeys = nd->mNumRotationKeys = nd->mNumScalingKeys = static_cast<unsigned int>(times.size());
     nd->mPositionKeys = new aiVectorKey[nd->mNumPositionKeys];
     nd->mRotationKeys = new aiQuatKey[nd->mNumRotationKeys];
@@ -436,7 +436,7 @@ void BlendPushObjectActionAnim(std::vector<aiAnimation *> &anims, const Object &
         return;
     }
     aiAnimation *anim = new aiAnimation();
-    anim->mName.Set(act.id.name[0] ? act.id.name + 2 : (obj.id.name + 2));
+    anim->mName.Set(act.id.name[0] ? act.id.name + 2 : (obj.id.name + 2), MaxNameLen - 2);
     anim->mTicksPerSecond = 24.0;
     anim->mNumChannels = 1;
     anim->mChannels = new aiNodeAnim *[1];
@@ -548,7 +548,7 @@ const Bone *BlendCastBone(const ElemBase *e) {
     if (e == nullptr) {
         return nullptr;
     }
-    if (e->dna_type != nullptr && std::strcmp(e->dna_type, "Bone") != 0) {
+    if (e->dna_type != nullptr && !BlendCStrEq(e->dna_type, "Bone")) {
         return nullptr;
     }
     return static_cast<const Bone *>(e);
@@ -562,7 +562,7 @@ bool BlendArmatureBoneRestLocal(const bArmature &arm, const std::string &boneNam
         if (b == nullptr || !bonesSeen.enter(b)) {
             return false;
         }
-        if (boneName == (b->name[0] ? b->name : "")) {
+        if (boneName == (b->name[0] ? BlendBoundedString(b->name) : std::string())) {
             found = b;
             parent = p;
             return true;
@@ -685,11 +685,11 @@ aiNodeAnim *BlendBuildPoseBoneNodeAnim(const std::string &nodeName, const float 
 
 void BlendPushArmatureActionAnim(std::vector<aiAnimation *> &anims, const Object &obj, const bAction &act,
         ConversionData &conv_data, const NlaStrip *strip) {
-    if (!obj.data || (obj.data->dna_type != nullptr && std::strcmp(obj.data->dna_type, "bArmature") != 0)) {
+    if (!obj.data || (obj.data->dna_type != nullptr && !BlendCStrEq(obj.data->dna_type, "bArmature"))) {
         return;
     }
     const bArmature *arm = static_cast<const bArmature *>(obj.data.get());
-    const std::string armName = obj.id.name + 2;
+    const std::string armName = BlendBoundedString(obj.id.name + 2, MaxNameLen - 2);
     const auto nameIt = conv_data.armatureBoneNodeNames.find(armName);
     if (nameIt == conv_data.armatureBoneNodeNames.end() || nameIt->second.empty()) {
         return;
@@ -764,7 +764,11 @@ void BlendPushArmatureActionAnim(std::vector<aiAnimation *> &anims, const Object
     }
 
     aiAnimation *anim = new aiAnimation();
-    anim->mName.Set(act.id.name[0] ? act.id.name + 2 : armName.c_str());
+    if (act.id.name[0]) {
+        anim->mName.Set(act.id.name + 2, MaxNameLen - 2);
+    } else {
+        anim->mName.Set(armName);
+    }
     anim->mTicksPerSecond = 24.0;
     anim->mDuration = tmax;
     anim->mNumChannels = static_cast<unsigned int>(channels.size());
@@ -789,7 +793,7 @@ void BlendForEachObjectAction(const Object &obj,
     BlendPtrVisit tracks;
     for (std::shared_ptr<ElemBase> tcur = obj.adt->nla_tracks.first; tcur && tracks.enter(tcur.get());) {
         const NlaTrack *track = nullptr;
-        if (tcur->dna_type == nullptr || std::strcmp(tcur->dna_type, "NlaTrack") == 0) {
+        if (tcur->dna_type == nullptr || BlendCStrEq(tcur->dna_type, "NlaTrack")) {
             track = static_cast<const NlaTrack *>(tcur.get());
         }
         if (track == nullptr) {
@@ -798,7 +802,7 @@ void BlendForEachObjectAction(const Object &obj,
         BlendPtrVisit strips;
         for (std::shared_ptr<ElemBase> scur = track->strips.first; scur && strips.enter(scur.get());) {
             const NlaStrip *strip = nullptr;
-            if (scur->dna_type == nullptr || std::strcmp(scur->dna_type, "NlaStrip") == 0) {
+            if (scur->dna_type == nullptr || BlendCStrEq(scur->dna_type, "NlaStrip")) {
                 strip = static_cast<const NlaStrip *>(scur.get());
             }
             if (strip == nullptr) {
@@ -817,7 +821,7 @@ std::vector<std::string> BlendCollectVGroupNames(const Object &obj, const Mesh &
         BlendPtrVisit groups;
         for (std::shared_ptr<ElemBase> cur = lb.first; cur && groups.enter(cur.get());) {
             const bDeformGroup *dg = nullptr;
-            if (cur->dna_type == nullptr || std::strcmp(cur->dna_type, "bDeformGroup") == 0) {
+            if (cur->dna_type == nullptr || BlendCStrEq(cur->dna_type, "bDeformGroup")) {
                 dg = static_cast<const bDeformGroup *>(cur.get());
             }
             if (dg == nullptr) {
@@ -841,12 +845,12 @@ const ArmatureModifierData *BlendFindArmatureModifier(const Object &obj) {
             node && mods.enter(node.get());
             node = BlendDnaListNext(*node)) {
         const char *hull = node->converted_hull != nullptr ? node->converted_hull : node->dna_type;
-        if (hull != nullptr && std::strcmp(hull, "ArmatureModifierData") == 0) {
+        if (hull != nullptr && BlendCStrEq(hull, "ArmatureModifierData")) {
             return static_cast<const ArmatureModifierData *>(node.get());
         }
         const ModifierData *header = BlendModifierHeader(*node);
         if (header != nullptr && header->type == ModifierData::eModifierType_Armature &&
-                hull != nullptr && std::strcmp(hull, "GenericModifierData") == 0) {
+                hull != nullptr && BlendCStrEq(hull, "GenericModifierData")) {
             // Header-only: cannot resolve Object* - skip (no invent).
             continue;
         }
@@ -858,7 +862,7 @@ static const bPoseChannel *BlendCastPoseChannel(const ElemBase *e) {
     if (e == nullptr) {
         return nullptr;
     }
-    if (e->dna_type != nullptr && std::strcmp(e->dna_type, "bPoseChannel") != 0) {
+    if (e->dna_type != nullptr && !BlendCStrEq(e->dna_type, "bPoseChannel")) {
         return nullptr;
     }
     return static_cast<const bPoseChannel *>(e);
@@ -910,14 +914,18 @@ static bool BlendArmatureDeformIsAssimpLinearBlend(const ArmatureModifierData *a
 
 bool BlendParseShapeKeyValuePath(const std::string &path, std::string &keyName) {
     // data.shape_keys.key_blocks["Name"].value  OR  key_blocks["Name"].value
-    const char *markers[] = { "key_blocks[\"", "key_blocks['" };
-    for (const char *m : markers) {
+    static const char kDq[] = "key_blocks[\"";
+    static const char kSq[] = "key_blocks['";
+    const char *markers[] = { kDq, kSq };
+    const size_t markerLens[] = { sizeof(kDq) - 1, sizeof(kSq) - 1 };
+    for (size_t mi = 0; mi < 2; ++mi) {
+        const char *m = markers[mi];
         const size_t pos = path.find(m);
         if (pos == std::string::npos) {
             continue;
         }
-        const size_t start = pos + std::strlen(m);
-        const char endCh = (m[std::strlen(m) - 1] == '"') ? '"' : '\'';
+        const size_t start = pos + markerLens[mi];
+        const char endCh = (m[markerLens[mi] - 1] == '"') ? '"' : '\'';
         const size_t end = path.find(endCh, start);
         if (end == std::string::npos) {
             continue;
@@ -980,7 +988,7 @@ void Assimp::Blender::BlendConvertShapeKeyAnimations(std::vector<aiAnimation *> 
             grab(adt->action);
             BlendPtrVisit tracks;
             for (std::shared_ptr<ElemBase> tcur = adt->nla_tracks.first; tcur && tracks.enter(tcur.get());) {
-                const NlaTrack *track = (tcur->dna_type == nullptr || std::strcmp(tcur->dna_type, "NlaTrack") == 0) ?
+                const NlaTrack *track = (tcur->dna_type == nullptr || BlendCStrEq(tcur->dna_type, "NlaTrack")) ?
                                                 static_cast<const NlaTrack *>(tcur.get()) :
                                                 nullptr;
                 if (track == nullptr) {
@@ -988,7 +996,7 @@ void Assimp::Blender::BlendConvertShapeKeyAnimations(std::vector<aiAnimation *> 
                 }
                 BlendPtrVisit strips;
                 for (std::shared_ptr<ElemBase> scur = track->strips.first; scur && strips.enter(scur.get());) {
-                    const NlaStrip *strip = (scur->dna_type == nullptr || std::strcmp(scur->dna_type, "NlaStrip") == 0) ?
+                    const NlaStrip *strip = (scur->dna_type == nullptr || BlendCStrEq(scur->dna_type, "NlaStrip")) ?
                                                     static_cast<const NlaStrip *>(scur.get()) :
                                                     nullptr;
                     if (strip == nullptr) {
@@ -1079,7 +1087,7 @@ void Assimp::Blender::BlendAttachMeshBones(aiMesh *out, const Object &obj, const
     }
     const Object *armObj = amd->object;
     if (armObj == nullptr || !armObj->data ||
-            (armObj->data->dna_type != nullptr && std::strcmp(armObj->data->dna_type, "bArmature") != 0)) {
+            (armObj->data->dna_type != nullptr && !BlendCStrEq(armObj->data->dna_type, "bArmature"))) {
         return;
     }
     if (!BlendArmatureDeformIsAssimpLinearBlend(amd, armObj)) {
@@ -1098,7 +1106,7 @@ void Assimp::Blender::BlendAttachMeshBones(aiMesh *out, const Object &obj, const
         if (b == nullptr || !bonesSeen.enter(b)) {
             return;
         }
-        bones[b->name] = b;
+        bones[BlendBoundedString(b->name)] = b;
         BlendPtrVisit kids;
         for (std::shared_ptr<ElemBase> cur = b->childbase.first; cur && kids.enter(cur.get());) {
             const Bone *ch = BlendCastBone(cur.get());
@@ -1148,7 +1156,7 @@ void Assimp::Blender::BlendAttachMeshBones(aiMesh *out, const Object &obj, const
         }
         aiBone *bone = new aiBone();
         // Same name BlendEmitBoneNodeTree writes, even if the mesh is converted first.
-        const std::string armName = armObj->id.name + 2;
+        const std::string armName = BlendBoundedString(armObj->id.name + 2, MaxNameLen - 2);
         bone->mName.Set(BlendArmatureBoneNodeName(armName, vgroups[gi]));
         bone->mNumWeights = static_cast<unsigned int>(weights[gi].size());
         bone->mWeights = new aiVertexWeight[bone->mNumWeights];
@@ -1177,7 +1185,7 @@ void Assimp::Blender::BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj,
     BlendPtrVisit blocksVisit;
     for (std::shared_ptr<ElemBase> cur = key.block.first; cur && blocksVisit.enter(cur.get());) {
         const KeyBlock *kb = nullptr;
-        if (cur->dna_type == nullptr || std::strcmp(cur->dna_type, "KeyBlock") == 0) {
+        if (cur->dna_type == nullptr || BlendCStrEq(cur->dna_type, "KeyBlock")) {
             kb = static_cast<const KeyBlock *>(cur.get());
         }
         if (kb == nullptr) {
@@ -1202,7 +1210,7 @@ void Assimp::Blender::BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj,
         if (am == nullptr) {
             continue;
         }
-        am->mName.Set(kb->name);
+        am->mName.Set(kb->name, sizeof(kb->name));
         am->mWeight = kb->curval;
         // Blender shape keys are relative offsets from basis.
         out->mMethod = aiMorphingMethod_MORPH_RELATIVE;
@@ -1215,7 +1223,7 @@ void Assimp::Blender::BlendAttachShapeKeyTargets(aiMesh *out, const Object *obj,
             am->mVertices[vi] = aiVector3D(kb->co[o], kb->co[o + 1], kb->co[o + 2]);
         }
         targets.push_back(am);
-        names.emplace_back(kb->name);
+        names.emplace_back(BlendBoundedString(kb->name));
     }
     if (targets.empty()) {
         return;

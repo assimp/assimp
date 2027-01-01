@@ -48,6 +48,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "BlenderCustomData.h"
 #include "BlenderDNA.h"
 #include "BlenderSceneGen.h"
+#include <vector>
 
 namespace Assimp {
 namespace Blender {
@@ -890,7 +891,7 @@ void Structure::Convert<bNode>(
         db.reader->SetCurrentPos(old);
 
         const bool isUvMapNode =
-                (dest.idname[0] != '\0' && std::strcmp(dest.idname, "ShaderNodeUVMap") == 0) ||
+                (dest.idname[0] != '\0' && BlendDnaCStrEq(dest.idname, "ShaderNodeUVMap")) ||
                 dest.type == 311; // SH_NODE_UVMAP
         if (ptrval.val && isUvMapNode) {
             const FileBlockHead *block = LocateFileBlockForAddress(ptrval, db);
@@ -1725,18 +1726,14 @@ bool BlendHullIsModifier(const char *hull) {
     if (hull == nullptr) {
         return false;
     }
-    if (std::strcmp(hull, "ModifierData") == 0 || std::strcmp(hull, "GenericModifierData") == 0) {
+    if (BlendCStrEq(hull, "ModifierData") || BlendCStrEq(hull, "GenericModifierData")) {
         return true;
     }
-    const size_t n = std::strlen(hull);
-    static const char kSuffix[] = "ModifierData";
-    const size_t m = sizeof(kSuffix) - 1;
-    return n >= m && std::strcmp(hull + (n - m), kSuffix) == 0;
+    return BlendCStrEndsWith(hull, "ModifierData");
 }
 
-const char *BlendListTypeName(const ElemBase &e, const char *fallback) {
-    const char *hull = BlendElemHullName(e);
-    return hull != nullptr ? hull : fallback;
+const char *BlendListTypeName(const ElemBase &e, const char * /*fallback*/) {
+    return BlendElemHullName(e);
 }
 
 std::shared_ptr<ElemBase> BlendDnaListNextNamed(const ElemBase &e, const char *fallback) {
@@ -1744,58 +1741,58 @@ std::shared_ptr<ElemBase> BlendDnaListNextNamed(const ElemBase &e, const char *f
     if (hull == nullptr) {
         return {};
     }
-    if (std::strcmp(hull, "ModifierData") == 0) {
+    if (BlendCStrEq(hull, "ModifierData")) {
         return static_cast<const ModifierData &>(e).next;
     }
     if (BlendHullIsModifier(hull)) {
         return static_cast<const SharedModifierData &>(e).modifier.next;
     }
-    if (std::strcmp(hull, "ImagePackedFile") == 0) {
+    if (BlendCStrEq(hull, "ImagePackedFile")) {
         return static_cast<const ImagePackedFile &>(e).next;
     }
-    if (std::strcmp(hull, "GroupObject") == 0) {
+    if (BlendCStrEq(hull, "GroupObject")) {
         return static_cast<const GroupObject &>(e).next;
     }
-    if (std::strcmp(hull, "CollectionObject") == 0) {
+    if (BlendCStrEq(hull, "CollectionObject")) {
         return static_cast<const CollectionObject &>(e).next;
     }
-    if (std::strcmp(hull, "CollectionChild") == 0) {
+    if (BlendCStrEq(hull, "CollectionChild")) {
         return static_cast<const CollectionChild &>(e).next;
     }
-    if (std::strcmp(hull, "bNodeSocket") == 0) {
+    if (BlendCStrEq(hull, "bNodeSocket")) {
         return static_cast<const bNodeSocket &>(e).next;
     }
-    if (std::strcmp(hull, "bNode") == 0) {
+    if (BlendCStrEq(hull, "bNode")) {
         return static_cast<const bNode &>(e).next;
     }
-    if (std::strcmp(hull, "bNodeLink") == 0) {
+    if (BlendCStrEq(hull, "bNodeLink")) {
         return static_cast<const bNodeLink &>(e).next;
     }
-    if (std::strcmp(hull, "bConstraint") == 0) {
+    if (BlendCStrEq(hull, "bConstraint")) {
         return static_cast<const bConstraint &>(e).next;
     }
-    if (std::strcmp(hull, "bPoseChannel") == 0) {
+    if (BlendCStrEq(hull, "bPoseChannel")) {
         return static_cast<const bPoseChannel &>(e).next;
     }
-    if (std::strcmp(hull, "Base") == 0) {
+    if (BlendCStrEq(hull, "Base")) {
         return static_cast<const Base &>(e).next;
     }
-    if (std::strcmp(hull, "FCurve") == 0) {
+    if (BlendCStrEq(hull, "FCurve")) {
         return static_cast<const FCurve &>(e).next;
     }
-    if (std::strcmp(hull, "bDeformGroup") == 0) {
+    if (BlendCStrEq(hull, "bDeformGroup")) {
         return static_cast<const bDeformGroup &>(e).next;
     }
-    if (std::strcmp(hull, "KeyBlock") == 0) {
+    if (BlendCStrEq(hull, "KeyBlock")) {
         return static_cast<const KeyBlock &>(e).next;
     }
-    if (std::strcmp(hull, "Bone") == 0) {
+    if (BlendCStrEq(hull, "Bone")) {
         return static_cast<const Bone &>(e).next;
     }
-    if (std::strcmp(hull, "NlaStrip") == 0) {
+    if (BlendCStrEq(hull, "NlaStrip")) {
         return static_cast<const NlaStrip &>(e).next;
     }
-    if (std::strcmp(hull, "NlaTrack") == 0) {
+    if (BlendCStrEq(hull, "NlaTrack")) {
         return static_cast<const NlaTrack &>(e).next;
     }
     return {};
@@ -1806,7 +1803,7 @@ void BlendDnaListNextReset(ElemBase &e, const char *fallback) {
     if (hull == nullptr) {
         return;
     }
-    if (std::strcmp(hull, "ModifierData") == 0) {
+    if (BlendCStrEq(hull, "ModifierData")) {
         static_cast<ModifierData &>(e).next.reset();
         return;
     }
@@ -1814,37 +1811,37 @@ void BlendDnaListNextReset(ElemBase &e, const char *fallback) {
         static_cast<SharedModifierData &>(e).modifier.next.reset();
         return;
     }
-    if (std::strcmp(hull, "ImagePackedFile") == 0) {
+    if (BlendCStrEq(hull, "ImagePackedFile")) {
         static_cast<ImagePackedFile &>(e).next.reset();
-    } else if (std::strcmp(hull, "GroupObject") == 0) {
+    } else if (BlendCStrEq(hull, "GroupObject")) {
         static_cast<GroupObject &>(e).next.reset();
-    } else if (std::strcmp(hull, "CollectionObject") == 0) {
+    } else if (BlendCStrEq(hull, "CollectionObject")) {
         static_cast<CollectionObject &>(e).next.reset();
-    } else if (std::strcmp(hull, "CollectionChild") == 0) {
+    } else if (BlendCStrEq(hull, "CollectionChild")) {
         static_cast<CollectionChild &>(e).next.reset();
-    } else if (std::strcmp(hull, "bNodeSocket") == 0) {
+    } else if (BlendCStrEq(hull, "bNodeSocket")) {
         static_cast<bNodeSocket &>(e).next.reset();
-    } else if (std::strcmp(hull, "bNode") == 0) {
+    } else if (BlendCStrEq(hull, "bNode")) {
         static_cast<bNode &>(e).next.reset();
-    } else if (std::strcmp(hull, "bNodeLink") == 0) {
+    } else if (BlendCStrEq(hull, "bNodeLink")) {
         static_cast<bNodeLink &>(e).next.reset();
-    } else if (std::strcmp(hull, "bConstraint") == 0) {
+    } else if (BlendCStrEq(hull, "bConstraint")) {
         static_cast<bConstraint &>(e).next.reset();
-    } else if (std::strcmp(hull, "bPoseChannel") == 0) {
+    } else if (BlendCStrEq(hull, "bPoseChannel")) {
         static_cast<bPoseChannel &>(e).next.reset();
-    } else if (std::strcmp(hull, "Base") == 0) {
+    } else if (BlendCStrEq(hull, "Base")) {
         static_cast<Base &>(e).next.reset();
-    } else if (std::strcmp(hull, "FCurve") == 0) {
+    } else if (BlendCStrEq(hull, "FCurve")) {
         static_cast<FCurve &>(e).next.reset();
-    } else if (std::strcmp(hull, "bDeformGroup") == 0) {
+    } else if (BlendCStrEq(hull, "bDeformGroup")) {
         static_cast<bDeformGroup &>(e).next.reset();
-    } else if (std::strcmp(hull, "KeyBlock") == 0) {
+    } else if (BlendCStrEq(hull, "KeyBlock")) {
         static_cast<KeyBlock &>(e).next.reset();
-    } else if (std::strcmp(hull, "Bone") == 0) {
+    } else if (BlendCStrEq(hull, "Bone")) {
         static_cast<Bone &>(e).next.reset();
-    } else if (std::strcmp(hull, "NlaStrip") == 0) {
+    } else if (BlendCStrEq(hull, "NlaStrip")) {
         static_cast<NlaStrip &>(e).next.reset();
-    } else if (std::strcmp(hull, "NlaTrack") == 0) {
+    } else if (BlendCStrEq(hull, "NlaTrack")) {
         static_cast<NlaTrack &>(e).next.reset();
     }
 }
@@ -1860,16 +1857,13 @@ const ModifierData *BlendModifierHeader(const ElemBase &e) {
     if (hull == nullptr) {
         return nullptr;
     }
-    if (std::strcmp(hull, "ModifierData") == 0) {
+    if (BlendCStrEq(hull, "ModifierData")) {
         return static_cast<const ModifierData *>(&e);
     }
-    if (std::strcmp(hull, "GenericModifierData") == 0) {
+    if (BlendCStrEq(hull, "GenericModifierData")) {
         return &static_cast<const SharedModifierData &>(e).modifier;
     }
-    const size_t n = std::strlen(hull);
-    static const char kSuffix[] = "ModifierData";
-    const size_t m = sizeof(kSuffix) - 1;
-    if (n >= m && std::strcmp(hull + (n - m), kSuffix) == 0) {
+    if (BlendCStrEndsWith(hull, "ModifierData")) {
         return &static_cast<const SharedModifierData &>(e).modifier;
     }
     return nullptr;
@@ -1920,7 +1914,19 @@ void BlendConvertCachedObject(const FileDatabase &db, const std::shared_ptr<Elem
             usedGeneric ? "GenericModifierData" : s.name.c_str());
 }
 
+static bool BlendStructureHasListNext(const Structure &s) {
+    const Field *next = s.Get("next");
+    if (next != nullptr && (next->flags & FieldFlag_Pointer) != 0) {
+        return true;
+    }
+    // XXXModifierData wrappers keep next on the nested ModifierData header.
+    return s.Get("modifier") != nullptr;
+}
+
 void BlendConvertUnconvertedListNext(const Structure &s, ElemBase &head, const FileDatabase &db) {
+    if (!BlendStructureHasListNext(s)) {
+        return;
+    }
     BlendPtrVisit visit;
     visit.enter(&head);
     ElemBase *prev = &head;
@@ -1935,6 +1941,46 @@ void BlendConvertUnconvertedListNext(const Structure &s, ElemBase &head, const F
         }
         prev = next.get();
         next = BlendDnaListNextNamed(*next, s.name.c_str());
+    }
+}
+
+static Bone *BlendCachedBone(ElemBase *e) {
+    if (e == nullptr) {
+        return nullptr;
+    }
+    const char *hull = e->converted_hull != nullptr ? e->converted_hull : e->dna_type;
+    if (hull == nullptr || !BlendCStrEq(hull, "Bone")) {
+        return nullptr;
+    }
+    return static_cast<Bone *>(e);
+}
+
+static void BlendBreakBoneChildCycles(Bone &root, BlendPtrVisit &seen) {
+    std::vector<Bone *> stack;
+    stack.push_back(&root);
+    while (!stack.empty()) {
+        Bone *bone = stack.back();
+        stack.pop_back();
+        ElemBase *prev = nullptr;
+        std::shared_ptr<ElemBase> cur = bone->childbase.first;
+        BlendPtrVisit siblings;
+        while (cur && siblings.enter(cur.get())) {
+            Bone *child = BlendCachedBone(cur.get());
+            if (child == nullptr) {
+                break;
+            }
+            if (!seen.enter(child)) {
+                if (prev == nullptr) {
+                    bone->childbase.first.reset();
+                } else {
+                    static_cast<Bone *>(prev)->next.reset();
+                }
+                break;
+            }
+            stack.push_back(child);
+            prev = child;
+            cur = child->next;
+        }
     }
 }
 
@@ -1955,6 +2001,14 @@ void BlendBreakCachedListCycles(FileDatabase &db) {
             prev = next.get();
             next = BlendDnaListNext(*next);
         }
+    });
+    BlendPtrVisit bonesSeen;
+    db.forEachCached([&](const std::shared_ptr<ElemBase> &cached) {
+        Bone *bone = BlendCachedBone(cached.get());
+        if (bone == nullptr || !bonesSeen.enter(bone)) {
+            return;
+        }
+        BlendBreakBoneChildCycles(*bone, bonesSeen);
     });
 }
 

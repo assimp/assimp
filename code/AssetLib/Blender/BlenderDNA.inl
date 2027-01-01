@@ -393,9 +393,19 @@ bool Structure::ReadFieldPtrVector(vector<TOUT<T>>&out, const char* name, const 
 			// FIXME: basically, this could cause problems with 64 bit pointers on 32 bit systems.
 			// I really ought to improve StreamReader to work with 64 bit indices exclusively.
 
-			const Structure *sPtr = db.dna.Get(f->type);
-			if (sPtr == nullptr || f->type == "void") {
+			const Structure *sPtr = nullptr;
+			if (f->type == "void") {
 				sPtr = &db.dna[block->dna_index];
+			} else {
+				sPtr = db.dna.Get(f->type);
+				if (sPtr == nullptr) {
+					db.reader->SetCurrentPos(old);
+					return false;
+				}
+				if (sPtr != &db.dna[block->dna_index]) {
+					db.reader->SetCurrentPos(old);
+					return false;
+				}
 			}
 			const Structure &s = *sPtr;
 			size_t n = block->num;
@@ -437,17 +447,23 @@ bool Structure::ResolvePointer(TOUT<T>& out, const Pointer & ptrval, const FileD
     // Target type from the block header (SDNA index written with the DATA).
     const Structure& ss = db.dna[block->dna_index];
 
-    // Pre-2.5 DNA often types geometry pointers as void* (e.g. Mesh::*mface,
-    // Mesh::*tface). `void` is a TYPE name only - not a STRC - so dna["void"]
-    // would throw. Resolve like Blender: use the pointee's block SDNA type.
-    const Structure *declared = db.dna.Get(f.type);
-    if (declared == nullptr || f.type == "void") {
+    // void* is a TYPE name only, not a STRC. The block SDNA is the authored
+    // pointee type. A missing named type is unresolved - do not substitute
+    // the block type.
+    const Structure *declared = nullptr;
+    if (f.type == "void") {
         declared = &ss;
+    } else {
+        declared = db.dna.Get(f.type);
+        if (declared == nullptr) {
+            throw Error("BlendDNA: field type `", f.type, "` is not a DNA structure");
+        }
     }
     const Structure &s = *declared;
 
-    // also check if it matches the type which we expect.
-    if (ss != s) {
+    // Match the file block to the declared structure itself. Name-only
+    // comparison accepts two different STRC entries that share a fuzzed name.
+    if (declared != &ss) {
         throw Error("Expected target to be of type `",s.name,
             "` but seemingly it is a `",ss.name,"` instead"
             );
@@ -502,7 +518,6 @@ bool Structure::ResolvePointer(TOUT<T>& out, const Pointer & ptrval, const FileD
         for (size_t i = 0; i < num; ++i, ++o) {
             s.Convert(*o, db);
             BlendElemBindConvertedHull(static_cast<ElemBase &>(*o), s.name.c_str(), s.name.c_str());
-            BlendConvertUnconvertedListNext(s, static_cast<ElemBase &>(*o), db);
         }
 
         db.reader->SetCurrentPos(pold);

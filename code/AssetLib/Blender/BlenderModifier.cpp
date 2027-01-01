@@ -95,7 +95,7 @@ void BlenderModifierShowcase::ApplyModifiers(aiNode &out, ConversionData &conv_d
         }
 
         const char *hull = node->converted_hull != nullptr ? node->converted_hull : node->dna_type;
-        if (hull == nullptr || std::strcmp(hull, "ModifierData") != 0) {
+        if (hull == nullptr || !BlendCStrEq(hull, "ModifierData")) {
             // this is a common trait of all XXXModifierData structures in BlenderDNA
             const Field *f = s->Get("modifier");
             if (!f || f->offset != 0) {

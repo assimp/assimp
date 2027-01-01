@@ -194,7 +194,9 @@ bool AC3DImporter::LoadObjectSection(std::vector<Object> &objects) {
     aiLight *light = nullptr;
     if (!ASSIMP_strincmp(mBuffer.data, "light", 5)) {
         // This is a light source. Add it to the list
-        mLights->push_back(light = new aiLight());
+        auto newLight = std::make_unique<aiLight>();
+        light = newLight.get();
+        mLights->push_back(std::move(newLight));
 
         // Return a point light with no attenuation
         light->mType = aiLightSource_POINT;
@@ -799,7 +801,7 @@ void AC3DImporter::InternReadFile(const std::string &file, aiScene *pScene, IOSy
     std::vector<Object> rootObjects;
     rootObjects.reserve(5);
 
-    std::vector<aiLight *> lights;
+    std::vector<std::unique_ptr<aiLight>> lights;
     mLights = &lights;
 
     while (GetNextLine()) {
@@ -877,7 +879,9 @@ void AC3DImporter::InternReadFile(const std::string &file, aiScene *pScene, IOSy
     pScene->mNumLights = static_cast<unsigned int>(lights.size());
     if (!lights.empty()) {
         pScene->mLights = new aiLight *[lights.size()];
-        ::memcpy(pScene->mLights, &lights[0], lights.size() * sizeof(void *));
+        for (size_t i = 0; i < lights.size(); ++i) {
+            pScene->mLights[i] = lights[i].release();
+        }
     }
 }
 

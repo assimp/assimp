@@ -45,6 +45,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifndef AI_AC3DLOADER_H_INCLUDED
 #define AI_AC3DLOADER_H_INCLUDED
 
+#include <memory>
 #include <vector>
 
 #include <assimp/BaseImporter.h>
@@ -246,7 +247,7 @@ private:
     unsigned int mNumMeshes{0};
 
     // current list of light sources
-    std::vector<aiLight *> *mLights{};
+    std::vector<std::unique_ptr<aiLight>> *mLights{};
 
     // name counters
     unsigned int mLightsCounter{0};

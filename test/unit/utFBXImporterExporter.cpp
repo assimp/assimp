@@ -103,6 +103,19 @@ TEST_F(utFBXImporterExporter, rejectNonNumericTextureUV) {
     EXPECT_EQ(0u, scene->mMaterials[0]->GetTextureCount(aiTextureType_DIFFUSE));
 }
 
+TEST_F(utFBXImporterExporter, importEmptyEmbeddedContent) {
+    // see https://github.com/assimp/assimp/issues/6995: the buffer for an empty
+    // embedded Content was never freed (reported by the sanitizer build).
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/FBX/embedded_empty_content.fbx", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMaterials);
+    EXPECT_EQ(0u, scene->mNumTextures);
+    aiString texture;
+    ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->GetTexture(aiTextureType_DIFFUSE, 0, &texture));
+    EXPECT_STREQ("pixel.tga", texture.C_Str());
+}
+
 TEST_F(utFBXImporterExporter, importBareBoxWithoutColorsAndTextureCoords) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/FBX/box.fbx", aiProcess_ValidateDataStructure);

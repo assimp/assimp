@@ -1,5 +1,6 @@
-"""Generate an original minimal FBX 7400 fixture for integer texture UV values.
+"""Generate original minimal FBX 7400 fixtures for embedded texture tests.
 
+Covers integer texture UV values and an empty embedded Content (issue #6995).
 No data from the issue reporter's model is used. Run from any directory.
 The embedded payload is a 1x1 uncompressed 24-bit TGA pixel.
 """
@@ -36,6 +37,14 @@ def encode(entry, start):
     if children:
         result += bytes(13)
     return struct.pack('<IIIB', start + 13 + len(result), len(props), len(body), len(name)) + result
+
+
+def write(fixture, filename):
+    data = b'Kaydara FBX Binary  \0\x1a\0' + struct.pack('<I', 7400)
+    for root in fixture:
+        data += encode(root, len(data))
+    data += bytes(13)
+    Path(__file__).with_name(filename).write_bytes(data)
 
 
 def connection(source, destination, prop=None):
@@ -103,8 +112,10 @@ for variant, kind in [('integer', 'I'), ('float', 'F'), ('double', 'D'), ('inval
             node('P', [string('Scaling'), string('Vector3D'), string('Vector'), string(''),
                        scalar('D', 8), scalar('D', 9), scalar('D', 1)]),
         ]))
-    data = b'Kaydara FBX Binary  \0\x1a\0' + struct.pack('<I', 7400)
-    for root in fixture:
-        data += encode(root, len(data))
-    data += bytes(13)
-    Path(__file__).with_name(f'embedded_{variant}_uv.fbx').write_bytes(data)
+    write(fixture, f'embedded_{variant}_uv.fbx')
+
+# The Video keeps its Content element, but with zero bytes of data. Blender writes
+# this when embedding an image fails.
+fixture = copy.deepcopy(roots)
+fixture[1][2][4][2][2] = node('Content', [b'R' + struct.pack('<I', 0)])
+write(fixture, 'embedded_empty_content.fbx')

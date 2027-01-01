@@ -328,17 +328,17 @@ Video::Video(uint64_t id, const Element &element, const Document &doc, const std
                     if (targetLength == 0) {
                         DOMError("Corrupted embedded content found", &element);
                     }
-                    content = new uint8_t[targetLength];
+                    content.reset(new uint8_t[targetLength]);
                     contentLength = static_cast<uint64_t>(targetLength);
                     size_t dst_offset = 0;
                     for (uint32_t tokenIdx = 0; tokenIdx < numTokens; ++tokenIdx) {
                         const Token& dataToken = GetRequiredToken(*Content, tokenIdx);
                         size_t tokenLength = dataToken.end() - dataToken.begin() - 2; // ignore double quotes
                         const char* base64data = dataToken.begin() + 1;
-                        dst_offset += Util::DecodeBase64(base64data, tokenLength, content + dst_offset, targetLength - dst_offset);
+                        dst_offset += Util::DecodeBase64(base64data, tokenLength, content.get() + dst_offset, targetLength - dst_offset);
                     }
                     if (targetLength != dst_offset) {
-                        delete[] content;
+                        content.reset();
                         contentLength = 0;
                         DOMError("Corrupted embedded content found", &element);
                     }
@@ -355,8 +355,8 @@ Video::Video(uint64_t id, const Element &element, const Document &doc, const std
 
                 contentLength = len;
 
-                content = new uint8_t[len];
-                ::memcpy(content, data + 5, len);
+                content.reset(new uint8_t[len]);
+                ::memcpy(content.get(), data + 5, len);
             }
         } catch (const runtime_error& runtimeError) {
             //we don't need the content data for contents that has already been loaded
@@ -368,11 +368,7 @@ Video::Video(uint64_t id, const Element &element, const Document &doc, const std
     props = GetPropertyTable(doc,"Video.FbxVideo",element,sc);
 }
 
-Video::~Video() {
-    if (contentLength > 0) {
-        delete[] content;
-    }
-}
+Video::~Video() = default;
 
 } //!FBX
 } //!Assimp

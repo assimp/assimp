@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "UnitTestPCH.h"
 
 #include <assimp/postprocess.h>
+#include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
 using namespace Assimp;
@@ -95,4 +96,109 @@ TEST_F(utIFCImportExport, rejectsInvalidStepCp1252EscapeInSchema) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), 0, "ifc");
     EXPECT_EQ(nullptr, scene);
+}
+
+namespace {
+
+std::string buildWallWithOpeningIfc(const std::string &openingEntities) {
+    return "ISO-10303-21;\n"
+           "HEADER;\n"
+           "FILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');\n"
+           "FILE_NAME('wall_opening.ifc','2026-01-01T00:00:00',(''),(''),'','','');\n"
+           "FILE_SCHEMA(('IFC2X3'));\n"
+           "ENDSEC;\n"
+           "DATA;\n"
+           "#1= IFCORGANIZATION('','Test','',$,$);\n"
+           "#2= IFCAPPLICATION(#1,'1.0','Test','Test');\n"
+           "#3= IFCPERSON('','','',$,$,$,$,$);\n"
+           "#4= IFCPERSONANDORGANIZATION(#3,#1,$);\n"
+           "#5= IFCOWNERHISTORY(#4,#2,$,.ADDED.,$,$,$,0);\n"
+           "#6= IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);\n"
+           "#7= IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.);\n"
+           "#8= IFCUNITASSIGNMENT((#6,#7));\n"
+           "#9= IFCDIRECTION((1.,0.,0.));\n"
+           "#10= IFCDIRECTION((0.,0.,1.));\n"
+           "#11= IFCCARTESIANPOINT((0.,0.,0.));\n"
+           "#12= IFCAXIS2PLACEMENT3D(#11,#10,#9);\n"
+           "#13= IFCGEOMETRICREPRESENTATIONCONTEXT('Plan','Model',3,1.E-5,#12,$);\n"
+           "#14= IFCPROJECT('0000000000000000000001',#5,'Project',$,$,$,$,(#13),#8);\n"
+           "#15= IFCLOCALPLACEMENT($,#12);\n"
+           "#16= IFCSITE('0000000000000000000002',#5,'Site',$,$,#15,$,$,.ELEMENT.,$,$,$,$,$);\n"
+           "#17= IFCRELAGGREGATES('0000000000000000000003',#5,$,$,#14,(#16));\n"
+           "#20= IFCCARTESIANPOINT((0.,0.));\n"
+           "#21= IFCDIRECTION((1.,0.));\n"
+           "#22= IFCAXIS2PLACEMENT2D(#20,#21);\n"
+           "#23= IFCRECTANGLEPROFILEDEF(.AREA.,'',#22,4.,0.2);\n"
+           "#24= IFCEXTRUDEDAREASOLID(#23,#12,#10,3.);\n"
+           "#25= IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#24));\n"
+           "#26= IFCPRODUCTDEFINITIONSHAPE($,$,(#25));\n"
+           "#27= IFCWALLSTANDARDCASE('0000000000000000000004',#5,'Wall',$,$,#15,#26,$);\n"
+           "#28= IFCRELCONTAINEDINSPATIALSTRUCTURE('0000000000000000000005',#5,$,$,(#27),#16);\n" +
+           openingEntities +
+           "ENDSEC;\n"
+           "END-ISO-10303-21;\n";
+}
+
+} // namespace
+
+TEST_F(utIFCImportExport, extrudedAreaSingleFaceOpening) {
+    const std::string asset = buildWallWithOpeningIfc(
+            "#30= IFCCARTESIANPOINT((0.,0.,0.5));\n"
+            "#31= IFCCARTESIANPOINT((1.,0.,0.5));\n"
+            "#32= IFCCARTESIANPOINT((1.,0.,1.5));\n"
+            "#33= IFCCARTESIANPOINT((0.,0.,1.5));\n"
+            "#34= IFCPOLYLOOP((#30,#31,#32,#33));\n"
+            "#35= IFCFACEOUTERBOUND(#34,.T.);\n"
+            "#36= IFCFACE((#35));\n"
+            "#37= IFCCLOSEDSHELL((#36));\n"
+            "#38= IFCFACETEDBREP(#37);\n"
+            "#39= IFCSHAPEREPRESENTATION(#13,'Body','Brep',(#38));\n"
+            "#40= IFCPRODUCTDEFINITIONSHAPE($,$,(#39));\n"
+            "#41= IFCOPENINGELEMENT('0000000000000000000006',#5,'Opening',$,$,#15,#40,$);\n"
+            "#42= IFCRELVOIDSELEMENT('0000000000000000000007',#5,$,$,#27,#41);\n");
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), aiProcess_ValidateDataStructure, "ifc");
+    ASSERT_NE(nullptr, scene);
+    EXPECT_GT(scene->mNumMeshes, 0u);
+}
+
+TEST_F(utIFCImportExport, extrudedAreaZeroDepthExtrudedOpening) {
+    const std::string asset = buildWallWithOpeningIfc(
+            "#30= IFCRECTANGLEPROFILEDEF(.AREA.,'',#22,1.,0.2);\n"
+            "#31= IFCEXTRUDEDAREASOLID(#30,#12,#10,0.);\n"
+            "#32= IFCSHAPEREPRESENTATION(#13,'Body','SweptSolid',(#31));\n"
+            "#33= IFCPRODUCTDEFINITIONSHAPE($,$,(#32));\n"
+            "#34= IFCOPENINGELEMENT('0000000000000000000006',#5,'Opening',$,$,#15,#33,$);\n"
+            "#35= IFCRELVOIDSELEMENT('0000000000000000000007',#5,$,$,#27,#34);\n");
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), aiProcess_ValidateDataStructure, "ifc");
+    ASSERT_NE(nullptr, scene);
+    EXPECT_GT(scene->mNumMeshes, 0u);
+}
+
+TEST_F(utIFCImportExport, extrudedAreaOpeningWithDegenerateSecondFace) {
+    const std::string asset = buildWallWithOpeningIfc(
+            "#30= IFCCARTESIANPOINT((0.,0.,0.5));\n"
+            "#31= IFCCARTESIANPOINT((1.,0.,0.5));\n"
+            "#32= IFCCARTESIANPOINT((1.,0.,1.5));\n"
+            "#33= IFCCARTESIANPOINT((0.,0.,1.5));\n"
+            "#34= IFCPOLYLOOP((#30,#31,#32,#33));\n"
+            "#35= IFCFACEOUTERBOUND(#34,.T.);\n"
+            "#36= IFCFACE((#35));\n"
+            "#44= IFCPOLYLOOP((#30,#31));\n"
+            "#45= IFCFACEOUTERBOUND(#44,.T.);\n"
+            "#46= IFCFACE((#45));\n"
+            "#37= IFCCLOSEDSHELL((#36,#46));\n"
+            "#38= IFCFACETEDBREP(#37);\n"
+            "#39= IFCSHAPEREPRESENTATION(#13,'Body','Brep',(#38));\n"
+            "#40= IFCPRODUCTDEFINITIONSHAPE($,$,(#39));\n"
+            "#41= IFCOPENINGELEMENT('0000000000000000000006',#5,'Opening',$,$,#15,#40,$);\n"
+            "#42= IFCRELVOIDSELEMENT('0000000000000000000007',#5,$,$,#27,#41);\n");
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(asset.data(), asset.size(), aiProcess_ValidateDataStructure, "ifc");
+    ASSERT_NE(nullptr, scene);
+    EXPECT_GT(scene->mNumMeshes, 0u);
 }

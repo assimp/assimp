@@ -798,9 +798,22 @@ inline void Mesh::Decode_O3DGC(const SCompression_Open3DGC &pCompression_Open3DG
     o3dgc::SC3DMCDecoder<IndicesType> decoder;
     o3dgc::IndexedFaceSet<IndicesType> ifs;
     o3dgc::BinaryStream bstream;
-    uint8_t *decoded_data;
     size_t decoded_data_size = 0;
     Ref<Buffer> buf = pAsset_Root.buffers.Get(pCompression_Open3DGC.Buffer);
+
+    if (primitives.empty())
+        throw DeadlyImportError("GLTF: Open3DGC. Mesh has no primitives.");
+    if (!primitives[0].indices)
+        throw DeadlyImportError("GLTF: Open3DGC. Mesh primitive has no indices.");
+    if (primitives[0].attributes.position.empty() || !primitives[0].attributes.position[0])
+        throw DeadlyImportError("GLTF: Open3DGC. Mesh primitive has no position accessor.");
+
+    // The encoded region has to be inside the buffer before it is handed to the
+    // decoder, which reads exactly "Count" bytes from it.
+    if (pCompression_Open3DGC.Offset > buf->byteLength ||
+            pCompression_Open3DGC.Count > buf->byteLength - pCompression_Open3DGC.Offset) {
+        throw DeadlyImportError("GLTF: Open3DGC. Encoded region is out of the buffer range.");
+    }
 
     // Read data from buffer and place it in BinaryStream for decoder.
     // Just "Count" because always is used type equivalent to uint8_t.
@@ -812,127 +825,151 @@ inline void Mesh::Decode_O3DGC(const SCompression_Open3DGC &pCompression_Open3DG
     /****************** Get sizes of arrays and check sizes ******************/
     // Note. See "Limitations for meshes when using Open3DGC-compression".
 
+    const auto checked_add = [](size_t a, size_t b) -> size_t {
+        if (b > std::numeric_limits<size_t>::max() - a)
+            throw DeadlyImportError("GLTF: Open3DGC. Decoded data size overflow.");
+        return a + b;
+    };
+    const auto checked_mul = [](size_t a, size_t b) -> size_t {
+        if (a != 0 && b > std::numeric_limits<size_t>::max() / a)
+            throw DeadlyImportError("GLTF: Open3DGC. Decoded data size overflow.");
+        return a * b;
+    };
+
     // Indices
-    size_t size_coordindex = ifs.GetNCoordIndex() * 3; // See float attributes note.
+    size_t size_coordindex = checked_mul(static_cast<size_t>(ifs.GetNCoordIndex()), 3); // See float attributes note.
 
     if (primitives[0].indices->count != size_coordindex)
         throw DeadlyImportError("GLTF: Open3DGC. Compressed indices count (", ai_to_string(size_coordindex),
                 ") not equal to uncompressed (", ai_to_string(primitives[0].indices->count), ").");
 
-    size_coordindex *= sizeof(IndicesType);
+    size_coordindex = checked_mul(size_coordindex, sizeof(IndicesType));
     // Coordinates
-    size_t size_coord = ifs.GetNCoord(); // See float attributes note.
+    size_t size_coord = static_cast<size_t>(ifs.GetNCoord()); // See float attributes note.
 
     if (primitives[0].attributes.position[0]->count != size_coord)
         throw DeadlyImportError("GLTF: Open3DGC. Compressed positions count (", ai_to_string(size_coord),
                 ") not equal to uncompressed (", ai_to_string(primitives[0].attributes.position[0]->count), ").");
 
-    size_coord *= 3 * sizeof(float);
+    if (primitives[0].attributes.position[0]->GetElementSize() < 3 * sizeof(float))
+        throw DeadlyImportError("GLTF: Open3DGC. Position accessor has less than three components.");
+
+    size_coord = checked_mul(size_coord, 3 * sizeof(float));
     // Normals
-    size_t size_normal = ifs.GetNNormal(); // See float attributes note.
+    size_t size_normal = static_cast<size_t>(ifs.GetNNormal()); // See float attributes note.
 
-    if (primitives[0].attributes.normal[0]->count != size_normal)
-        throw DeadlyImportError("GLTF: Open3DGC. Compressed normals count (", ai_to_string(size_normal),
-                ") not equal to uncompressed (", ai_to_string(primitives[0].attributes.normal[0]->count), ").");
+    if (size_normal > 0) {
+        if (primitives[0].attributes.normal.empty() || !primitives[0].attributes.normal[0])
+            throw DeadlyImportError("GLTF: Open3DGC. Compressed normals present but the primitive has none.");
 
-    size_normal *= 3 * sizeof(float);
+        if (primitives[0].attributes.normal[0]->count != size_normal)
+            throw DeadlyImportError("GLTF: Open3DGC. Compressed normals count (", ai_to_string(size_normal),
+                    ") not equal to uncompressed (", ai_to_string(primitives[0].attributes.normal[0]->count), ").");
+
+        if (primitives[0].attributes.normal[0]->GetElementSize() < 3 * sizeof(float))
+            throw DeadlyImportError("GLTF: Open3DGC. Normal accessor has less than three components.");
+    }
+
+    size_normal = checked_mul(size_normal, 3 * sizeof(float));
+
+    // Integer attributes are never bound to an output array (see below), so
+    // decoding them would write through a null pointer.
+    if (ifs.GetNumIntAttributes() > 0)
+        throw DeadlyImportError("GLTF: Open3DGC. Int attributes are not supported.");
+
     // Additional attributes.
-    std::vector<size_t> size_floatattr;
-    std::vector<size_t> size_intattr;
+    const size_t num_floatattr = static_cast<size_t>(ifs.GetNumFloatAttributes());
 
-    size_floatattr.resize(ifs.GetNumFloatAttributes());
-    size_intattr.resize(ifs.GetNumIntAttributes());
-
-    decoded_data_size = size_coordindex + size_coord + size_normal;
-    for (size_t idx = 0, idx_end = size_floatattr.size(), idx_texcoord = 0; idx < idx_end; idx++) {
+    decoded_data_size = checked_add(checked_add(size_coordindex, size_coord), size_normal);
+    for (size_t idx = 0, idx_texcoord = 0; idx < num_floatattr; idx++) {
         // size = number_of_elements * components_per_element * size_of_component.
         // Note. But as you can see above, at first we are use this variable in meaning "count". After checking count of objects...
-        size_t tval = ifs.GetNFloatAttribute(static_cast<unsigned long>(idx));
+        size_t tval = static_cast<size_t>(ifs.GetNFloatAttribute(static_cast<unsigned long>(idx)));
 
         switch (ifs.GetFloatAttributeType(static_cast<unsigned long>(idx))) {
         case o3dgc::O3DGC_IFS_FLOAT_ATTRIBUTE_TYPE_TEXCOORD:
             // Check situation when encoded data contain texture coordinates but primitive not.
             if (idx_texcoord < primitives[0].attributes.texcoord.size()) {
-                if (primitives[0].attributes.texcoord[idx]->count != tval)
-                    throw DeadlyImportError("GLTF: Open3DGC. Compressed texture coordinates count (", ai_to_string(tval),
-                            ") not equal to uncompressed (", ai_to_string(primitives[0].attributes.texcoord[idx]->count), ").");
+                Ref<Accessor> &texcoord = primitives[0].attributes.texcoord[idx_texcoord];
+                if (!texcoord) throw DeadlyImportError("GLTF: Open3DGC. Texture coordinate accessor is missing.");
 
+                if (texcoord->count != tval)
+                    throw DeadlyImportError("GLTF: Open3DGC. Compressed texture coordinates count (", ai_to_string(tval),
+                            ") not equal to uncompressed (", ai_to_string(texcoord->count), ").");
+
+                const size_t dim = static_cast<size_t>(ifs.GetFloatAttributeDim(static_cast<unsigned long>(idx)));
+                if (checked_mul(dim, sizeof(o3dgc::Real)) > texcoord->GetElementSize())
+                    throw DeadlyImportError("GLTF: Open3DGC. Texture coordinate accessor has fewer components than the compressed stream.");
+
+                tval = checked_mul(checked_mul(tval, dim), sizeof(o3dgc::Real)); // After checking count of objects we can get size of array.
+                decoded_data_size = checked_add(decoded_data_size, tval);
                 idx_texcoord++;
             } else {
                 ifs.SetNFloatAttribute(static_cast<unsigned long>(idx), 0ul); // Disable decoding this attribute.
+                ifs.SetFloatAttributeDim(static_cast<unsigned long>(idx), 0ul);
             }
 
             break;
         default:
             throw DeadlyImportError("GLTF: Open3DGC. Unsupported type of float attribute: ", ai_to_string(ifs.GetFloatAttributeType(static_cast<unsigned long>(idx))));
         }
-
-        tval *= ifs.GetFloatAttributeDim(static_cast<unsigned long>(idx)) * sizeof(o3dgc::Real); // After checking count of objects we can get size of array.
-        size_floatattr[idx] = tval;
-        decoded_data_size += tval;
-    }
-
-    for (size_t idx = 0, idx_end = size_intattr.size(); idx < idx_end; idx++) {
-        // size = number_of_elements * components_per_element * size_of_component. See float attributes note.
-        size_t tval = ifs.GetNIntAttribute(static_cast<unsigned long>(idx));
-        switch (ifs.GetIntAttributeType(static_cast<unsigned long>(idx))) {
-        case o3dgc::O3DGC_IFS_INT_ATTRIBUTE_TYPE_UNKOWN:
-        case o3dgc::O3DGC_IFS_INT_ATTRIBUTE_TYPE_INDEX:
-        case o3dgc::O3DGC_IFS_INT_ATTRIBUTE_TYPE_JOINT_ID:
-        case o3dgc::O3DGC_IFS_INT_ATTRIBUTE_TYPE_INDEX_BUFFER_ID:
-            break;
-
-        default:
-            throw DeadlyImportError("GLTF: Open3DGC. Unsupported type of int attribute: ", ai_to_string(ifs.GetIntAttributeType(static_cast<unsigned long>(idx))));
-        }
-
-        tval *= ifs.GetIntAttributeDim(static_cast<unsigned long>(idx)) * sizeof(long); // See float attributes note.
-        size_intattr[idx] = tval;
-        decoded_data_size += tval;
     }
 
     // Create array for decoded data.
-    decoded_data = new uint8_t[decoded_data_size];
+    std::unique_ptr<uint8_t[]> decoded_data(new uint8_t[decoded_data_size]);
 
     /****************** Set right array regions for decoder ******************/
 
-    auto get_buf_offset = [](Ref<Accessor> &pAccessor) -> size_t { return pAccessor->byteOffset + pAccessor->bufferView->byteOffset; };
+    // Accessor offsets are absolute buffer offsets, but "decoded_data" starts at
+    // the encoded region. Convert one to the other and make sure that every
+    // region the decoder writes to fits in the decoded allocation.
+    // The decoder writes IndicesType values for the index array, regardless of
+    // the component type declared by the accessor.
+    auto get_buf_offset = [&](Ref<Accessor> &pAccessor, size_t minElementSize) -> size_t {
+        if (!pAccessor->bufferView)
+            throw DeadlyImportError("GLTF: Open3DGC. Accessor has no buffer view.");
+        if (pAccessor->bufferView->byteOffset > std::numeric_limits<size_t>::max() - pAccessor->byteOffset)
+            throw DeadlyImportError("GLTF: Open3DGC. Accessor offset overflow.");
+
+        const size_t offset = pAccessor->byteOffset + pAccessor->bufferView->byteOffset;
+        if (offset < pCompression_Open3DGC.Offset) throw DeadlyImportError("GLTF: Open3DGC. Accessor is outside of the encoded region.");
+
+        const size_t relative = offset - pCompression_Open3DGC.Offset;
+        const size_t elementSize = std::max<size_t>(pAccessor->GetElementSize(), minElementSize);
+        if (elementSize == 0)
+            throw DeadlyImportError("GLTF: Open3DGC. Accessor has an invalid element size.");
+        if (relative > decoded_data_size ||
+                pAccessor->count > (decoded_data_size - relative) / elementSize) {
+            throw DeadlyImportError("GLTF: Open3DGC. Accessor at offset ", ai_to_string(relative), " with count ", ai_to_string(pAccessor->count),
+                    " and element size ", ai_to_string(elementSize), " is out of the decoded data range (", ai_to_string(decoded_data_size), ").");
+        }
+        return relative;
+    };
 
     // Indices
-    ifs.SetCoordIndex((IndicesType *)(decoded_data + get_buf_offset(primitives[0].indices)));
+    ifs.SetCoordIndex((IndicesType *)(decoded_data.get() + get_buf_offset(primitives[0].indices, sizeof(IndicesType))));
     // Coordinates
-    ifs.SetCoord((o3dgc::Real *)(decoded_data + get_buf_offset(primitives[0].attributes.position[0])));
+    ifs.SetCoord((o3dgc::Real *)(decoded_data.get() + get_buf_offset(primitives[0].attributes.position[0], 0)));
     // Normals
     if (size_normal) {
-        ifs.SetNormal((o3dgc::Real *)(decoded_data + get_buf_offset(primitives[0].attributes.normal[0])));
+        ifs.SetNormal((o3dgc::Real *)(decoded_data.get() + get_buf_offset(primitives[0].attributes.normal[0], 0)));
     }
 
-    for (size_t idx = 0, idx_end = size_floatattr.size(), idx_texcoord = 0; idx < idx_end; idx++) {
+    for (size_t idx = 0, idx_end = static_cast<size_t>(ifs.GetNumFloatAttributes()), idx_texcoord = 0; idx < idx_end; idx++) {
         switch (ifs.GetFloatAttributeType(static_cast<unsigned long>(idx))) {
         case o3dgc::O3DGC_IFS_FLOAT_ATTRIBUTE_TYPE_TEXCOORD:
-            if (idx_texcoord < primitives[0].attributes.texcoord.size()) {
+            // Attributes that were disabled above have a count of zero and are
+            // not associated with an accessor.
+            if (ifs.GetNFloatAttribute(static_cast<unsigned long>(idx)) > 0 &&
+                    idx_texcoord < primitives[0].attributes.texcoord.size()) {
                 // See above about absent attributes.
-                ifs.SetFloatAttribute(static_cast<unsigned long>(idx), (o3dgc::Real *)(decoded_data + get_buf_offset(primitives[0].attributes.texcoord[idx])));
+                ifs.SetFloatAttribute(static_cast<unsigned long>(idx), (o3dgc::Real *)(decoded_data.get() + get_buf_offset(primitives[0].attributes.texcoord[idx_texcoord], 0)));
                 idx_texcoord++;
             }
 
             break;
         default:
             throw DeadlyImportError("GLTF: Open3DGC. Unsupported type of float attribute: ", ai_to_string(ifs.GetFloatAttributeType(static_cast<unsigned long>(idx))));
-        }
-    }
-
-    for (size_t idx = 0, idx_end = size_intattr.size(); idx < idx_end; idx++) {
-        switch (ifs.GetIntAttributeType(static_cast<unsigned int>(idx))) {
-        case o3dgc::O3DGC_IFS_INT_ATTRIBUTE_TYPE_UNKOWN:
-        case o3dgc::O3DGC_IFS_INT_ATTRIBUTE_TYPE_INDEX:
-        case o3dgc::O3DGC_IFS_INT_ATTRIBUTE_TYPE_JOINT_ID:
-        case o3dgc::O3DGC_IFS_INT_ATTRIBUTE_TYPE_INDEX_BUFFER_ID:
-            break;
-
-        // ifs.SetIntAttribute(idx, (long* const)(decoded_data + get_buf_offset(primitives[0].attributes.joint)));
-        default:
-            throw DeadlyImportError("GLTF: Open3DGC. Unsupported type of int attribute: ", ai_to_string(ifs.GetIntAttributeType(static_cast<unsigned long>(idx))));
         }
     }
 
@@ -944,9 +981,9 @@ inline void Mesh::Decode_O3DGC(const SCompression_Open3DGC &pCompression_Open3DG
     }
 
     // Set encoded region for "buffer".
-    buf->EncodedRegion_Mark(pCompression_Open3DGC.Offset, pCompression_Open3DGC.Count, decoded_data, decoded_data_size, id);
-    // No. Do not delete "output_data". After calling "EncodedRegion_Mark" bufferView is owner of "output_data".
-    // "delete [] output_data;"
+    buf->EncodedRegion_Mark(pCompression_Open3DGC.Offset, pCompression_Open3DGC.Count, decoded_data.get(), decoded_data_size, id);
+    // The buffer owns the decoded data now.
+    decoded_data.release();
 }
 #endif
 

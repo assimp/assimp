@@ -47,6 +47,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/commonMetaData.h>
 #include <assimp/scene.h>
 
+#include <array>
+
+#ifndef ASSIMP_BUILD_NO_EXPORT
+#include <assimp/Exporter.hpp>
+#endif
+
 using namespace Assimp;
 
 class utglTFImportExport : public AbstractImportExportBase {
@@ -120,4 +126,75 @@ TEST_F(utglTFImportExport, self_referencing_node) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/RecursiveNodes/SelfReference.gltf", aiProcess_ValidateDataStructure);
     EXPECT_EQ(nullptr, scene);
+}
+
+namespace {
+
+// The Open3DGC decoder is only compiled in when the RT-extension library is
+// available (all non-Apple platforms by default). Use the exporter, which
+// only emits the extension in that case, to skip these tests on builds
+// without the decoder instead of importing the compressed test models as if
+// they were uncompressed.
+bool hasOpen3DGCDecoder() {
+#ifdef ASSIMP_BUILD_NO_EXPORT
+    return false;
+#else
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/TwoBoxes/TwoBoxes.gltf", 0);
+    if (nullptr == scene) {
+        return false;
+    }
+
+    Assimp::Exporter exporter;
+    Assimp::ExportProperties properties;
+    properties.SetPropertyBool("extensions.Open3DGC.use", true);
+
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "gltf", 0, &properties);
+    if (nullptr == blob || nullptr == blob->data) {
+        return false;
+    }
+
+    const std::string json(static_cast<const char *>(blob->data), blob->size);
+    return json.find("Open3DGC-compression") != std::string::npos;
+#endif
+}
+
+} // namespace
+
+// Regression tests for the heap overflows described in issue #7067. Every
+// payload makes the SC3DMC decoder walk past one of its buffers; importing
+// those models must fail cleanly.
+TEST_F(utglTFImportExport, open3dgc_rejects_malformed_payloads) {
+    if (!hasOpen3DGCDecoder()) {
+        GTEST_SKIP() << "Open3DGC decompression is not enabled in this build.";
+    }
+
+    const std::array<const char *, 4> malformed = {
+        "/glTF/Open3DGC/poc_file_01.gltf",
+        "/glTF/Open3DGC/poc_file_03.gltf",
+        "/glTF/Open3DGC/poc_file_04.gltf",
+        "/glTF/Open3DGC/poc_file_05.gltf"
+    };
+
+    for (const char *model : malformed) {
+        Assimp::Importer importer;
+        const aiScene *scene = importer.ReadFile(std::string(ASSIMP_TEST_MODELS_DIR) + model, 0);
+        EXPECT_EQ(nullptr, scene) << model;
+    }
+}
+
+// poc_file_02 stores the encoded region at a non-zero offset. Accessor
+// offsets are absolute buffer offsets, while the decoded data starts at that
+// region, so they must be rebased before the decoder writes into it.
+TEST_F(utglTFImportExport, open3dgc_rebases_encoded_region_offsets) {
+    if (!hasOpen3DGCDecoder()) {
+        GTEST_SKIP() << "Open3DGC decompression is not enabled in this build.";
+    }
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/glTF/Open3DGC/poc_file_02.gltf", 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(9u, scene->mMeshes[0]->mNumVertices);
+    EXPECT_EQ(8u, scene->mMeshes[0]->mNumFaces);
 }

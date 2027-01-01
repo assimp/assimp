@@ -27,6 +27,31 @@ THE SOFTWARE.
 
 namespace o3dgc
 {
+namespace {
+    // Validate the header of an arithmetic-coded array, point the decoder at
+    // the rest of the stream and move the iterator past the block.
+    bool PrepareACBlock(const BinaryStream & bstream, unsigned long & iterator,
+                        unsigned long sizeSize, unsigned long count,
+                        unsigned long allocatedSize, unsigned long & acBufferSize,
+                        unsigned char *& buffer)
+    {
+        bstream.GetBuffer(iterator, buffer);
+        if (bstream.IsCorrupted() ||
+            iterator > bstream.GetSize() ||
+            sizeSize > bstream.GetSize() - iterator ||
+            bstream.GetSize() - iterator < 4 ||
+            count > allocatedSize)
+        {
+            return false;
+        }
+        // The arithmetic decoder reads up to three bytes past the encoded
+        // block (the encoder does not pad it), so let it use the rest of the
+        // stream as its bound instead of the block size.
+        acBufferSize = bstream.GetPaddedSize() - iterator;
+        iterator += sizeSize;
+        return true;
+    }
+} // namespace
 #ifdef DEBUG_VERBOSE
         FILE* g_fileDebugTF = NULL;
 #endif //DEBUG_VERBOSE
@@ -278,13 +303,19 @@ namespace o3dgc
     {
         bstream.ReadUInt32ASCII(iterator);
         const unsigned long size = bstream.ReadUInt32ASCII(iterator);
+        // Every element needs at least one byte.
+        if (bstream.IsCorrupted() ||
+            static_cast<size_t>(size) > static_cast<size_t>(bstream.GetSize() - iterator))
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         data.Allocate(size);
         data.Clear();
         for(unsigned long i = 0; i < size; ++i)
         {
             data.PushBack(bstream.ReadUIntASCII(iterator));
         }
-        return O3DGC_OK;
+        return bstream.IsCorrupted() ? O3DGC_ERROR_CORRUPTED_STREAM : O3DGC_OK;
     }
     O3DGCErrorCode    LoadIntData(Vector<long> & data,
                                   const BinaryStream & bstream,
@@ -292,13 +323,19 @@ namespace o3dgc
     {
         bstream.ReadUInt32ASCII(iterator);
         const unsigned long size = bstream.ReadUInt32ASCII(iterator);
+        // Every element needs at least one byte.
+        if (bstream.IsCorrupted() ||
+            static_cast<size_t>(size) > static_cast<size_t>(bstream.GetSize() - iterator))
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         data.Allocate(size);
         data.Clear();
         for(unsigned long i = 0; i < size; ++i)
         {
             data.PushBack(bstream.ReadIntASCII(iterator));
         }
-        return O3DGC_OK;
+        return bstream.IsCorrupted() ? O3DGC_ERROR_CORRUPTED_STREAM : O3DGC_OK;
     }
     O3DGCErrorCode    LoadBinData(Vector<long> & data,
                                   const BinaryStream & bstream,
@@ -306,6 +343,12 @@ namespace o3dgc
     {
         bstream.ReadUInt32ASCII(iterator);
         const unsigned long size = bstream.ReadUInt32ASCII(iterator);
+        // Each byte holds O3DGC_BINARY_STREAM_BITS_PER_SYMBOL0 bits.
+        if (bstream.IsCorrupted() ||
+            static_cast<size_t>(size) > static_cast<size_t>(bstream.GetSize() - iterator) * O3DGC_BINARY_STREAM_BITS_PER_SYMBOL0)
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         long symbol;
         data.Allocate(size * O3DGC_BINARY_STREAM_BITS_PER_SYMBOL0);
         data.Clear();
@@ -319,7 +362,7 @@ namespace o3dgc
                 ++i;
             }
         }
-        return O3DGC_OK;
+        return bstream.IsCorrupted() ? O3DGC_ERROR_CORRUPTED_STREAM : O3DGC_OK;
     }
     O3DGCErrorCode    LoadUIntAC(Vector<long> & data,
                                  const unsigned long M,
@@ -334,11 +377,13 @@ namespace o3dgc
         }
         long minValue   = bstream.ReadUInt32Bin(iterator);
         unsigned char * buffer = 0;
-        bstream.GetBuffer(iterator, buffer);
-        iterator += sizeSize;
-        data.Allocate(size);
+        unsigned long acBufferSize = 0;
+        if (!PrepareACBlock(bstream, iterator, sizeSize, size, data.GetAllocatedSize(), acBufferSize, buffer))
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         Arithmetic_Codec acd;
-        acd.set_buffer(sizeSize, buffer);
+        acd.set_buffer(static_cast<unsigned>(acBufferSize), buffer);
         acd.start_decoder();
         Adaptive_Data_Model mModelValues(M+1);
 #ifdef DEBUG_VERBOSE
@@ -353,7 +398,7 @@ namespace o3dgc
             fprintf(g_fileDebugTF, "%i\t%i\n", i, data[i]);
 #endif //DEBUG_VERBOSE
         }
-        return O3DGC_OK;
+        return acd.overrun() ? O3DGC_ERROR_CORRUPTED_STREAM : O3DGC_OK;
     }
     O3DGCErrorCode    LoadIntACEGC(Vector<long> & data,
                                    const unsigned long M,
@@ -368,11 +413,13 @@ namespace o3dgc
         }
         long minValue   = bstream.ReadUInt32Bin(iterator) - O3DGC_MAX_LONG;
         unsigned char * buffer = 0;
-        bstream.GetBuffer(iterator, buffer);
-        iterator += sizeSize;
-        data.Allocate(size);
+        unsigned long acBufferSize = 0;
+        if (!PrepareACBlock(bstream, iterator, sizeSize, size, data.GetAllocatedSize(), acBufferSize, buffer))
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         Arithmetic_Codec acd;
-        acd.set_buffer(sizeSize, buffer);
+        acd.set_buffer(static_cast<unsigned>(acBufferSize), buffer);
         acd.start_decoder();
         Adaptive_Data_Model mModelValues(M+2);
         Static_Bit_Model bModel0;
@@ -399,7 +446,7 @@ namespace o3dgc
 #ifdef DEBUG_VERBOSE
         fflush(g_fileDebugTF);
 #endif //DEBUG_VERBOSE
-        return O3DGC_OK;
+        return acd.overrun() ? O3DGC_ERROR_CORRUPTED_STREAM : O3DGC_OK;
     }
     O3DGCErrorCode    LoadBinAC(Vector<long> & data,
                                 const BinaryStream & bstream,
@@ -412,11 +459,13 @@ namespace o3dgc
             return O3DGC_OK;
         }
         unsigned char * buffer = 0;
-        bstream.GetBuffer(iterator, buffer);
-        iterator += sizeSize;
-        data.Allocate(size);
+        unsigned long acBufferSize = 0;
+        if (!PrepareACBlock(bstream, iterator, sizeSize, size, data.GetAllocatedSize(), acBufferSize, buffer))
+        {
+            return O3DGC_ERROR_CORRUPTED_STREAM;
+        }
         Arithmetic_Codec acd;
-        acd.set_buffer(sizeSize, buffer);
+        acd.set_buffer(static_cast<unsigned>(acBufferSize), buffer);
         acd.start_decoder();
         Adaptive_Bit_Model bModel;
 #ifdef DEBUG_VERBOSE
@@ -431,7 +480,7 @@ namespace o3dgc
             fprintf(g_fileDebugTF, "%i\t%i\n", i, data[i]);
 #endif //DEBUG_VERBOSE
         }
-        return O3DGC_OK;
+        return acd.overrun() ? O3DGC_ERROR_CORRUPTED_STREAM : O3DGC_OK;
     }
     O3DGCErrorCode    CompressedTriangleFans::Load(const BinaryStream & bstream,
                                                    unsigned long & iterator, 
@@ -441,35 +490,37 @@ namespace o3dgc
 #ifdef DEBUG_VERBOSE
         g_fileDebugTF = fopen("Load_new.txt", "w");
 #endif //DEBUG_VERBOSE
+        m_corrupted = false;
+        O3DGCErrorCode ret = O3DGC_OK;
         if (streamType == O3DGC_STREAM_TYPE_ASCII)
         {
-            LoadUIntData(m_numTFANs  , bstream, iterator);
-            LoadUIntData(m_degrees   , bstream, iterator);
-            LoadUIntData(m_configs   , bstream, iterator);
-            LoadBinData (m_operations, bstream, iterator);
-            LoadIntData (m_indices   , bstream, iterator);
-            if (decodeTrianglesOrder)
+            ret = LoadUIntData(m_numTFANs  , bstream, iterator);
+            if (ret == O3DGC_OK) ret = LoadUIntData(m_degrees   , bstream, iterator);
+            if (ret == O3DGC_OK) ret = LoadUIntData(m_configs   , bstream, iterator);
+            if (ret == O3DGC_OK) ret = LoadBinData (m_operations, bstream, iterator);
+            if (ret == O3DGC_OK) ret = LoadIntData (m_indices   , bstream, iterator);
+            if (ret == O3DGC_OK && decodeTrianglesOrder)
             {
-                LoadUIntData(m_trianglesOrder , bstream, iterator);
+                ret = LoadUIntData(m_trianglesOrder , bstream, iterator);
             }
         }
         else
         {
-            LoadIntACEGC(m_numTFANs  , 4 , bstream, iterator);
-            LoadIntACEGC(m_degrees   , 16, bstream, iterator);
-            LoadUIntAC  (m_configs   , 10, bstream, iterator);
-            LoadBinAC   (m_operations,     bstream, iterator);
-            LoadIntACEGC(m_indices   , 8 , bstream, iterator);
-            if (decodeTrianglesOrder)
+            ret = LoadIntACEGC(m_numTFANs  , 4 , bstream, iterator);
+            if (ret == O3DGC_OK) ret = LoadIntACEGC(m_degrees   , 16, bstream, iterator);
+            if (ret == O3DGC_OK) ret = LoadUIntAC  (m_configs   , 10, bstream, iterator);
+            if (ret == O3DGC_OK) ret = LoadBinAC   (m_operations,     bstream, iterator);
+            if (ret == O3DGC_OK) ret = LoadIntACEGC(m_indices   , 8 , bstream, iterator);
+            if (ret == O3DGC_OK && decodeTrianglesOrder)
             {
-                LoadIntACEGC(m_trianglesOrder , 16, bstream, iterator);
+                ret = LoadIntACEGC(m_trianglesOrder , 16, bstream, iterator);
             }
         }
 
 #ifdef DEBUG_VERBOSE
         fclose(g_fileDebugTF);
 #endif //DEBUG_VERBOSE
-        return O3DGC_OK;
+        return ret;
     }
 }
 

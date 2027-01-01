@@ -74,6 +74,7 @@ OF SUCH DAMAGE.
 #define O3DGC_ARITHMETIC_CODEC
 
 #include <stdio.h>
+#include <climits>
 #include "o3dgcCommon.h"
 #include <assimp/defs.h>
 
@@ -166,7 +167,7 @@ namespace o3dgc
     {
     public:
 
-      Arithmetic_Codec(void);
+      Arithmetic_Codec(void) = default;
      ~Arithmetic_Codec(void);
       Arithmetic_Codec(unsigned max_code_bytes,
                        unsigned char * user_buffer = 0);         // 0 = assign new
@@ -179,6 +180,8 @@ namespace o3dgc
       void     start_encoder(void);
       void     start_decoder(void);
       void     read_from_file(FILE * code_file);  // read code data, start decoder
+
+      bool     overrun(void) const { return m_overrun; }
 
       unsigned stop_encoder(void);                 // returns number of bytes used
       unsigned write_to_file(FILE * code_file);   // stop encoder, write code data
@@ -238,14 +241,19 @@ namespace o3dgc
                                Adaptive_Bit_Model & bModel1)
                {
                    unsigned int l;
-                   int symbol = 0;
-                   int binary_symbol = 0;
+                   unsigned int symbol = 0;
+                   unsigned int binary_symbol = 0;
                    do
                    {
                        l=decode(bModel1);
                        if (l==1)
                        {
-                           symbol += (1<<k);
+                           if (k >= 31)          // would overflow the result
+                           {
+                               m_overrun = true;
+                               return 0;
+                           }
+                           symbol += (1u<<k);
                            k++;
                         }
                    }
@@ -253,9 +261,14 @@ namespace o3dgc
                    while (k--)                             //next binary part
                    if (decode(bModel0)==1)
                    {
-                       binary_symbol |= (1<<k);
+                       binary_symbol |= (1u<<k);
                    }
-                   return (unsigned int) (symbol+binary_symbol);
+                   if (binary_symbol > UINT_MAX - symbol)
+                   {
+                       m_overrun = true;
+                       return 0;
+                   }
+                   return symbol + binary_symbol;
                 }
 //----------------------------------------------------------
 
@@ -263,9 +276,15 @@ namespace o3dgc
       void propagate_carry(void);
       void renorm_enc_interval(void);
       void renorm_dec_interval(void);
-      unsigned char * code_buffer, * new_buffer, * ac_pointer;
-      unsigned base, value, length;                     // arithmetic coding state
-      unsigned buffer_size, mode;     // mode: 0 = undef, 1 = encoder, 2 = decoder
+      unsigned char * code_buffer = nullptr;
+      unsigned char * new_buffer = nullptr;
+      unsigned char * ac_pointer = nullptr;
+      unsigned base = 0;
+      unsigned value = 0;
+      unsigned length = 0;                            // arithmetic coding state
+      unsigned buffer_size = 0;
+      unsigned mode = 0;              // mode: 0 = undef, 1 = encoder, 2 = decoder
+      mutable bool m_overrun = false; // set when the decoder reads past the buffer
     };
     inline long DecodeIntACEGC(Arithmetic_Codec & acd,
                                Adaptive_Data_Model & mModelValues,

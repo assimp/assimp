@@ -43,9 +43,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "SceneDiffer.h"
 #include "UnitTestPCH.h"
 
+#include <assimp/material.h>
 #include <assimp/postprocess.h>
-#include <assimp/Importer.hpp>
+#include <assimp/scene.h>
 #include <assimp/Exporter.hpp>
+#include <assimp/Importer.hpp>
+
+#include <string>
 
 using namespace Assimp;
 
@@ -71,6 +75,65 @@ public:
 
 TEST_F(utAssxmlImportExport, exportAssxmlTest) {
 	EXPECT_TRUE(exporterTest());
+}
+
+static std::string exportToAssxml(const aiScene *scene) {
+    ::Assimp::Exporter exporter;
+    const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "assxml");
+    if (blob == nullptr) {
+        return std::string();
+    }
+    return std::string(static_cast<const char *>(blob->data), blob->size);
+}
+
+static std::string repeat(const std::string &text, size_t count) {
+    std::string result;
+    for (size_t i = 0; i < count; ++i) {
+        result += text;
+    }
+    return result;
+}
+
+// An escaped name can be longer than AI_MAXLEN, see https://github.com/assimp/assimp/issues/6286
+TEST_F(utAssxmlImportExport, exportNodeNameLongerThanAiStringWhenEscaped) {
+    aiScene scene;
+    scene.mFlags = AI_SCENE_FLAGS_INCOMPLETE;
+    scene.mRootNode = new aiNode(repeat("&", 200) + repeat("a", 800));
+
+    const std::string xml = exportToAssxml(&scene);
+    EXPECT_NE(std::string::npos, xml.find("<Node name=\"" + repeat("&amp;", 200) + repeat("a", 800) + "\">"));
+}
+
+// A text can be longer than the stack buffer which is used to format it
+TEST_F(utAssxmlImportExport, exportMaterialPropertyLongerThanFormatBuffer) {
+    aiScene scene;
+    scene.mFlags = AI_SCENE_FLAGS_INCOMPLETE;
+    scene.mRootNode = new aiNode("root");
+    scene.mNumMaterials = 1;
+    scene.mMaterials = new aiMaterial *[1];
+    scene.mMaterials[0] = new aiMaterial;
+    const aiString name(repeat("&", 1000));
+    scene.mMaterials[0]->AddProperty(&name, AI_MATKEY_NAME);
+
+    const std::string xml = exportToAssxml(&scene);
+    EXPECT_NE(std::string::npos, xml.find("\"" + repeat("&amp;", 1000) + "\"\n\t\t\t</MatProperty>"));
+}
+
+// The indentation grows by two tabs per level
+TEST_F(utAssxmlImportExport, exportDeepNodeHierarchy) {
+    static const unsigned int Depth = 300;
+    aiScene scene;
+    scene.mFlags = AI_SCENE_FLAGS_INCOMPLETE;
+    scene.mRootNode = new aiNode("root");
+    aiNode *parent = scene.mRootNode;
+    for (unsigned int i = 0; i < Depth; ++i) {
+        aiNode *child = new aiNode("child");
+        parent->addChildren(1, &child);
+        parent = child;
+    }
+
+    const std::string xml = exportToAssxml(&scene);
+    EXPECT_NE(std::string::npos, xml.find("\n" + repeat("\t", 2 * Depth) + "<Node name=\"child\">"));
 }
 
 #endif

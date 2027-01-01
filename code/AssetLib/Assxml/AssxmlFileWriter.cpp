@@ -62,6 +62,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <stdio.h>
 #include <time.h>
 #include <memory>
+#include <string>
+#include <vector>
 
 using namespace Assimp;
 
@@ -80,54 +82,58 @@ static int ioprintf(IOStream *io, const char *format, ...) {
     char sz[Size] = {};
     va_list va;
     va_start(va, format);
-    const unsigned int nSize = vsnprintf(sz, Size - 1, format, va);
-    ai_assert(nSize < Size);
+    va_list vaCopy;
+    va_copy(vaCopy, va);
+    const int nSize = vsnprintf(sz, Size, format, va);
     va_end(va);
 
-    io->Write(sz, sizeof(char), nSize);
+    if (nSize >= Size) {
+        // vsnprintf returns the length of the whole text, so format it again into a buffer which is large enough
+        std::vector<char> buffer(static_cast<size_t>(nSize) + 1);
+        vsnprintf(buffer.data(), buffer.size(), format, vaCopy);
+        io->Write(buffer.data(), sizeof(char), nSize);
+    } else if (nSize > 0) {
+        io->Write(sz, sizeof(char), nSize);
+    }
+    va_end(vaCopy);
 
     return nSize;
 }
 
 // -----------------------------------------------------------------------------------
-// Convert a name to standard XML format
-static void ConvertName(aiString &out, const aiString &in) {
-    out.length = 0;
-    for (unsigned int i = 0; i < in.length; ++i) {
-        switch (in.data[i]) {
-        case '<':
-            out.Append("&lt;");
-            break;
-        case '>':
-            out.Append("&gt;");
-            break;
-        case '&':
-            out.Append("&amp;");
-            break;
-        case '\"':
-            out.Append("&quot;");
-            break;
-        case '\'':
-            out.Append("&apos;");
-            break;
-        default:
-            out.data[out.length++] = in.data[i];
+// Some chunks of text will need to be encoded for XML
+// http://stackoverflow.com/questions/5665231/most-efficient-way-to-escape-xml-html-in-c-string#5665377
+static std::string encodeXML(const std::string &data) {
+    std::string buffer;
+    buffer.reserve(data.size());
+    for (size_t pos = 0; pos != data.size(); ++pos) {
+        switch (data[pos]) {
+        case '&': buffer.append("&amp;"); break;
+        case '\"': buffer.append("&quot;"); break;
+        case '\'': buffer.append("&apos;"); break;
+        case '<': buffer.append("&lt;"); break;
+        case '>': buffer.append("&gt;"); break;
+        default: buffer.append(&data[pos], 1); break;
         }
     }
-    out.data[out.length] = 0;
+    return buffer;
+}
+
+// -----------------------------------------------------------------------------------
+// Convert a name to standard XML format. Escaping can make it longer than AI_MAXLEN, so the result is no aiString.
+static void ConvertName(std::string &out, const aiString &in) {
+    out = encodeXML(in.C_Str());
 }
 
 // -----------------------------------------------------------------------------------
 // Write a single node as text dump
 static void WriteNode(const aiNode *node, IOStream *io, unsigned int depth) {
-    char prefix[512];
-    for (unsigned int i = 0; i < depth; ++i)
-        prefix[i] = '\t';
-    prefix[depth] = '\0';
+    const std::string indent(depth, '\t');
+    const char *prefix = indent.c_str();
 
     const aiMatrix4x4 &m = node->mTransformation;
 
-    aiString name;
+    std::string name;
     ConvertName(name, node->mName);
     ioprintf(io, "%s<Node name=\"%s\"> \n"
                  "%s\t<Matrix4> \n"
@@ -136,7 +142,7 @@ static void WriteNode(const aiNode *node, IOStream *io, unsigned int depth) {
                  "%s\t\t%0 6f %0 6f %0 6f %0 6f\n"
                  "%s\t\t%0 6f %0 6f %0 6f %0 6f\n"
                  "%s\t</Matrix4> \n",
-            prefix, name.data, prefix,
+            prefix, name.c_str(), prefix,
             prefix, m.a1, m.a2, m.a3, m.a4,
             prefix, m.b1, m.b2, m.b3, m.b4,
             prefix, m.c1, m.c2, m.c3, m.c4,
@@ -162,25 +168,6 @@ static void WriteNode(const aiNode *node, IOStream *io, unsigned int depth) {
         ioprintf(io, "%s\t</NodeList>\n", prefix);
     }
     ioprintf(io, "%s</Node>\n", prefix);
-}
-
-// -----------------------------------------------------------------------------------
-// Some chunks of text will need to be encoded for XML
-// http://stackoverflow.com/questions/5665231/most-efficient-way-to-escape-xml-html-in-c-string#5665377
-static std::string encodeXML(const std::string &data) {
-    std::string buffer;
-    buffer.reserve(data.size());
-    for (size_t pos = 0; pos != data.size(); ++pos) {
-        switch (data[pos]) {
-        case '&': buffer.append("&amp;"); break;
-        case '\"': buffer.append("&quot;"); break;
-        case '\'': buffer.append("&apos;"); break;
-        case '<': buffer.append("&lt;"); break;
-        case '>': buffer.append("&gt;"); break;
-        default: buffer.append(&data[pos], 1); break;
-        }
-    }
-    return buffer;
 }
 
 // -----------------------------------------------------------------------------------
@@ -242,7 +229,7 @@ static void WriteDump(const char *pFile, const char *cmd, const aiScene *scene, 
             "\t\t<Float   name=\"near_clip\" > %f </Float>\n"
             "\t\t<Float   name=\"far_clip\"  > %f </Float>\n"
             "\t</Camera>\n",
-            name.data,
+            name.c_str(),
             cam->mUp.x,cam->mUp.y,cam->mUp.z,
             cam->mLookAt.x,cam->mLookAt.y,cam->mLookAt.z,
             cam->mPosition.x,cam->mPosition.y,cam->mPosition.z,
@@ -259,7 +246,7 @@ static void WriteDump(const char *pFile, const char *cmd, const aiScene *scene, 
             "\t\t<Vector3 name=\"diffuse\"   > %0 8f %0 8f %0 8f </Vector3>\n"
             "\t\t<Vector3 name=\"specular\"  > %0 8f %0 8f %0 8f </Vector3>\n"
             "\t\t<Vector3 name=\"ambient\"   > %0 8f %0 8f %0 8f </Vector3>\n",
-            name.data,
+            name.c_str(),
             (l->mType == aiLightSource_DIRECTIONAL ? "directional" :
             (l->mType == aiLightSource_POINT ? "point" : "spot" )),
             l->mColorDiffuse.r, l->mColorDiffuse.g, l->mColorDiffuse.b,
@@ -291,7 +278,7 @@ static void WriteDump(const char *pFile, const char *cmd, const aiScene *scene, 
         ioprintf(io,"\t</Light>\n");
     }
 #endif
-    aiString name;
+    std::string name;
 
     // write textures
     if (scene->mNumTextures) {
@@ -412,7 +399,7 @@ static void WriteDump(const char *pFile, const char *cmd, const aiScene *scene, 
             // anim header
             ConvertName(name, anim->mName);
             ioprintf(io, "\t<Animation name=\"%s\" duration=\"%e\" tick_cnt=\"%e\">\n",
-                    name.data, anim->mDuration, anim->mTicksPerSecond);
+                    name.c_str(), anim->mDuration, anim->mTicksPerSecond);
 
             // write bone animation channels
             if (anim->mNumChannels) {
@@ -422,7 +409,7 @@ static void WriteDump(const char *pFile, const char *cmd, const aiScene *scene, 
 
                     // node anim header
                     ConvertName(name, nd->mNodeName);
-                    ioprintf(io, "\t\t\t<NodeAnim node=\"%s\">\n", name.data);
+                    ioprintf(io, "\t\t\t<NodeAnim node=\"%s\">\n", name.c_str());
 
                     if (!shortened) {
                         // write position keys
@@ -501,7 +488,7 @@ static void WriteDump(const char *pFile, const char *cmd, const aiScene *scene, 
                                  "\t\t\t\t\t%0 6f %0 6f %0 6f %0 6f\n"
                                  "\t\t\t\t\t%0 6f %0 6f %0 6f %0 6f\n"
                                  "\t\t\t\t</Matrix4> \n",
-                            name.data,
+                            name.c_str(),
                             bone->mOffsetMatrix.a1, bone->mOffsetMatrix.a2, bone->mOffsetMatrix.a3, bone->mOffsetMatrix.a4,
                             bone->mOffsetMatrix.b1, bone->mOffsetMatrix.b2, bone->mOffsetMatrix.b3, bone->mOffsetMatrix.b4,
                             bone->mOffsetMatrix.c1, bone->mOffsetMatrix.c2, bone->mOffsetMatrix.c3, bone->mOffsetMatrix.c4,

@@ -58,3 +58,51 @@ protected:
 TEST_F(utOFFImportExport, importOFFFromFileTest) {
     EXPECT_TRUE(importerTest());
 }
+
+TEST_F(utOFFImportExport, importFacesWithTenOrMoreVertices) {
+    // a triangle, a decagon and a dodecagon
+    const std::string file =
+            "OFF\n12 3 0\n"
+            "10 0 0\n9 5 0\n5 9 0\n0 10 0\n-5 9 0\n-9 5 0\n"
+            "-10 0 0\n-9 -5 0\n-5 -9 0\n0 -10 0\n5 -9 0\n9 -5 0\n"
+            "3 0 1 2\n"
+            "10 0 1 2 3 4 5 6 7 8 9\n"
+            "12 0 1 2 3 4 5 6 7 8 9 10 11\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(file.data(), file.size(), 0, "off");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(3u, scene->mMeshes[0]->mNumFaces);
+
+    const unsigned int expected[] = { 3, 10, 12 };
+    for (unsigned int i = 0; i < 3; ++i) {
+        const aiFace &face = scene->mMeshes[0]->mFaces[i];
+        ASSERT_EQ(expected[i], face.mNumIndices);
+        for (unsigned int j = 0; j < face.mNumIndices; ++j) {
+            EXPECT_EQ(j, face.mIndices[j]);
+        }
+    }
+}
+
+TEST_F(utOFFImportExport, skipFaceThatClaimsMoreIndicesThanItsLineHolds) {
+    const std::string file = "OFF\n3 2 0\n0 0 0\n1 0 0\n0 1 0\n4000000000 0 1 2\n3 0 1 2\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(file.data(), file.size(), 0, "off");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mMeshes[0]->mNumFaces);
+    EXPECT_EQ(3u, scene->mMeshes[0]->mFaces[0].mNumIndices);
+}
+
+TEST_F(utOFFImportExport, skipFaceWithMissingIndices) {
+    // the first face announces ten indices but has nine, two of them with two digits
+    const std::string file =
+            "OFF\n12 2 0\n"
+            "10 0 0\n9 5 0\n5 9 0\n0 10 0\n-5 9 0\n-9 5 0\n"
+            "-10 0 0\n-9 -5 0\n-5 -9 0\n0 -10 0\n5 -9 0\n9 -5 0\n"
+            "10 0 1 2 3 4 5 6 10 11\n"
+            "3 0 1 2\n";
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(file.data(), file.size(), 0, "off");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mMeshes[0]->mNumFaces);
+    EXPECT_EQ(3u, scene->mMeshes[0]->mFaces[0].mNumIndices);
+}

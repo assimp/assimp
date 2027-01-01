@@ -1472,8 +1472,10 @@ void MDLImporter::InternReadFile_3DGS_MDL7() {
     // load all bones (they are shared by all groups, so
     // we'll need to add them to all groups/meshes later)
     // apcBonesOut is a list of all bones or nullptr if they could not been loaded
+    // bone indices are 16 bit, 0xffff is reserved for "no parent"
     size_t bone_table_size = 0;
-    if (!checkedMultiply(static_cast<size_t>(pcHeader->bones_num),
+    if (pcHeader->bones_num > 0xffff ||
+            !checkedMultiply(static_cast<size_t>(pcHeader->bones_num),
                 static_cast<size_t>(pcHeader->bone_stc_size), bone_table_size) ||
             bone_table_size > static_cast<size_t>(file_end - szCurrent)) {
         throw DeadlyImportError("[3DGS MDL7] Invalid bone count");
@@ -1782,6 +1784,7 @@ void MDLImporter::InternReadFile_3DGS_MDL7() {
         aiNode *const pc = pScene->mRootNode->mChildren[pScene->mRootNode->mNumChildren - 1] = new aiNode();
 
         pc->mName.Set("<skeleton_root>");
+        pc->mParent = pScene->mRootNode;
 
         // add bones to the nodegraph
         AddBonesToNodeGraph_3DGS_MDL7((const Assimp::MDL::IntBone_MDL7 **)
@@ -1877,25 +1880,25 @@ void MDLImporter::AddBonesToNodeGraph_3DGS_MDL7(const MDL::IntBone_MDL7 **apcBon
     // get a pointer to the header ...
     const MDL::Header_MDL7 *const pcHeader = (const MDL::Header_MDL7 *)this->mBuffer;
 
-    const MDL::IntBone_MDL7 **apcBones2 = apcBones;
     for (uint32_t i = 0; i < pcHeader->bones_num; ++i) {
-
-        const MDL::IntBone_MDL7 *const pcBone = *apcBones2++;
-        if (pcBone->iParent == iParentIndex) {
+        if (apcBones[i]->iParent == iParentIndex) {
             ++pcParent->mNumChildren;
         }
+    }
+    if (pcParent->mNumChildren == 0) {
+        return;
     }
     pcParent->mChildren = new aiNode *[pcParent->mNumChildren];
     unsigned int qq = 0;
     for (uint32_t i = 0; i < pcHeader->bones_num; ++i) {
-
-        const MDL::IntBone_MDL7 *const pcBone = *apcBones++;
+        const MDL::IntBone_MDL7 *const pcBone = apcBones[i];
         if (pcBone->iParent != iParentIndex) continue;
 
         aiNode *pcNode = pcParent->mChildren[qq++] = new aiNode();
         pcNode->mName = aiString(pcBone->mName);
+        pcNode->mParent = pcParent;
 
-        AddBonesToNodeGraph_3DGS_MDL7(apcBones, pcNode, (uint16_t)i);
+        AddBonesToNodeGraph_3DGS_MDL7(apcBones, pcNode, static_cast<uint16_t>(i));
     }
 }
 

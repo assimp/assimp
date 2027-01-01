@@ -51,8 +51,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/scene.h>
 #include <assimp/importerdesc.h>
 #include <assimp/StreamReader.h>
-#include <map>
+#include <algorithm>
 #include <limits>
+#include <map>
 
 using namespace Assimp;
 
@@ -95,7 +96,8 @@ void NDOImporter::SetupProperties(const Importer* /*pImp*/)
 // Helper function to process edges and vertices for a face
 void ProcessFaceEdgesAndVertices(const NDOImporter::Object& obj,
     unsigned int start_edge, unsigned int key,
-    std::vector<aiVector3D>& vertices, std::vector<unsigned int>& indices)
+    std::vector<aiVector3D>& vertices, std::vector<unsigned int>& indices,
+    std::vector<unsigned int>& visited, unsigned int visitStamp)
 {
     unsigned int cur_edge = start_edge;
     do {
@@ -103,6 +105,11 @@ void ProcessFaceEdgesAndVertices(const NDOImporter::Object& obj,
             ASSIMP_LOG_WARN("NDOImporter: cur_edge is out of bounds, skipping invalid access.");
             break;
         }
+        if (visited[cur_edge] == visitStamp) {
+            ASSIMP_LOG_WARN("NDOImporter: cycle detected in face edge loop, stopping.");
+            break;
+        }
+        visited[cur_edge] = visitStamp;
         unsigned int next_edge, next_vert;
         if (key == obj.edges[cur_edge].edge[3]) {
             next_edge = obj.edges[cur_edge].edge[5];
@@ -291,12 +298,19 @@ void NDOImporter::InternReadFile( const std::string& pFile,
 
         vertices.clear();
         vertices.reserve(4 * face_table.size()); // arbitrarily chosen
+        std::vector<unsigned int> visited(obj.edges.size(), 0);
+        unsigned int visitStamp = 0;
         for(FaceTable::value_type& v : face_table) {
             indices.clear();
 
+            if (++visitStamp == 0) {
+                std::fill(visited.begin(), visited.end(), 0);
+                visitStamp = 1;
+            }
+
             aiFace& f = *faces++;
 
-            ProcessFaceEdgesAndVertices(obj, v.second, v.first, vertices, indices);
+            ProcessFaceEdgesAndVertices(obj, v.second, v.first, vertices, indices, visited, visitStamp);
 
             f.mIndices = new unsigned int[f.mNumIndices = static_cast<unsigned int>(indices.size())];
             std::copy(indices.begin(),indices.end(),f.mIndices);

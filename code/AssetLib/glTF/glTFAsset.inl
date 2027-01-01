@@ -691,11 +691,16 @@ inline void Mesh::Read(Value &pJSON_Object, Asset &pAsset_Root) {
     /****************** Mesh primitives ******************/
     Value *curPrimitives = FindArray(pJSON_Object, "primitives");
     if (nullptr != curPrimitives) {
-        this->primitives.resize(curPrimitives->Size());
+        this->primitives.reserve(curPrimitives->Size());
         for (unsigned int i = 0; i < curPrimitives->Size(); ++i) {
             Value &primitive = (*curPrimitives)[i];
+            if (!primitive.IsObject()) {
+                ASSIMP_LOG_WARN("GLTF: ignoring mesh primitive ", i, " because it is not an object");
+                continue;
+            }
 
-            Primitive &prim = this->primitives[i];
+            this->primitives.emplace_back();
+            Primitive &prim = this->primitives.back();
             prim.mode = MemberOrDefault(primitive, "mode", PrimitiveMode_TRIANGLES);
 
             if (Value *attrs = FindObject(primitive, "attributes")) {

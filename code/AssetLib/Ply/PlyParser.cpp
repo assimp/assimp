@@ -344,7 +344,10 @@ bool PLY::Element::ParseElement(IOStreamBuffer<char> &streamBuffer, std::vector<
 
     // now parse all properties of the element
     while (true) {
-        streamBuffer.getNextLine(buffer);
+        if (!streamBuffer.getNextLine(buffer)) {
+            buffer.clear();
+            return false;
+        }
         pCur = (char *)&buffer[0];
 
         // skip all comments and go to next line
@@ -531,10 +534,13 @@ bool PLY::DOM::ParseElementInstanceLists(IOStreamBuffer<char> &streamBuffer, std
     // construct vertices and faces
     for (; i != alElements.end(); ++i, ++a) {
         if ((*i).eSemantic == EEST_Vertex || (*i).eSemantic == EEST_Face || (*i).eSemantic == EEST_TriStrip) {
-            PLY::ElementInstanceList::ParseInstanceList(streamBuffer, buffer, &(*i), nullptr, loader);
+            if (!PLY::ElementInstanceList::ParseInstanceList(streamBuffer, buffer, &(*i), nullptr, loader)) {
+                return false;
+            }
         } else {
-            (*a).alInstances.resize((*i).NumOccur);
-            PLY::ElementInstanceList::ParseInstanceList(streamBuffer, buffer, &(*i), &(*a), nullptr);
+            if (!PLY::ElementInstanceList::ParseInstanceList(streamBuffer, buffer, &(*i), &(*a), nullptr)) {
+                return false;
+            }
         }
     }
 
@@ -557,10 +563,13 @@ bool PLY::DOM::ParseElementInstanceListsBinary(IOStreamBuffer<char> &streamBuffe
     // parse all element instances
     for (; i != alElements.end(); ++i, ++a) {
         if ((*i).eSemantic == EEST_Vertex || (*i).eSemantic == EEST_Face || (*i).eSemantic == EEST_TriStrip) {
-            PLY::ElementInstanceList::ParseInstanceListBinary(streamBuffer, buffer, pCur, bufferSize, &(*i), nullptr, loader, p_bBE);
+            if (!PLY::ElementInstanceList::ParseInstanceListBinary(streamBuffer, buffer, pCur, bufferSize, &(*i), nullptr, loader, p_bBE)) {
+                return false;
+            }
         } else {
-            (*a).alInstances.resize((*i).NumOccur);
-            PLY::ElementInstanceList::ParseInstanceListBinary(streamBuffer, buffer, pCur, bufferSize, &(*i), &(*a), nullptr, p_bBE);
+            if (!PLY::ElementInstanceList::ParseInstanceListBinary(streamBuffer, buffer, pCur, bufferSize, &(*i), &(*a), nullptr, p_bBE)) {
+                return false;
+            }
         }
     }
 
@@ -583,10 +592,12 @@ bool PLY::DOM::ParseInstanceBinary(IOStreamBuffer<char> &streamBuffer, DOM *p_pc
         return false;
     }
 
-    streamBuffer.getNextBlock(buffer);
+    if (!streamBuffer.getNextBlock(buffer)) {
+        buffer.clear();
+    }
 
     unsigned int bufferSize = static_cast<unsigned int>(buffer.size());
-    const char *pCur = (char *)&buffer[0];
+    const char *pCur = buffer.empty() ? nullptr : buffer.data();
     if (!p_pcOut->ParseElementInstanceListsBinary(streamBuffer, buffer, pCur, bufferSize, loader, p_bBE)) {
         ASSIMP_LOG_VERBOSE_DEBUG("PLY::DOM::ParseInstanceBinary() failure");
         return false;
@@ -611,7 +622,9 @@ bool PLY::DOM::ParseInstance(IOStreamBuffer<char> &streamBuffer, DOM *p_pcOut, P
     }
 
     // get next line after header
-    streamBuffer.getNextLine(buffer);
+    if (!streamBuffer.getNextLine(buffer)) {
+        buffer.clear();
+    }
     if (!p_pcOut->ParseElementInstanceLists(streamBuffer, buffer, loader)) {
         ASSIMP_LOG_VERBOSE_DEBUG("PLY::DOM::ParseInstance() failure");
         return false;
@@ -634,36 +647,38 @@ bool PLY::ElementInstanceList::ParseInstanceList(
         // if the element has an unknown semantic we can skip all lines
         // However, there could be comments
         for (unsigned int i = 0; i < pcElement->NumOccur; ++i) {
+            if (buffer.empty()) {
+                return false;
+            }
             PLY::DOM::SkipComments(buffer);
             PLY::DOM::SkipLine(buffer);
-            streamBuffer.getNextLine(buffer);
+            if (!streamBuffer.getNextLine(buffer)) {
+                buffer.clear();
+            }
         }
     } else {
-        const char *pCur = (const char *)&buffer[0];
-        const char *end = pCur + buffer.size();
-        // be sure to have enough storage
+        // Grow p_pcOut->alInstances incrementally rather than pre-sizing from untrusted NumOccur.
         for (unsigned int i = 0; i < pcElement->NumOccur; ++i) {
-            if (p_pcOut)
-                PLY::ElementInstance::ParseInstance(pCur, end, pcElement, &p_pcOut->alInstances[i]);
-            else {
-                ElementInstance elt;
-                PLY::ElementInstance::ParseInstance(pCur, end, pcElement, &elt);
-
-                // Create vertex or face
-                if (pcElement->eSemantic == EEST_Vertex) {
-                    // call loader instance from here
-                    loader->LoadVertex(pcElement, &elt, i);
-                } else if (pcElement->eSemantic == EEST_Face) {
-                    // call loader instance from here
-                    loader->LoadFace(pcElement, &elt, i);
-                } else if (pcElement->eSemantic == EEST_TriStrip) {
-                    // call loader instance from here
-                    loader->LoadFace(pcElement, &elt, i);
-                }
+            if (buffer.empty()) {
+                return false;
+            }
+            const char *pCur = buffer.data();
+            const char *end = pCur + buffer.size();
+            ElementInstance elt;
+            if (!PLY::ElementInstance::ParseInstance(pCur, end, pcElement, &elt)) {
+                return false;
+            }
+            if (p_pcOut) {
+                p_pcOut->alInstances.push_back(std::move(elt));
+            } else if (pcElement->eSemantic == EEST_Vertex) {
+                loader->LoadVertex(pcElement, &elt, i);
+            } else if (pcElement->eSemantic == EEST_Face || pcElement->eSemantic == EEST_TriStrip) {
+                loader->LoadFace(pcElement, &elt, i);
             }
 
-            streamBuffer.getNextLine(buffer);
-            pCur = (buffer.empty()) ? nullptr : (const char *)&buffer[0];
+            if (!streamBuffer.getNextLine(buffer)) {
+                buffer.clear();
+            }
         }
     }
     return true;
@@ -681,28 +696,27 @@ bool PLY::ElementInstanceList::ParseInstanceListBinary(
         bool p_bBE /* = false */) {
     ai_assert(nullptr != pcElement);
 
-    // we can add special handling code for unknown element semantics since
-    // we can't skip it as a whole block (we don't know its exact size
-    // due to the fact that lists could be contained in the property list
-    // of the unknown element)
-    for (unsigned int i = 0; i < pcElement->NumOccur; ++i) {
-        if (p_pcOut)
-            PLY::ElementInstance::ParseInstanceBinary(streamBuffer, buffer, pCur, bufferSize, pcElement, &p_pcOut->alInstances[i], p_bBE);
-        else {
-            ElementInstance elt;
-            PLY::ElementInstance::ParseInstanceBinary(streamBuffer, buffer, pCur, bufferSize, pcElement, &elt, p_bBE);
+    // An element with no properties consumes 0 bytes per instance in binary PLY,
+    // so avoid allocating or iterating up to an untrusted NumOccur.
+    if (pcElement->alProperties.empty()) {
+        if (pcElement->eSemantic == EEST_Material && pcElement->NumOccur > 0) {
+            return false;
+        }
+        return true;
+    }
 
-            // Create vertex or face
-            if (pcElement->eSemantic == EEST_Vertex) {
-                // call loader instance from here
-                loader->LoadVertex(pcElement, &elt, i);
-            } else if (pcElement->eSemantic == EEST_Face) {
-                // call loader instance from here
-                loader->LoadFace(pcElement, &elt, i);
-            } else if (pcElement->eSemantic == EEST_TriStrip) {
-                // call loader instance from here
-                loader->LoadFace(pcElement, &elt, i);
-            }
+    // Grow p_pcOut->alInstances incrementally rather than pre-sizing from untrusted NumOccur.
+    for (unsigned int i = 0; i < pcElement->NumOccur; ++i) {
+        ElementInstance elt;
+        if (!PLY::ElementInstance::ParseInstanceBinary(streamBuffer, buffer, pCur, bufferSize, pcElement, &elt, p_bBE)) {
+            return false;
+        }
+        if (p_pcOut) {
+            p_pcOut->alInstances.push_back(std::move(elt));
+        } else if (pcElement->eSemantic == EEST_Vertex) {
+            loader->LoadVertex(pcElement, &elt, i);
+        } else if (pcElement->eSemantic == EEST_Face || pcElement->eSemantic == EEST_TriStrip) {
+            loader->LoadFace(pcElement, &elt, i);
         }
     }
     return true;

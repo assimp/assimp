@@ -313,6 +313,10 @@ AI_FORCE_INLINE bool IOStreamBuffer<T>::getNextLine(std::vector<T> &buffer) {
 
         if (m_cachePos >= m_cacheSize) {
             if (!readNextBlock()) {
+                if (i > 0) {
+                    buffer[i] = '\n';
+                    return true;
+                }
                 return false;
             }
         }

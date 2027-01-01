@@ -736,6 +736,10 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object * /*obj*/, 
         ThrowException("Number of vertices is larger than the corresponding array");
     }
 
+    if (static_cast<size_t>(mesh->totpoly) > mesh->mpoly.size()) {
+        ThrowException("Number of polygons is larger than the corresponding array");
+    }
+
     // collect per-submesh numbers
     std::map<int, size_t> per_mat;
     std::map<int, size_t> per_mat_verts;
@@ -748,6 +752,17 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object * /*obj*/, 
 
     for (int i = 0; i < mesh->totpoly; ++i) {
         const MPoly &mp = mesh->mpoly[i];
+
+        // The polygon's corners live in the loop array. Both fields come from
+        // the file and are not related to mloop.size(). Check them before the
+        // sizes are accumulated, otherwise a negative totloop could wrap the
+        // total and undersize the output arrays.
+        if (mp.loopstart < 0 || mp.totloop < 0 ||
+                static_cast<size_t>(mp.loopstart) > mesh->mloop.size() ||
+                static_cast<size_t>(mp.totloop) > mesh->mloop.size() - static_cast<size_t>(mp.loopstart)) {
+            ThrowException("Polygon loop range is out of bounds");
+        }
+
         per_mat[mp.mat_nr]++;
         per_mat_verts[mp.mat_nr] += mp.totloop;
     }
@@ -816,7 +831,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object * /*obj*/, 
         // cannot be changed without breaking the entire
         // import process.
 
-        if (mf.v1 >= mesh->totvert) {
+        if (mf.v1 < 0 || mf.v1 >= mesh->totvert) {
             ThrowException("Vertex index v1 out of range");
         }
         const MVert *v = &mesh->mvert[mf.v1];
@@ -831,7 +846,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object * /*obj*/, 
         ++vn;
 
         //  if (f.mNumIndices >= 2) {
-        if (mf.v2 >= mesh->totvert) {
+        if (mf.v2 < 0 || mf.v2 >= mesh->totvert) {
             ThrowException("Vertex index v2 out of range");
         }
         v = &mesh->mvert[mf.v2];
@@ -845,7 +860,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object * /*obj*/, 
         ++vo;
         ++vn;
 
-        if (mf.v3 >= mesh->totvert) {
+        if (mf.v3 < 0 || mf.v3 >= mesh->totvert) {
             ThrowException("Vertex index v3 out of range");
         }
         //  if (f.mNumIndices >= 3) {
@@ -860,7 +875,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object * /*obj*/, 
         ++vo;
         ++vn;
 
-        if (mf.v4 >= mesh->totvert) {
+        if (mf.v4 < 0 || mf.v4 >= mesh->totvert) {
             ThrowException("Vertex index v4 out of range");
         }
         //  if (f.mNumIndices >= 4) {
@@ -904,7 +919,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object * /*obj*/, 
         for (int j = 0; j < mf.totloop; ++j) {
             const MLoop &loop = mesh->mloop[mf.loopstart + j];
 
-            if (loop.v >= mesh->totvert) {
+            if (loop.v < 0 || loop.v >= mesh->totvert) {
                 ThrowException("Vertex index out of range");
             }
 

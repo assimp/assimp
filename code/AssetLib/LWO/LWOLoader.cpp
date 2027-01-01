@@ -1104,6 +1104,15 @@ void LWOImporter::LoadLWO2VertexMap(unsigned int length, bool perPoly) {
             }
         }
 
+        // Bound the per-entry value list to the chunk (and therefore the file
+        // buffer): a truncated VMAP/VMAD entry must not make GetF4() read past
+        // the end of the mapped file. 'end' is guaranteed to lie within the
+        // file buffer by the chunk-length check in LoadLWO2File().
+        if (mFileBuffer + (static_cast<size_t>(type) << 2u) > end) {
+            ASSIMP_LOG_WARN("LWO2: Skipping truncated VMAP/VMAD entry \'", name, "\'");
+            break;
+        }
+
         std::unique_ptr<float[]> temp(new float[type]);
         for (unsigned int l = 0; l < type; ++l)
             temp[l] = GetF4();

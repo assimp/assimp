@@ -102,33 +102,33 @@ void Structure::Convert<Object>(
     ReadFieldArray<ErrorPolicy_Warn>(dest.parsubstr, "parsubstr", db);
     {
         std::shared_ptr<Object> parent;
-        ReadFieldPtr<ErrorPolicy_Warn>(parent, "*parent", db);
+        ReadFieldPtr<ErrorPolicy_Warn>(parent, "parent", db);
         dest.parent = parent.get();
     }
     {
         std::shared_ptr<Object> track;
-        ReadFieldPtr<ErrorPolicy_Warn>(track, "*track", db);
+        ReadFieldPtr<ErrorPolicy_Warn>(track, "track", db);
         dest.track = track.get();
     }
     {
         std::shared_ptr<Object> proxy;
-        ReadFieldPtr<ErrorPolicy_Warn>(proxy, "*proxy", db);
+        ReadFieldPtr<ErrorPolicy_Warn>(proxy, "proxy", db);
         dest.proxy = proxy.get();
     }
     {
         std::shared_ptr<Object> proxy_from;
-        ReadFieldPtr<ErrorPolicy_Warn>(proxy_from, "*proxy_from", db);
+        ReadFieldPtr<ErrorPolicy_Warn>(proxy_from, "proxy_from", db);
         dest.proxy_from = proxy_from.get();
     }
     {
         std::shared_ptr<Object> proxy_group;
-        ReadFieldPtr<ErrorPolicy_Warn>(proxy_group, "*proxy_group", db);
+        ReadFieldPtr<ErrorPolicy_Warn>(proxy_group, "proxy_group", db);
         dest.proxy_group = proxy_group.get();
     }
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.dup_group, "*dup_group", db);
-    ReadFieldPtr<ErrorPolicy_Fail>(dest.data, "*data", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.adt, "*adt", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.pose, "*pose", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.dup_group, "dup_group", db);
+    ReadFieldPtr<ErrorPolicy_Fail>(dest.data, "data", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.adt, "adt", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.pose, "pose", db);
     ReadField<ErrorPolicy_Igno>(dest.modifiers, "modifiers", db);
     ReadField<ErrorPolicy_Igno>(dest.defbase, "defbase", db);
 
@@ -150,16 +150,16 @@ template <>
 void Structure::Convert<FCurve>(
         FCurve &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
     ReadField<ErrorPolicy_Igno>(dest.totvert, "totvert", db);
     ReadField<ErrorPolicy_Igno>(dest.array_index, "array_index", db);
     ReadField<ErrorPolicy_Igno>(dest.extend, "extend", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.bezt, "*bezt", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.bezt, "bezt", db);
 
     // char *rna_path -> C string in a DATA block
     dest.rna_path.clear();
     try {
-        const Field &f = (*this)["*rna_path"];
+        const Field &f = (*this)["rna_path"];
         const StreamReaderAny::pos old = db.reader->GetCurrentPos();
         db.reader->IncPtr(f.offset);
         Pointer ptrval;
@@ -195,10 +195,10 @@ template <>
 void Structure::Convert<Bone>(
         Bone &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
     {
         std::shared_ptr<Bone> parent;
-        ReadFieldPtr<ErrorPolicy_Igno>(parent, "*parent", db);
+        ReadFieldPtr<ErrorPolicy_Igno>(parent, "parent", db);
         dest.parent = parent.get();
     }
     ReadField<ErrorPolicy_Igno>(dest.childbase, "childbase", db);
@@ -223,7 +223,7 @@ void Structure::Convert<ActionChannelBag>(
         ActionChannelBag &dest,
         const FileDatabase &db) const {
     // DNA: FCurve **fcurve_array (count from block size / pointer width).
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.fcurve_array, "**fcurve_array", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.fcurve_array, "fcurve_array", db);
     db.reader->IncPtr(size);
 }
 
@@ -232,7 +232,7 @@ template <>
 void Structure::Convert<ActionStripKeyframeData>(
         ActionStripKeyframeData &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.channelbag_array, "**channelbag_array", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.channelbag_array, "channelbag_array", db);
     db.reader->IncPtr(size);
 }
 
@@ -244,7 +244,7 @@ void Structure::Convert<bAction>(
     ReadField<ErrorPolicy_Warn>(dest.id, "id", db);
     ReadField<ErrorPolicy_Igno>(dest.curves, "curves", db);
     // Layered Actions (Blender 4.4+/5): strip keyframe payloads with FCurve bags.
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.strip_keyframe_data_array, "**strip_keyframe_data_array", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.strip_keyframe_data_array, "strip_keyframe_data_array", db);
     db.reader->IncPtr(size);
 }
 
@@ -253,8 +253,8 @@ template <>
 void Structure::Convert<NlaStrip>(
         NlaStrip &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.act, "*act", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.act, "act", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
     ReadField<ErrorPolicy_Igno>(dest.start, "start", db);
     ReadField<ErrorPolicy_Igno>(dest.end, "end", db);
@@ -269,7 +269,7 @@ template <>
 void Structure::Convert<NlaTrack>(
         NlaTrack &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
     ReadField<ErrorPolicy_Igno>(dest.strips, "strips", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
     db.reader->IncPtr(size);
@@ -280,7 +280,7 @@ template <>
 void Structure::Convert<AnimData>(
         AnimData &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.action, "*action", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.action, "action", db);
     ReadField<ErrorPolicy_Igno>(dest.nla_tracks, "nla_tracks", db);
     db.reader->IncPtr(size);
 }
@@ -293,7 +293,7 @@ void Structure::Convert<Group>(
 
     ReadField<ErrorPolicy_Fail>(dest.id, "id", db);
     ReadField<ErrorPolicy_Igno>(dest.layer, "layer", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.gobject, "*gobject", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.gobject, "gobject", db);
 
     db.reader->IncPtr(size);
 }
@@ -304,10 +304,10 @@ void Structure::Convert<CollectionObject>(
         CollectionObject &dest,
         const FileDatabase &db) const {
 
-    ReadFieldPtr<ErrorPolicy_Fail>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Fail>(dest.next, "next", db, true);
     {
         std::shared_ptr<Object> ob;
-        ReadFieldPtr<ErrorPolicy_Igno>(ob, "*ob", db);
+        ReadFieldPtr<ErrorPolicy_Igno>(ob, "ob", db);
         dest.ob = ob.get();
     }
 
@@ -322,13 +322,13 @@ void Structure::Convert<CollectionChild>(
 
     {
         std::shared_ptr<CollectionChild> prev;
-        ReadFieldPtr<ErrorPolicy_Fail>(prev, "*prev", db);
+        ReadFieldPtr<ErrorPolicy_Fail>(prev, "prev", db);
         dest.prev = prev.get();
     }
-    ReadFieldPtr<ErrorPolicy_Fail>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Fail>(dest.next, "next", db, true);
     {
         std::shared_ptr<Collection> collection;
-        ReadFieldPtr<ErrorPolicy_Igno>(collection, "*collection", db);
+        ReadFieldPtr<ErrorPolicy_Igno>(collection, "collection", db);
         dest.collection = collection.get();
     }
 
@@ -362,10 +362,10 @@ void Structure::Convert<MTex>(
     dest.blendtype = static_cast<Assimp::Blender::MTex::BlendType>(temp);
     {
         std::shared_ptr<Object> object;
-        ReadFieldPtr<ErrorPolicy_Igno>(object, "*object", db);
+        ReadFieldPtr<ErrorPolicy_Igno>(object, "object", db);
         dest.object = object.get();
     }
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.tex, "*tex", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.tex, "tex", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.uvname, "uvname", db);
     ReadField<ErrorPolicy_Igno>(temp, "projx", db);
     dest.projx = static_cast<Assimp::Blender::MTex::Projection>(temp);
@@ -511,7 +511,7 @@ void Structure::Convert<PackedFile>(
 
     ReadField<ErrorPolicy_Warn>(dest.size, "size", db);
     ReadField<ErrorPolicy_Warn>(dest.seek, "seek", db);
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.data, "*data", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.data, "data", db);
 
     db.reader->IncPtr(size);
 }
@@ -522,8 +522,8 @@ void Structure::Convert<ImagePackedFile>(
         ImagePackedFile &dest,
         const FileDatabase &db) const {
 
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.packedfile, "*packedfile", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.packedfile, "packedfile", db);
     ReadField<ErrorPolicy_Igno>(dest.view, "view", db);
     ReadField<ErrorPolicy_Igno>(dest.tile_number, "tile_number", db);
     ReadFieldArray<ErrorPolicy_Warn>(dest.filepath, "filepath", db);
@@ -557,12 +557,12 @@ void Structure::Convert<Base>(
         // traverse backwards, so don't bother resolving the back links.
         cur_dest.prev = nullptr;
 
-        ReadFieldPtr<ErrorPolicy_Warn>(cur_dest.object, "*object", db);
+        ReadFieldPtr<ErrorPolicy_Warn>(cur_dest.object, "object", db);
 
         // the return value of ReadFieldPtr indicates whether the object
         // was already cached. In this case, we don't need to resolve
         // it again.
-        if (!ReadFieldPtr<ErrorPolicy_Warn>(cur_dest.next, "*next", db, true) && cur_dest.next) {
+        if (!ReadFieldPtr<ErrorPolicy_Warn>(cur_dest.next, "next", db, true) && cur_dest.next) {
             size_t cacheIdx = 0;
             uint64_t ownerId = 0;
             uint64_t address = 0;
@@ -631,10 +631,10 @@ void Structure::Convert<Material>(
     ReadField<ErrorPolicy_Igno>(dest.roughness, "roughness", db);
     ReadField<ErrorPolicy_Igno>(dest.darkness, "darkness", db);
     ReadField<ErrorPolicy_Igno>(dest.refrac, "refrac", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.group, "*group", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.group, "group", db);
     ReadField<ErrorPolicy_Warn>(dest.diff_shader, "diff_shader", db);
     ReadField<ErrorPolicy_Warn>(dest.spec_shader, "spec_shader", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mtex, "*mtex", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mtex, "mtex", db);
 
     ReadField<ErrorPolicy_Igno>(dest.amb, "amb", db);
     ReadField<ErrorPolicy_Igno>(dest.ang, "ang", db);
@@ -722,8 +722,8 @@ void Structure::Convert<Material>(
 
     ReadField<ErrorPolicy_Igno>(dest.use_nodes, "use_nodes", db);
     ReadField<ErrorPolicy_Igno>(dest.metallic, "metallic", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.nodetree, "*nodetree", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.gp_style, "*gp_style", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.nodetree, "nodetree", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.gp_style, "gp_style", db);
 
     db.reader->IncPtr(size);
 }
@@ -733,8 +733,8 @@ template <>
 void Structure::Convert<MaterialGPencilStyle>(
         MaterialGPencilStyle &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.sima, "*sima", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.ima, "*ima", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.sima, "sima", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.ima, "ima", db);
     db.reader->IncPtr(size);
 }
 
@@ -745,7 +745,7 @@ void Structure::Convert<GreasePencil>(
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Fail>(dest.id, "id", db);
     // DNA: Material **material_array - same ResolvePointer(vector) path as Mesh::mat.
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.material_array, "**material_array", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.material_array, "material_array", db);
     ReadField<ErrorPolicy_Igno>(dest.material_array_size, "material_array_size", db);
     db.reader->IncPtr(size);
 }
@@ -794,7 +794,7 @@ template <>
 void Structure::Convert<bNodeSocket>(
         bNodeSocket &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.identifier, "identifier", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.idname, "idname", db);
@@ -809,7 +809,7 @@ void Structure::Convert<bNodeSocket>(
         ptrval.val = 0;
         const StreamReaderAny::pos old = db.reader->GetCurrentPos();
         try {
-            const Field &f = (*this)["*default_value"];
+            const Field &f = (*this)["default_value"];
             db.reader->IncPtr(f.offset);
             Convert(ptrval, db);
         } catch (const Error &) {
@@ -846,7 +846,7 @@ void Structure::Convert<bNodeSocket>(
             }
         } else if (ptrval.val) {
             // Unknown socket datatype: try generic void* resolve (may still fail on SDNAnr 0).
-            ReadFieldPtr<ErrorPolicy_Igno>(dest.default_value, "*default_value", db);
+            ReadFieldPtr<ErrorPolicy_Igno>(dest.default_value, "default_value", db);
         }
     }
 
@@ -859,7 +859,7 @@ template <>
 void Structure::Convert<bNode>(
         bNode &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
     ReadField<ErrorPolicy_Igno>(dest.inputs, "inputs", db);
     ReadField<ErrorPolicy_Igno>(dest.outputs, "outputs", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
@@ -872,7 +872,7 @@ void Structure::Convert<bNode>(
         dest.type = typeLegacy;
     }
     ReadField<ErrorPolicy_Igno>(dest.custom1, "custom1", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.id, "*id", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.id, "id", db);
     // DNA *storage is void*. DATA blocks often have SDNAnr 0 ("Link"), so typed
     // ResolvePointer fails - same as bNodeSocket.default_value. For UV Map nodes,
     // force-decode as NodeShaderUVMap so uv_map names reach AI_MATKEY_UVWSRC.
@@ -882,7 +882,7 @@ void Structure::Convert<bNode>(
         ptrval.val = 0;
         const StreamReaderAny::pos old = db.reader->GetCurrentPos();
         try {
-            const Field &f = (*this)["*storage"];
+            const Field &f = (*this)["storage"];
             db.reader->IncPtr(f.offset);
             Convert(ptrval, db);
         } catch (const Error &) {
@@ -914,7 +914,7 @@ void Structure::Convert<bNode>(
                 }
             }
         } else if (ptrval.val) {
-            ReadFieldPtr<ErrorPolicy_Igno>(dest.storage, "*storage", db);
+            ReadFieldPtr<ErrorPolicy_Igno>(dest.storage, "storage", db);
         }
     }
     db.reader->IncPtr(size);
@@ -925,11 +925,11 @@ template <>
 void Structure::Convert<bNodeLink>(
         bNodeLink &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.fromnode, "*fromnode", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.tonode, "*tonode", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.fromsock, "*fromsock", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.tosock, "*tosock", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.fromnode, "fromnode", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.tonode, "tonode", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.fromsock, "fromsock", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.tosock, "tosock", db);
     db.reader->IncPtr(size);
 }
 
@@ -952,7 +952,7 @@ void Structure::Convert<MTexPoly>(
 
     {
         std::shared_ptr<Image> tpage;
-        ReadFieldPtr<ErrorPolicy_Igno>(tpage, "*tpage", db);
+        ReadFieldPtr<ErrorPolicy_Igno>(tpage, "tpage", db);
         dest.tpage = tpage.get();
     }
     ReadField<ErrorPolicy_Igno>(dest.flag, "flag", db);
@@ -1010,21 +1010,21 @@ void Structure::Convert<Mesh>(
     } else {
         ReadField<ErrorPolicy_Igno>(dest.smoothresh, "smoothresh_legacy", db);
     }
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mface, "*mface", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mtface, "*mtface", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.tface, "*tface", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mface, "mface", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mtface, "mtface", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.tface, "tface", db);
     // Blender 5+ often leaves *mvert/*mloop/*mpoly null; geometry lives in AttributeStorage
     // (DNA_mesh_types.h attribute_storage + DNA_attribute_types.h).
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mvert, "*mvert", db);
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.medge, "*medge", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mloop, "*mloop", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mloopuv, "*mloopuv", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mloopcol, "*mloopcol", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mpoly, "*mpoly", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mtpoly, "*mtpoly", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.dvert, "*dvert", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.mcol, "*mcol", db);
-    ReadFieldPtr<ErrorPolicy_Fail>(dest.mat, "**mat", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mvert, "mvert", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.medge, "medge", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mloop, "mloop", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mloopuv, "mloopuv", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mloopcol, "mloopcol", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mpoly, "mpoly", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mtpoly, "mtpoly", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.dvert, "dvert", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.mcol, "mcol", db);
+    ReadFieldPtr<ErrorPolicy_Fail>(dest.mat, "mat", db);
 
     // CustomData renames: vdata->vert_data, edata->edge_data, pdata->face_data, ldata->corner_data.
     if (Get("vdata")) {
@@ -1054,9 +1054,9 @@ void Structure::Convert<Mesh>(
     }
 
     // DNA rename: poly_offset_indices -> face_offset_indices (dna_rename_defs.h).
-    ReadField<ErrorPolicy_Igno>(dest.poly_offset_ptr, "*poly_offset_indices", db);
+    ReadField<ErrorPolicy_Igno>(dest.poly_offset_ptr, "poly_offset_indices", db);
     if (!dest.poly_offset_ptr.val) {
-        ReadField<ErrorPolicy_Igno>(dest.poly_offset_ptr, "*face_offset_indices", db);
+        ReadField<ErrorPolicy_Igno>(dest.poly_offset_ptr, "face_offset_indices", db);
     }
     {
         // blender::AttributeStorage (DNA_attribute_types.h)
@@ -1067,7 +1067,7 @@ void Structure::Convert<Mesh>(
     }
 
     ReadField<ErrorPolicy_Igno>(dest.vertex_group_names, "vertex_group_names", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.key, "*key", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.key, "key", db);
 
     db.reader->IncPtr(size);
 }
@@ -1078,7 +1078,7 @@ void Structure::Convert<MDeformVert>(
         MDeformVert &dest,
         const FileDatabase &db) const {
 
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.dw, "*dw", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.dw, "dw", db);
     ReadField<ErrorPolicy_Igno>(dest.totweight, "totweight", db);
 
     db.reader->IncPtr(size);
@@ -1159,13 +1159,13 @@ void Structure::Convert<GroupObject>(
 
     {
         std::shared_ptr<GroupObject> prev;
-        ReadFieldPtr<ErrorPolicy_Fail>(prev, "*prev", db);
+        ReadFieldPtr<ErrorPolicy_Fail>(prev, "prev", db);
         dest.prev = prev.get();
     }
-    ReadFieldPtr<ErrorPolicy_Fail>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Fail>(dest.next, "next", db, true);
     {
         std::shared_ptr<Object> ob;
-        ReadFieldPtr<ErrorPolicy_Igno>(ob, "*ob", db);
+        ReadFieldPtr<ErrorPolicy_Igno>(ob, "ob", db);
         dest.ob = ob.get();
     }
 
@@ -1178,9 +1178,9 @@ void Structure::Convert<ListBase>(
         ListBase &dest,
         const FileDatabase &db) const {
 
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.first, "*first", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.first, "first", db);
     std::shared_ptr<ElemBase> last;
-    ReadFieldPtr<ErrorPolicy_Igno>(last, "*last", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(last, "last", db);
     dest.last = last.get();
 
     db.reader->IncPtr(size);
@@ -1204,9 +1204,9 @@ void Structure::Convert<ModifierData>(
         ModifierData &dest,
         const FileDatabase &db) const {
 
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
     std::shared_ptr<ElemBase> prev;
-    ReadFieldPtr<ErrorPolicy_Warn>(prev, "*prev", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(prev, "prev", db);
     dest.prev = prev.get();
     ReadField<ErrorPolicy_Igno>(dest.type, "type", db);
     ReadField<ErrorPolicy_Igno>(dest.mode, "mode", db);
@@ -1254,10 +1254,10 @@ void Structure::Convert<AssetMetaData>(
             out.clear();
         }
     };
-    readCString("*author", dest.author);
-    readCString("*description", dest.description);
-    readCString("*copyright", dest.copyright);
-    readCString("*license", dest.license);
+    readCString("author", dest.author);
+    readCString("description", dest.description);
+    readCString("copyright", dest.copyright);
+    readCString("license", dest.license);
     db.reader->IncPtr(size);
 }
 
@@ -1270,8 +1270,8 @@ void Structure::Convert<ID>(
     ReadFieldArray<ErrorPolicy_Warn>(dest.name, "name", db);
     ReadField<ErrorPolicy_Igno>(dest.flag, "flag", db);
     // Asset Browser mark (Presence: SDNA *asset_data).
-    if (Get("*asset_data") != nullptr) {
-        ReadFieldPtr<ErrorPolicy_Igno>(dest.asset_data, "*asset_data", db);
+    if (Get("asset_data") != nullptr) {
+        ReadFieldPtr<ErrorPolicy_Igno>(dest.asset_data, "asset_data", db);
     }
 
     db.reader->IncPtr(size);
@@ -1312,10 +1312,10 @@ void Structure::Convert<Scene>(
         const FileDatabase &db) const {
 
     ReadField<ErrorPolicy_Fail>(dest.id, "id", db);
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.camera, "*camera", db);
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.world, "*world", db);
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.basact, "*basact", db);
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.master_collection, "*master_collection", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.camera, "camera", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.world, "world", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.basact, "basact", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.master_collection, "master_collection", db);
     ReadField<ErrorPolicy_Igno>(dest.base, "base", db);
 
     db.reader->IncPtr(size);
@@ -1332,7 +1332,7 @@ void Structure::Convert<Library>(
     ReadFieldArray<ErrorPolicy_Fail>(dest.filename, "filename", db);
     {
         std::shared_ptr<Library> parent;
-        ReadFieldPtr<ErrorPolicy_Warn>(parent, "*parent", db);
+        ReadFieldPtr<ErrorPolicy_Warn>(parent, "parent", db);
         dest.parent = parent.get();
     }
 
@@ -1350,7 +1350,7 @@ void Structure::Convert<Tex>(
     int temp = 0;
     ReadField<ErrorPolicy_Fail>(temp, "type", db);
     dest.type = static_cast<Assimp::Blender::Tex::Type>(temp);
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.ima, "*ima", db);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.ima, "ima", db);
 
     db.reader->IncPtr(size);
 }
@@ -1388,7 +1388,7 @@ void Structure::Convert<MirrorModifierData>(
     ReadField<ErrorPolicy_Igno>(dest.flag, "flag", db);
     ReadField<ErrorPolicy_Igno>(dest.tolerance, "tolerance", db);
     std::shared_ptr<Object> mirror_ob;
-    ReadFieldPtr<ErrorPolicy_Igno>(mirror_ob, "*mirror_ob", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(mirror_ob, "mirror_ob", db);
     dest.mirror_ob = mirror_ob.get();
 
     db.reader->IncPtr(size);
@@ -1420,7 +1420,7 @@ void Structure::Convert<Image>(
     ReadField<ErrorPolicy_Igno>(dest.yrep, "yrep", db);
     ReadField<ErrorPolicy_Igno>(dest.twsta, "twsta", db);
     ReadField<ErrorPolicy_Igno>(dest.twend, "twend", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.packedfile, "*packedfile", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.packedfile, "packedfile", db);
     ReadField<ErrorPolicy_Igno>(dest.packedfiles, "packedfiles", db);
     ReadField<ErrorPolicy_Igno>(dest.lastupdate, "lastupdate", db);
     ReadField<ErrorPolicy_Igno>(dest.lastused, "lastused", db);
@@ -1441,7 +1441,7 @@ void Structure::Convert<CustomData>(
     ReadField<ErrorPolicy_Warn>(dest.totlayer, "totlayer", db);
     ReadField<ErrorPolicy_Warn>(dest.maxlayer, "maxlayer", db);
     ReadField<ErrorPolicy_Warn>(dest.totsize, "totsize", db);
-    ReadFieldPtrVector<ErrorPolicy_Warn>(dest.layers, "*layers", db);
+    ReadFieldPtrVector<ErrorPolicy_Warn>(dest.layers, "layers", db);
 
     db.reader->IncPtr(size);
 }
@@ -1451,7 +1451,7 @@ template <>
 void Structure::Convert<AttributeStorageDna>(
         AttributeStorageDna &dest,
         const FileDatabase &db) const {
-    ReadField<ErrorPolicy_Igno>(dest.dna_attributes, "*dna_attributes", db);
+    ReadField<ErrorPolicy_Igno>(dest.dna_attributes, "dna_attributes", db);
     ReadField<ErrorPolicy_Igno>(dest.dna_attributes_num, "dna_attributes_num", db);
     db.reader->IncPtr(size);
 }
@@ -1473,7 +1473,7 @@ void Structure::Convert<CustomDataLayer>(
     // *data is void* in file SDNA. ReadField looks up dna[f.type] and dna["void"]
     // is not a STRC, so the pointer stays unread. Convert Pointer directly.
     dest.data_ptr.val = 0;
-    if (const Field *df = Get("*data")) {
+    if (const Field *df = Get("data")) {
         if ((df->flags & FieldFlag_Pointer) != 0) {
             const StreamReaderAny::pos old = db.reader->GetCurrentPos();
             db.reader->IncPtr(df->offset);
@@ -1482,7 +1482,7 @@ void Structure::Convert<CustomDataLayer>(
         }
     }
     // Igno: unknown/newer CD types must not abort Mesh convert.
-    ReadCustomDataPtr<ErrorPolicy_Igno>(dest.data, dest.type, "*data", db);
+    ReadCustomDataPtr<ErrorPolicy_Igno>(dest.data, dest.type, "data", db);
     dest.data_count = 0;
     if (dest.data && dest.data_ptr.val) {
         const FileBlockHead *block = LocateFileBlockForAddress(dest.data_ptr, db);
@@ -1516,7 +1516,7 @@ void Structure::Convert<ArmatureModifierData>(
     ReadField<ErrorPolicy_Warn>(dest.modifier, "modifier", db);
     {
         std::shared_ptr<Object> armOb;
-        ReadFieldPtr<ErrorPolicy_Igno>(armOb, "*object", db);
+        ReadFieldPtr<ErrorPolicy_Igno>(armOb, "object", db);
         dest.object = armOb.get();
     }
     ReadFieldArray<ErrorPolicy_Igno>(dest.defgrp_name, "defgrp_name", db);
@@ -1532,7 +1532,7 @@ template <>
 void Structure::Convert<bConstraint>(
         bConstraint &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.next, "next", db, true);
     ReadField<ErrorPolicy_Igno>(dest.type, "type", db);
     ReadField<ErrorPolicy_Igno>(dest.flag, "flag", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
@@ -1544,7 +1544,7 @@ template <>
 void Structure::Convert<bPoseChannel>(
         bPoseChannel &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.next, "next", db, true);
     ReadField<ErrorPolicy_Igno>(dest.constraints, "constraints", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
     db.reader->IncPtr(size);
@@ -1583,10 +1583,10 @@ template <>
 void Structure::Convert<bDeformGroup>(
         bDeformGroup &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
     {
         std::shared_ptr<ElemBase> prev;
-        ReadFieldPtr<ErrorPolicy_Igno>(prev, "*prev", db);
+        ReadFieldPtr<ErrorPolicy_Igno>(prev, "prev", db);
         dest.prev = prev.get();
     }
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
@@ -1598,13 +1598,13 @@ template <>
 void Structure::Convert<KeyBlock>(
         KeyBlock &dest,
         const FileDatabase &db) const {
-    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "*next", db, true);
+    ReadFieldPtr<ErrorPolicy_Warn>(dest.next, "next", db, true);
     ReadField<ErrorPolicy_Igno>(dest.curval, "curval", db);
     ReadField<ErrorPolicy_Igno>(dest.totelem, "totelem", db);
     ReadFieldArray<ErrorPolicy_Igno>(dest.name, "name", db);
     dest.co.clear();
     try {
-        const Field &f = (*this)["*data"];
+        const Field &f = (*this)["data"];
         const StreamReaderAny::pos old = db.reader->GetCurrentPos();
         db.reader->IncPtr(f.offset);
         Pointer ptrval;
@@ -1634,7 +1634,7 @@ void Structure::Convert<Key>(
         Key &dest,
         const FileDatabase &db) const {
     ReadField<ErrorPolicy_Warn>(dest.id, "id", db);
-    ReadFieldPtr<ErrorPolicy_Igno>(dest.adt, "*adt", db);
+    ReadFieldPtr<ErrorPolicy_Igno>(dest.adt, "adt", db);
     ReadField<ErrorPolicy_Igno>(dest.block, "block", db);
     ReadField<ErrorPolicy_Igno>(dest.elemsize, "elemsize", db);
     ReadField<ErrorPolicy_Igno>(dest.totkey, "totkey", db);

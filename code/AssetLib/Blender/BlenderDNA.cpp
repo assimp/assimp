@@ -54,6 +54,66 @@ using namespace Assimp;
 using namespace Assimp::Blender;
 using namespace Assimp::Formatter;
 
+static bool IsDnaIdentStart(char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+}
+
+static bool IsDnaIdentChar(char c) {
+    return IsDnaIdentStart(c) || (c >= '0' && c <= '9');
+}
+
+/** Parse a DNA NAME-table declaration into identifier lookup plus pointer/array metadata. */
+static void ParseDnaMember(const std::string &dnaName, Field &f, bool i64bit) {
+    f.dna_name = dnaName;
+    f.flags = 0u;
+    f.pointer_depth = 0;
+    for (char c : dnaName) {
+        if (c == '*') {
+            ++f.pointer_depth;
+        }
+    }
+
+    // Pointers always specify the size of the pointee instead of their own.
+    // Function pointers are named `(*foo)()` / `(*foo)(void)` - also pointer-sized
+    // (otherwise offsets after callbacks drift, e.g. ParticleSystem.name/seed).
+    const bool isFuncPtr = dnaName.size() >= 2 && dnaName[0] == '(' && dnaName[1] == '*';
+    if (f.pointer_depth != 0 || isFuncPtr) {
+        f.size = i64bit ? 8 : 4;
+        f.flags |= FieldFlag_Pointer;
+        if (isFuncPtr && f.pointer_depth == 0) {
+            f.pointer_depth = 1;
+        }
+    }
+
+    size_t i = 0;
+    while (i < dnaName.size() && !IsDnaIdentStart(dnaName[i])) {
+        ++i;
+    }
+    const size_t start = i;
+    while (i < dnaName.size() && IsDnaIdentChar(dnaName[i])) {
+        ++i;
+    }
+    // Older files store unnamed array members such as ClothSimSettings `float [3]`.
+    // Keep the field for offsets/sizes; there is no identifier to index.
+    if (start == i) {
+        f.name.clear();
+    } else {
+        f.name = dnaName.substr(start, i - start);
+    }
+
+    // Arrays specify the size of a single element so we parse the (possibly
+    // multi-dimensional) declaration to obtain the actual size of the array.
+    // Lookup uses the identifier only; brackets stay in dna_name / array_sizes.
+    if (!dnaName.empty() && dnaName.back() == ']') {
+        if (dnaName.find('[') == std::string::npos) {
+            throw DeadlyImportError("BlenderDNA: Encountered invalid array declaration ", dnaName);
+        }
+        f.flags |= FieldFlag_Array;
+        DNA::ExtractArraySize(dnaName, f.array_sizes);
+        f.size *= f.array_sizes[0] * f.array_sizes[1];
+    }
+}
+
 static bool match4(StreamReaderAny &stream, const char *string) {
     ai_assert(nullptr != string);
     char tmp[4];
@@ -191,40 +251,12 @@ void DNAParser::Parse() {
                 throw DeadlyImportError("BlenderDNA: Invalid name index in structure field ", j, " (there are only ", names.size(), " entries)");
             }
 
-            f.name = names[j];
-            f.flags = 0u;
+            ParseDnaMember(names[j], f, db.i64bit);
 
-            // pointers always specify the size of the pointee instead of their own.
-            // The pointer asterisk remains a property of the lookup name.
-            // Function pointers are named `(*foo)()` / `(*foo)(void)` - also pointer-sized
-            // (otherwise offsets after callbacks drift, e.g. ParticleSystem.name/seed).
-            const bool isFuncPtr = f.name.size() >= 2 && f.name[0] == '(' && f.name[1] == '*';
-            if (f.name[0] == '*' || isFuncPtr) {
-                f.size = db.i64bit ? 8 : 4;
-                f.flags |= FieldFlag_Pointer;
+            // maintain separate indexes; unnamed members have no lookup key
+            if (!f.name.empty()) {
+                s.indices[f.name] = s.fields.size() - 1;
             }
-
-            // arrays, however, specify the size of a single element so we
-            // need to parse the (possibly multi-dimensional) array declaration
-            // in order to obtain the actual size of the array in the file.
-            // Also we need to alter the lookup name to include no array
-            // brackets anymore or size fixup won't work (if our size does
-            // not match the size read from the DNA).
-            if (*f.name.rbegin() == ']') {
-                const std::string::size_type rb = f.name.find('[');
-                if (rb == std::string::npos) {
-                    throw DeadlyImportError("BlenderDNA: Encountered invalid array declaration ", f.name);
-                }
-
-                f.flags |= FieldFlag_Array;
-                DNA::ExtractArraySize(f.name, f.array_sizes);
-                f.name = f.name.substr(0, rb);
-
-                f.size *= f.array_sizes[0] * f.array_sizes[1];
-            }
-
-            // maintain separate indexes
-            s.indices[f.name] = s.fields.size() - 1;
             offset += f.size;
         }
         s.size = offset;

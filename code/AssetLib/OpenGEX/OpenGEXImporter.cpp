@@ -217,7 +217,7 @@ static void propId2StdString(Property *prop, std::string &name, std::string &key
 #else
         name = prop->m_key->m_buffer;
 #endif
-        if (Value::ValueType::ddl_string == prop->m_value->m_type) {
+        if (nullptr != prop->m_value && Value::ValueType::ddl_string == prop->m_value->m_type) {
             key = prop->m_value->getString();
         }
     }

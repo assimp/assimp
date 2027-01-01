@@ -431,6 +431,20 @@ inline void CopyData(size_t count,
 
 template <class T>
 bool Accessor::ExtractData(T *&outData) {
+    // The bufferView itself is attacker-controlled too: BufferView::Read
+    // does not validate it against the underlying buffer, so a view
+    // extending past the buffer would pass the accessor bounds below and
+    // the memcpy would read beyond the allocation. Check before
+    // GetPointer() forms a pointer into the view.
+    if (!bufferView || !bufferView->buffer) {
+        return false;
+    }
+    const bool viewFitsBuffer = bufferView->byteOffset <= bufferView->buffer->byteLength &&
+            bufferView->byteLength <= bufferView->buffer->byteLength - bufferView->byteOffset;
+    if (!viewFitsBuffer) {
+        return false;
+    }
+
     uint8_t *data = GetPointer();
     if (!data) return false;
 
@@ -440,9 +454,19 @@ bool Accessor::ExtractData(T *&outData) {
     const size_t stride = byteStride ? byteStride : elemSize;
 
     const size_t targetElemSize = sizeof(T);
-    ai_assert(elemSize <= targetElemSize);
-
-    ai_assert(count * stride <= bufferView->byteLength);
+    // Bounds are attacker-controlled (accessor count/stride/offset vs
+    // bufferView length); an assert is not a check -- it aborts in
+    // fuzz/debug builds (OSS-Fuzz 593141196) and is a no-op in release,
+    // giving an out-of-bounds read in the memcpy below.
+    const bool fitsBufferView = byteOffset <= bufferView->byteLength &&
+            elemSize <= bufferView->byteLength - byteOffset;
+    if (elemSize > targetElemSize || stride == 0 || !fitsBufferView) {
+        return false;
+    }
+    const size_t maxCount = (bufferView->byteLength - byteOffset - elemSize) / stride + 1;
+    if (count > maxCount) {
+        return false;
+    }
 
     outData = new T[count];
     if (stride == elemSize && targetElemSize == elemSize) {

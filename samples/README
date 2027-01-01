@@ -21,6 +21,11 @@ command:
 
 > sudo apt install freeglut
 
+For instance on openSUSE to install freeglut you can use the following
+command:
+
+> sudo zypper install freeglut-devel
+
 All samples will be placed at
 
 Win32: <assimp_repo>/<config>/bin

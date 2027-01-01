@@ -273,7 +273,10 @@ void MDLImporter::ParseTextureColorData(const unsigned char *szData,
         if(pcNew->mWidth != 0 && pcNew->mHeight > UINT_MAX/pcNew->mWidth) {
             throw DeadlyImportError("Invalid MDL file. A texture is too big.");
         }
-        pcNew->pcData = new aiTexel[pcNew->mWidth * pcNew->mHeight];
+        // value-initialise: only the format branches below write texels, so an
+        // iType none of them handles would otherwise hand the caller a texture
+        // made of whatever the allocation happened to contain
+        pcNew->pcData = new aiTexel[pcNew->mWidth * pcNew->mHeight]();
     }
 
     // R5G6B5 format (with or without MIPs)
@@ -411,6 +414,12 @@ void MDLImporter::ParseTextureColorData(const unsigned char *szData,
         *piSkip = i;
 
         // FIXME: Also support for MIP maps?
+    }
+    // unknown format - the size of the colour data in the file is not known
+    // ****************************************************************
+    else {
+        ASSIMP_LOG_WARN("Unsupported MDL texture format: ", iType);
+        *piSkip = 0;
     }
 }
 

@@ -41,7 +41,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AbstractImportExportBase.h"
 #include "UnitTestPCH.h"
 
+#include <assimp/material.h>
 #include <assimp/postprocess.h>
+#include <assimp/scene.h>
 #include <assimp/Importer.hpp>
 
 using namespace Assimp;
@@ -67,4 +69,26 @@ TEST_F(utHMPImportExport, rejectsUnterminatedExternalTextureName) {
 
     EXPECT_EQ(nullptr, scene);
     EXPECT_STREQ("Invalid MDL file. External texture path is not null-terminated.", importer.GetErrorString());
+}
+
+TEST_F(utHMPImportExport, skinFormatWithoutDecoderLeavesNoUninitialisedTexels) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(
+            ASSIMP_TEST_MODELS_DIR "/HMP/unsupported_skin_format.hmp",
+            aiProcess_ValidateDataStructure);
+
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMaterials);
+
+    // The skin type has no decoder, so no texel is ever written. The texture
+    // must still be fully defined: it collapses to a single black colour
+    // instead of to whatever the allocation happened to hold.
+    EXPECT_EQ(0u, scene->mNumTextures);
+
+    aiColor4D diffuse(1.0f, 1.0f, 1.0f, 1.0f);
+    ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->Get(AI_MATKEY_COLOR_DIFFUSE, diffuse));
+    EXPECT_EQ(0.0f, diffuse.r);
+    EXPECT_EQ(0.0f, diffuse.g);
+    EXPECT_EQ(0.0f, diffuse.b);
+    EXPECT_EQ(0.0f, diffuse.a);
 }

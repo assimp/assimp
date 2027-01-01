@@ -1889,7 +1889,10 @@ void MDLImporter::AddBonesToNodeGraph_3DGS_MDL7(const MDL::IntBone_MDL7 **apcBon
     unsigned int qq = 0;
     for (uint32_t i = 0; i < pcHeader->bones_num; ++i) {
 
-        const MDL::IntBone_MDL7 *const pcBone = *apcBones++;
+        // Index the array instead of advancing apcBones: the recursive call below
+        // takes the same base pointer but iterates bones_num entries again, so an
+        // advanced apcBones makes it read past the end of the bone list.
+        const MDL::IntBone_MDL7 *const pcBone = apcBones[i];
         if (pcBone->iParent != iParentIndex) continue;
 
         aiNode *pcNode = pcParent->mChildren[qq++] = new aiNode();

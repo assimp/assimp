@@ -41,10 +41,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "AbstractImportExportBase.h"
 #include "UnitTestPCH.h"
 
-#include <assimp/postprocess.h>
-#include <assimp/Importer.hpp>
-#include <assimp/scene.h>
 #include <assimp/SpatialSort.h>
+#include <assimp/postprocess.h>
+#include <assimp/scene.h>
+#include <assimp/Importer.hpp>
+
+#include <string>
 
 using namespace Assimp;
 
@@ -85,6 +87,29 @@ TEST(utBlenderImporter, importBlenderDefault250) {
     ASSERT_NE(nullptr, scene);
 }
 
+TEST(utBlenderImporter, importBlenderDefault250ZstdCompressed) {
+#ifndef ASSIMP_BLEND_SUPPORT_ZSTD
+    GTEST_SKIP() << "Assimp built without ZSTD support";
+#endif
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/BLEND/BlenderDefault_250_zstd.blend", aiProcess_ValidateDataStructure);
+    EXPECT_NE(nullptr, scene);
+}
+
+TEST(utBlenderImporter, importBlenderFormatV1Header) {
+#ifndef ASSIMP_BLEND_SUPPORT_ZSTD
+    GTEST_SKIP() << "Assimp built without ZSTD support";
+#endif
+    // Blender 5.0 format-v1 container (ZSTD + BLENDER17-01v0500). Must not hit
+    // "invalid size of file block". Mesh count depends on AttributeStorage hydrate.
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(
+            ASSIMP_TEST_MODELS_DIR "/BLEND/BlenderFormatV1_Header.blend", 0);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    EXPECT_EQ(std::string::npos, std::string(importer.GetErrorString()).find("invalid size of file block"));
+    EXPECT_GE(scene->mNumMeshes, 1u);
+}
+
 TEST(utBlenderImporter, importBlenderDefault250Compressed) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/BLEND/BlenderDefault_250_Compressed.blend", aiProcess_ValidateDataStructure);
@@ -94,8 +119,8 @@ TEST(utBlenderImporter, importBlenderDefault250Compressed) {
 TEST(utBlenderImporter, importBlenderDefault262) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/BLEND/BlenderDefault_262.blend", aiProcess_ValidateDataStructure);
-    // FIXME: this is probably not right, loading this should succeed
-    ASSERT_EQ(nullptr, scene);
+    // Previously aborted on dangling DNA pointers; now treated as null like Blender.
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
 }
 
 TEST(utBlenderImporter, importBlenderDefault269) {
@@ -125,7 +150,7 @@ TEST(utBlenderImporter, importCubeHierarchy_248) {
 TEST(utBlenderImporter, importHuman) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/BLEND/HUMAN.blend", aiProcess_ValidateDataStructure);
-	ASSERT_NE(nullptr, scene);
+    ASSERT_NE(nullptr, scene);
 }
 
 TEST(utBlenderImporter, importMirroredCube_252) {
@@ -233,8 +258,7 @@ TEST_F(utBlenderImporterExporter, importBlendWithSubdivisionSurface) {
     SpatialSort spatialSortVertices0;
     spatialSortVertices0.Fill(scene->mMeshes[0]->mVertices, scene->mMeshes[0]->mNumVertices, sizeof(aiVector3D), true);
 
-    for (unsigned int i = 0; i < scene->mMeshes[1]->mNumVertices; ++i)
-    {
+    for (unsigned int i = 0; i < scene->mMeshes[1]->mNumVertices; ++i) {
         auto positionMesh1 = scene->mMeshes[1]->mVertices[i];
         std::vector<unsigned int> spatialSortResult;
         spatialSortVertices0.FindPositions(positionMesh1, 1.0e-6f, spatialSortResult);

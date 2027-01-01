@@ -255,7 +255,7 @@ def main():
             is_raw_ptr = not not type.count("$")
             ptr_decl = "*"*(type.count("*") + (1 if is_raw_ptr else 0))
             
-            name_dna = ptr_decl+name_canonical #+array_part
+            name_dna = name_canonical
 
             #required  = "false"
             policy = map_policy[policy]

@@ -49,12 +49,21 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "BlenderLoader.h"
 #include "BlenderDNA.h"
 #include "BlenderScene.h"
-#include <deque>
+#include <assimp/anim.h>
+#include <assimp/camera.h>
+#include <assimp/light.h>
 #include <assimp/material.h>
-
-struct aiTexture;
+#include <assimp/texture.h>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <unordered_map>
 
 namespace Assimp {
+class IOSystem;
 namespace Blender {
 
     // --------------------------------------------------------------------
@@ -124,7 +133,9 @@ namespace Blender {
     // The C++ standard defines and expects this behavior: true if lhs < rhs, false otherwise.
     struct ObjectCompare {
         bool operator() (const Object* left, const Object* right) const {
-            return ::strncmp(left->id.name, right->id.name, strlen( left->id.name ) ) < 0;
+            // Full-string order. strncmp(..., strlen(left)) treats "store_armature" and
+            // "store_armature.001" as equivalent and drops one object from the child set.
+            return ::strncmp(left->id.name, right->id.name, MaxNameLen) < 0;
         }
     };
 
@@ -147,11 +158,12 @@ namespace Blender {
         // The C++ standard defines and expects this behavior: true if lhs < rhs, false otherwise.
         struct ObjectCompare {
             bool operator() (const Object* left, const Object* right) const {
-                return ::strncmp( left->id.name, right->id.name, strlen( left->id.name ) ) < 0;
+                return ::strncmp(left->id.name, right->id.name, MaxNameLen) < 0;
             }
         };
 
         ObjectSet objects;
+        std::set<const Object *> converted_objects;
 
         TempArray <std::vector, aiMesh> meshes;
         TempArray <std::vector, aiCamera> cameras;
@@ -167,6 +179,51 @@ namespace Blender {
 
         // next texture ID for each texture type, respectively
         unsigned int next_texture[aiTextureType_UNKNOWN+1];
+
+        // Dedupe embedded aiTexture by Blender Image* (packedfiles / packedfile).
+        std::unordered_map<const Image *, unsigned int> embeddedImageTexIndex;
+
+        // Objects with AnimData (Object TRS -> aiNodeAnim), filled during ConvertNode.
+        std::vector<const Object *> trs_anim_objects;
+        // Camera objects (legacy list; also covered by trs_anim_objects).
+        std::vector<const Object *> camera_objects;
+        /** Directory of the .blend (for // relative MeshCache paths). */
+        std::string blendDirectory;
+        /** Optional IO for MeshCache MDD load. */
+        Assimp::IOSystem *io = nullptr;
+        /** Shape-key targets attached to aiMeshes (for weight-curve morph anim). */
+        struct ShapeKeyMeshRef {
+            std::string meshName;
+            std::vector<std::string> keyNames;
+            const Key *key = nullptr;
+            const Object *obj = nullptr;
+        };
+        std::vector<ShapeKeyMeshRef> shapeKeyMeshes;
+        /** MeshCache MDD -> aiMeshAnim produced during ConvertMesh. */
+        std::vector<aiAnimation *> pendingMeshAnims;
+        /**
+         * Optional per-submesh DNA totvert map (aiMesh vert -> Mesh.totvert).
+         * ConvertMesh usually builds an equivalent corner map locally. Keep/store
+         * outToSrcVert or this bag when the host must frame-build some anim kinds
+         * itself (MDD vs ShapeKeys coexistence, PC2, Alembic MeshSeqCache, etc.).
+         */
+        std::vector<std::vector<int>> meshSrcVertDna;
+        /** Armature objects (bone hierarchy + pose Action -> aiNodeAnim). */
+        std::vector<const Object *> armature_objects;
+        /**
+         * Map Armature Object name -> bone rest name used as aiNode::mName
+         * (unique: "ArmatureObj|BoneName") for pose channel targeting.
+         */
+        struct TransparentStringHash {
+            using is_transparent = void;
+            size_t operator()(std::string_view text) const noexcept {
+                return std::hash<std::string_view>{}(text);
+            }
+        };
+        using TransparentStringMap = std::unordered_map<std::string, std::string,
+                TransparentStringHash, std::equal_to<>>;
+        std::unordered_map<std::string, TransparentStringMap,
+                TransparentStringHash, std::equal_to<>> armatureBoneNodeNames;
 
         // original file data
         const FileDatabase& db;

@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/light.h>
 #include <assimp/mesh.h>
 #include <assimp/texture.h>
+#include <cstdio>
 
 using namespace ::Assimp;
 using namespace ::Assimp::Blender;
@@ -75,4 +76,13 @@ TEST_F(BlenderIntermediateTest, ConversionData_ObjectCompareTest) {
     Blender::ObjectCompare cmp_false_because_first_is_greater_than_second;
     res = cmp_false_because_first_is_greater_than_second(&obj2, &obj1);
     EXPECT_FALSE(res);
+
+    Object prefix;
+    Object extended;
+    std::snprintf(prefix.id.name, sizeof(prefix.id.name), "%s", "OBstore_armature");
+    std::snprintf(extended.id.name, sizeof(extended.id.name), "%s", "OBstore_armature.001");
+    Blender::ObjectCompare cmp;
+    EXPECT_TRUE(cmp(&prefix, &extended));
+    EXPECT_FALSE(cmp(&extended, &prefix));
+    EXPECT_FALSE(cmp(&prefix, &prefix));
 }

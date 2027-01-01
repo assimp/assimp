@@ -49,6 +49,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/SceneCombiner.h>
 #include <assimp/Subdivision.h>
 #include <assimp/scene.h>
+#include <cstring>
 #include <memory>
 
 #include <functional>
@@ -70,41 +71,47 @@ static const fpCreateModifier creators[] = {
     nullptr // sentinel
 };
 
-
 // ------------------------------------------------------------------------------------------------
 void BlenderModifierShowcase::ApplyModifiers(aiNode &out, ConversionData &conv_data, const Scene &in, const Object &orig_object) {
     size_t cnt = 0u, ful = 0u;
 
-    // NOTE: this cast is potentially unsafe by design, so we need to perform type checks before
-    // we're allowed to dereference the pointers without risking to crash. We might still be
-    // invoking UB btw - we're assuming that the ModifierData member of the respective modifier
-    // structures is at offset sizeof(vftable) with no padding.
-    const SharedModifierData *cur = static_cast<const SharedModifierData *>(orig_object.modifiers.first.get());
-    for (; cur; cur = static_cast<const SharedModifierData *>(cur->modifier.next.get()), ++ful) {
-        ai_assert(cur->dna_type);
+    // Walk by converted hull. Plain ModifierData stores `next` on the object;
+    // XXXModifierData wrappers store it on the nested ModifierData header.
+    BlendPtrVisit mods;
+    for (std::shared_ptr<ElemBase> node = orig_object.modifiers.first;
+            node && mods.enter(node.get());
+            node = BlendDnaListNext(*node), ++ful) {
+        const ModifierData *header = BlendModifierHeader(*node);
+        if (header == nullptr) {
+            ASSIMP_LOG_WARN("BlendModifier: list node is not a ModifierData hull");
+            continue;
+        }
+        ai_assert(node->dna_type);
 
-        const Structure *s = conv_data.db.dna.Get(cur->dna_type);
+        const Structure *s = conv_data.db.dna.Get(node->dna_type);
         if (!s) {
-            ASSIMP_LOG_WARN("BlendModifier: could not resolve DNA name: ", cur->dna_type);
+            ASSIMP_LOG_WARN("BlendModifier: could not resolve DNA name: ", node->dna_type);
             continue;
         }
 
-        // this is a common trait of all XXXMirrorData structures in BlenderDNA
-        const Field *f = s->Get("modifier");
-        if (!f || f->offset != 0) {
-            ASSIMP_LOG_WARN("BlendModifier: expected a `modifier` member at offset 0");
-            continue;
+        if (const char *hull = node->converted_hull != nullptr ? node->converted_hull : node->dna_type;
+                hull == nullptr || !BlendCStrEq(hull, "ModifierData")) {
+            // this is a common trait of all XXXModifierData structures in BlenderDNA
+            const Field *f = s->Get("modifier");
+            if (!f || f->offset != 0) {
+                ASSIMP_LOG_WARN("BlendModifier: expected a `modifier` member at offset 0");
+                continue;
+            }
+
+            s = conv_data.db.dna.Get(f->type);
+            if (!s || s->name != "ModifierData") {
+                ASSIMP_LOG_WARN("BlendModifier: expected a ModifierData structure as first member");
+                continue;
+            }
         }
 
-        s = conv_data.db.dna.Get(f->type);
-        if (!s || s->name != "ModifierData") {
-            ASSIMP_LOG_WARN("BlendModifier: expected a ModifierData structure as first member");
-            continue;
-        }
-
-        // now, we can be sure that we should be fine to dereference *cur* as
-        // ModifierData (with the above note).
-        const ModifierData &dat = cur->modifier;
+        const ModifierData &dat = *header;
+        const ElemBase *cur = node.get();
 
         const fpCreateModifier *curgod = creators;
         std::vector<BlenderModifier *>::iterator curmod = cached_modifiers->begin(), endmod = cached_modifiers->end();
@@ -118,16 +125,25 @@ void BlenderModifierShowcase::ApplyModifiers(aiNode &out, ConversionData &conv_d
             }
 
             BlenderModifier *const modifier = *curmod;
-            if (modifier->IsActive(dat)) {
-                modifier->DoIt(out, conv_data, *static_cast<const ElemBase *>(cur), in, orig_object);
-                cnt++;
-
-                curgod = nullptr;
-                break;
+            if (!modifier->IsActive(dat)) {
+                continue;
             }
+            // Generic converted hull must not be cast as Mirror/Subsurf.
+            if (const char *need = modifier->RequiredDnaType();
+                    need != nullptr && !BlendElemConvertedHullIs(*cur, need)) {
+                const char *have = cur->converted_hull ? cur->converted_hull : cur->dna_type;
+                ASSIMP_LOG_DEBUG("BlendModifier: skip `", dat.name, "` handler - converted hull `",
+                        have ? have : "?", "`, need `", need, "`");
+                continue;
+            }
+            modifier->DoIt(out, conv_data, *cur, in, orig_object);
+            cnt++;
+
+            curgod = nullptr;
+            break;
         }
         if (curgod) {
-            ASSIMP_LOG_WARN("Couldn't find a handler for modifier: ", dat.name);
+            ASSIMP_LOG_DEBUG("Couldn't find a handler for modifier: ", dat.name);
         }
     }
 
@@ -141,18 +157,18 @@ void BlenderModifierShowcase::ApplyModifiers(aiNode &out, ConversionData &conv_d
 }
 
 // ------------------------------------------------------------------------------------------------
-bool BlenderModifier_Mirror ::IsActive(const ModifierData &modin) {
+bool BlenderModifier_Mirror::IsActive(const ModifierData &modin) {
     return modin.type == ModifierData::eModifierType_Mirror;
 }
 
 // ------------------------------------------------------------------------------------------------
-void BlenderModifier_Mirror ::DoIt(aiNode &out, ConversionData &conv_data, const ElemBase &orig_modifier,
+void BlenderModifier_Mirror::DoIt(aiNode &out, ConversionData &conv_data, const ElemBase &orig_modifier,
         const Scene & /*in*/,
         const Object &orig_object) {
     // hijacking the ABI, see the big note in BlenderModifierShowcase::ApplyModifiers()
     const MirrorModifierData &mir = static_cast<const MirrorModifierData &>(orig_modifier);
     ai_assert(mir.modifier.type == ModifierData::eModifierType_Mirror);
-    std::shared_ptr<Object> mirror_ob = mir.mirror_ob.lock();
+    const Object *mirror_ob = mir.mirror_ob;
 
     conv_data.meshes->reserve(conv_data.meshes->size() + out.mNumMeshes);
 
@@ -249,12 +265,12 @@ void BlenderModifier_Mirror ::DoIt(aiNode &out, ConversionData &conv_data, const
 }
 
 // ------------------------------------------------------------------------------------------------
-bool BlenderModifier_Subdivision ::IsActive(const ModifierData &modin) {
+bool BlenderModifier_Subdivision::IsActive(const ModifierData &modin) {
     return modin.type == ModifierData::eModifierType_Subsurf;
 }
 
 // ------------------------------------------------------------------------------------------------
-void BlenderModifier_Subdivision ::DoIt(aiNode &out, ConversionData &conv_data, const ElemBase &orig_modifier,
+void BlenderModifier_Subdivision::DoIt(aiNode &out, ConversionData &conv_data, const ElemBase &orig_modifier,
         const Scene & /*in*/,
         const Object &orig_object) {
     // hijacking the ABI, see the big note in BlenderModifierShowcase::ApplyModifiers()

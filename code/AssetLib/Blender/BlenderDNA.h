@@ -51,7 +51,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <stdint.h>
 #include <assimp/DefaultLogger.hpp>
 #include <map>
+#include <cstring>
 #include <memory>
+#include <string>
 
 // enable verbose log output. really verbose, so be careful.
 #ifdef ASSIMP_BUILD_DEBUG
@@ -100,22 +102,192 @@ struct Error : DeadlyImportError {
  *  descendents. It serves as base class for all data structure fields. */
 // -------------------------------------------------------------------------------
 struct ElemBase {
-    ElemBase() :
-            dna_type(nullptr) {
-        // empty
-    }
+    ElemBase() = default;
 
     virtual ~ElemBase() = default;
 
-    /** Type name of the element. The type
-     * string points is the `c_str` of the `name` attribute of the
-     * corresponding `Structure`, that is, it is only valid as long
-     * as the DNA is not modified. The dna_type is only set if the
-     * data type is not static, i.e. a std::shared_ptr<ElemBase>
-     * in the scene description would have its type resolved
-     * at runtime, so this member is always set. */
-    const char *dna_type;
+    /** File SDNA structure name (`Structure::name` c_str). Valid while DNA lives. */
+    const char *dna_type{ nullptr };
+
+    /**
+     * C++ converter hull actually allocated (usually same as #dna_type).
+     * GenericModifierData fallback keeps #dna_type as the file label but sets
+     * this to the stand-in name so casts cannot OOB (CodeRabbit PR7099).
+     */
+    const char *converted_hull{ nullptr };
 };
+
+inline bool BlendCStrEq(const char *s, const char *lit, size_t maxLen = 1024);
+
+inline bool BlendElemConvertedHullIs(const ElemBase &e, const char *need) {
+    if (need == nullptr) {
+        return false;
+    }
+    const char *have = e.converted_hull != nullptr ? e.converted_hull : e.dna_type;
+    return BlendCStrEq(have, need);
+}
+
+inline void BlendElemBindConvertedHull(ElemBase &e, const char *fileSdnaName, const char *allocatedHullName) {
+    e.dna_type = fileSdnaName;
+    e.converted_hull = allocatedHullName != nullptr ? allocatedHullName : fileSdnaName;
+}
+
+/** Bound for SDNA type names and DNA char arrays used as C strings. */
+static const size_t kBlendDnaCStringMax = 1024;
+
+inline size_t BlendStrnlen(const char *s, size_t maxLen) {
+    size_t n = 0;
+    if (s == nullptr) {
+        return 0;
+    }
+    while (n < maxLen && s[n] != '\0') {
+        ++n;
+    }
+    return n;
+}
+
+inline bool BlendCStrEq(const char *s, const char *lit, size_t maxLen) {
+    if (s == nullptr || lit == nullptr || maxLen == 0) {
+        return false;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return false;
+    }
+    if (const size_t m = BlendStrnlen(lit, maxLen); m == maxLen || n != m) {
+        return false;
+    }
+    return std::memcmp(s, lit, n) == 0;
+}
+
+inline bool BlendCStrEndsWith(const char *s, const char *suffix, size_t maxLen = kBlendDnaCStringMax) {
+    if (s == nullptr || suffix == nullptr || maxLen == 0) {
+        return false;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return false;
+    }
+    const size_t m = BlendStrnlen(suffix, maxLen);
+    if (m == 0 || m == maxLen || n < m) {
+        return false;
+    }
+    return std::memcmp(s + (n - m), suffix, m) == 0;
+}
+
+inline void BlendCopyCStr(char *out, size_t outSize, const char *src, size_t srcMax) {
+    if (out == nullptr || outSize == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (src == nullptr || srcMax == 0) {
+        return;
+    }
+    const size_t cap = (srcMax < outSize) ? srcMax : outSize;
+    const size_t n = BlendStrnlen(src, cap - 1);
+    if (n > 0) {
+        std::memcpy(out, src, n);
+    }
+    out[n] = '\0';
+}
+
+template <size_t N>
+inline void BlendCopyCStr(char *out, size_t outSize, const char (&src)[N]) {
+    BlendCopyCStr(out, outSize, src, N);
+}
+
+template <size_t M>
+inline bool BlendDnaCStrEq(const char (&s)[M], const char *lit) {
+    return BlendCStrEq(s, lit, M);
+}
+
+
+inline bool BlendCStrStartsWith(const char *s, const char *prefix, size_t maxLen) {
+    if (s == nullptr || prefix == nullptr || maxLen == 0) {
+        return false;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return false;
+    }
+    const size_t m = BlendStrnlen(prefix, maxLen);
+    if (m == 0 || m == maxLen || n < m) {
+        return false;
+    }
+    return std::memcmp(s, prefix, m) == 0;
+}
+
+template <size_t M>
+inline bool BlendDnaCStrStartsWith(const char (&s)[M], const char *prefix) {
+    return BlendCStrStartsWith(s, prefix, M);
+}
+
+inline bool BlendCStrContains(const char *s, const char *needle, size_t maxLen) {
+    if (s == nullptr || needle == nullptr || maxLen == 0) {
+        return false;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return false;
+    }
+    const size_t m = BlendStrnlen(needle, maxLen);
+    if (m == 0 || m == maxLen || m > n) {
+        return false;
+    }
+    for (size_t i = 0; i + m <= n; ++i) {
+        if (std::memcmp(s + i, needle, m) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+template <size_t M>
+inline bool BlendDnaCStrContains(const char (&s)[M], const char *needle) {
+    return BlendCStrContains(s, needle, M);
+}
+
+inline const char *BlendCStrRchr(const char *s, char ch, size_t maxLen) {
+    if (s == nullptr || maxLen == 0) {
+        return nullptr;
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return nullptr;
+    }
+    for (size_t i = n; i > 0; --i) {
+        if (s[i - 1] == ch) {
+            return s + (i - 1);
+        }
+    }
+    return nullptr;
+}
+
+template <size_t M>
+inline const char *BlendDnaCStrRchr(const char (&s)[M], char ch) {
+    return BlendCStrRchr(s, ch, M);
+}
+
+inline std::string BlendBoundedString(const char *s, size_t maxLen) {
+    if (s == nullptr || maxLen == 0) {
+        return {};
+    }
+    const size_t n = BlendStrnlen(s, maxLen);
+    if (n == maxLen) {
+        return {};
+    }
+    return std::string(s, n);
+}
+
+template <size_t M>
+inline std::string BlendBoundedString(const char (&s)[M]) {
+    return BlendBoundedString(s, M);
+}
+
+std::shared_ptr<ElemBase> BlendDnaListNext(const ElemBase &e);
+class Structure;
+void BlendConvertUnconvertedListNext(const Structure &s, ElemBase &head, const FileDatabase &db);
+void BlendBreakCachedListCycles(FileDatabase &db);
 
 // -------------------------------------------------------------------------------
 /** Represents a generic pointer to a memory location, which can be either 32
@@ -167,7 +339,10 @@ enum FieldFlags {
 /** Represents a single member of a data structure in a BLEND file */
 // -------------------------------------------------------------------------------
 struct Field {
+    /** Bare member identifier used for lookup, e.g. `next`, `name`. */
     std::string name;
+    /** Full DNA declaration from the file NAME table, e.g. `*next`, `name[66]`. */
+    std::string dna_name;
     std::string type;
 
     size_t size;
@@ -176,6 +351,9 @@ struct Field {
     /** Size of each array dimension. For flat arrays,
      *  the second dimension is set to 1. */
     size_t array_sizes[2];
+
+    /** Number of pointer stars in #dna_name. Function pointers count as 1. */
+    unsigned int pointer_depth;
 
     /** Any of the #FieldFlags enumerated values */
     unsigned int flags;
@@ -189,15 +367,14 @@ struct Field {
 enum ErrorPolicy {
     /** Substitute default value and ignore */
     ErrorPolicy_Igno,
-    /** Substitute default value and write to log */
+    /** Substitute default value; no log (DNA version gaps are routine, not Warn spam). */
     ErrorPolicy_Warn,
     /** Substitute a massive error message and crash the whole matrix. Its time for another zion */
     ErrorPolicy_Fail
 };
 
-#ifdef ASSIMP_BUILD_BLENDER_DEBUG
-#   define ErrorPolicy_Igno ErrorPolicy_Warn
-#endif
+// Do NOT remap Igno->Warn under ASSIMP_BUILD_DEBUG: that flooded logs with
+// thousands of expected missing-field lines (unlike other importers).
 
 // -------------------------------------------------------------------------------
 /** Represents a data structure in a BLEND file. A Structure defines n fields
@@ -212,10 +389,7 @@ class Structure {
     friend class ObjectCache;
 
 public:
-    Structure() :
-            cache_idx(static_cast<size_t>(-1)) {
-        // empty
-    }
+    Structure() = default;
 
     // publicly accessible members
     std::string name;
@@ -225,7 +399,8 @@ public:
     size_t size;
 
     // --------------------------------------------------------
-    /** Access a field of the structure by its canonical name. The pointer version
+    /** Access a field of the structure by its identifier (`next`, `name`). Pointer stars
+     *  and array brackets live on Field, not in the lookup key. The pointer version
      *  returns nullptr on failure while the reference version raises an import error. */
     inline const Field &operator[](const std::string &ss) const;
     inline const Field *Get(const std::string &ss) const;
@@ -242,6 +417,14 @@ public:
     // --------------------------------------------------------
     inline bool operator!=(const Structure &other) const {
         return name != other.name;
+    }
+
+    size_t CacheIndex() const {
+        return cache_idx;
+    }
+
+    const FileBlockHead *LocateBlock(const Pointer &ptrval, const FileDatabase &db) const {
+        return LocateFileBlockForAddress(ptrval, db);
     }
 
     // --------------------------------------------------------
@@ -385,7 +568,7 @@ private:
     };
 
 private:
-    mutable size_t cache_idx;
+    mutable size_t cache_idx{ static_cast<size_t>(-1) };
 };
 
 // -------------------------------------------------------------------------------------------------------
@@ -393,7 +576,9 @@ template<>
 struct Structure::_defaultInitializer<ErrorPolicy_Warn> {
     template <typename T>
     void operator()(T &out, const char *reason = "<add reason>") {
-        ASSIMP_LOG_WARN(reason);
+        // Silent like Igno for volume: missing fields across Blender versions are
+        // expected. Real issues use explicit ASSIMP_LOG_WARN/ERROR elsewhere.
+        (void)reason;
 
         // ... and let the show go on
         _defaultInitializer<0 /*ErrorPolicy_Igno*/>()(out);
@@ -550,6 +735,12 @@ struct FileBlockHead {
     // original memory address of the data
     Pointer address;
 
+    // ID block (`old`) that owns this DATA chunk in file order.
+    // Blender resolves DATA pointers via a per-ID datamap (readfile.cc);
+    // the same `old` may be reused across IDs when writing (heap recycle /
+    // pre-stable-pointer files). Empty/zero for ID blocks themselves.
+    Pointer owner_id;
+
     // index into DNA
     unsigned int dna_index;
 
@@ -581,9 +772,11 @@ public:
     /** @param stream Inout stream, must point to the
      *  first section in the file. Call Next() once
      *  to have it read.
-     *  @param ptr64 Pointer size in file is 64 bits? */
-    SectionParser(StreamReaderAny &stream, bool ptr64) :
-            stream(stream), ptr64(ptr64) {
+     *  @param ptr64 Pointer size in file is 64 bits?
+     *  @param largeBHead Format v1 uses Blender LargeBHead8
+     *  (code, SDNAnr, old, len64, nr64) instead of SmallBHead8/BHead4. */
+    SectionParser(StreamReaderAny &stream, bool ptr64, bool largeBHead = false) :
+            stream(stream), ptr64(ptr64), largeBHead(largeBHead) {
         current.size = current.start = 0;
     }
 
@@ -603,6 +796,7 @@ public:
     FileBlockHead current;
     StreamReaderAny &stream;
     bool ptr64;
+    bool largeBHead;
 };
 
 #ifndef ASSIMP_BUILD_BLENDER_NO_STATS
@@ -636,9 +830,6 @@ public:
 template <template <typename> class TOUT>
 class ObjectCache {
 public:
-    typedef std::map<Pointer, TOUT<ElemBase>> StructureCache;
-
-public:
     explicit ObjectCache(const FileDatabase &db) : db(db) {
         // currently there are only ~400 structure records per blend file.
         // we read only a small part of them and don't cache objects
@@ -651,9 +842,10 @@ public:
      *  @param s Data type of the item
      *  @param out Output pointer. Unchanged if the
      *   cache doesn't know the item yet.
-     *  @param ptr Item address to look for. */
+     *  @param ptr Item address to look for.
+     *  @param owner_id Per-ID datamap key for DATA (0 for ID blocks). */
     template <typename T>
-    void get( const Structure &s,TOUT<T> &out, const Pointer &ptr) const;
+    void get(const Structure &s, TOUT<T> &out, const Pointer &ptr, uint64_t owner_id = 0) const;
 
     // --------------------------------------------------------
     /** Add an item to the cache after the item has
@@ -662,13 +854,48 @@ public:
      * to abort.
      *  @param s Data type of the item
      *  @param out Item to insert into the cache
-     *  @param ptr address (cache key) of the item. */
+     *  @param ptr address (cache key) of the item.
+     *  @param owner_id Per-ID datamap key for DATA (0 for ID blocks). */
     template <typename T>
     void set(const Structure &s,
             const TOUT<T> &out,
-            const Pointer &ptr);
+            const Pointer &ptr,
+            uint64_t owner_id = 0);
+
+    template <typename Fn>
+    void forEach(Fn fn) const {
+        for (const StructureCache &cache : caches) {
+            for (const auto &kv : cache) {
+                if (kv.second) {
+                    fn(kv.second);
+                }
+            }
+        }
+    }
+
+    bool find(const ElemBase *obj, size_t &cacheIdx, uint64_t &ownerId, uint64_t &address) const {
+        if (obj == nullptr) {
+            return false;
+        }
+        for (size_t i = 0; i < caches.size(); ++i) {
+            for (const auto &kv : caches[i]) {
+                if (kv.second.get() == obj) {
+                    cacheIdx = i;
+                    ownerId = kv.first.first;
+                    address = kv.first.second;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
 private:
+    // Cache key: (owner_id_old, pointer). DATA blocks share `old` across IDs;
+    // owner disambiguates like Blender's per-ID datamap.
+    using CacheKey = std::pair<uint64_t, uint64_t>;
+    using StructureCache = std::map<CacheKey, TOUT<ElemBase>>;
+
     mutable vector<StructureCache> caches;
     const FileDatabase &db;
 };
@@ -681,9 +908,13 @@ public:
     explicit ObjectCache(const FileDatabase &) {}
 
     template <typename T>
-    void get(const Structure &, vector<T> &, const Pointer &) {}
+    void get(const Structure &, vector<T> &, const Pointer &, uint64_t = 0) const {
+        // Arrays of objects are never cached.
+    }
     template <typename T>
-    void set(const Structure &, const vector<T> &, const Pointer &) {}
+    void set(const Structure &, const vector<T> &, const Pointer &, uint64_t = 0) const {
+        // Arrays of objects are never cached.
+    }
 };
 
 #ifdef _MSC_VER
@@ -720,14 +951,31 @@ public:
         return _cacheArrays;
     }
 
+    template <typename Fn>
+    void forEachCached(Fn fn) const {
+        _cache.forEach(fn);
+    }
+
+    bool findCached(const ElemBase *obj, size_t &cacheIdx, uint64_t &ownerId, uint64_t &address) const {
+        return _cache.find(obj, cacheIdx, ownerId, address);
+    }
+
 public:
     // publicly accessible fields
     bool i64bit;
     bool little;
+    /// Blender low-level file format: 0 = classic 12-byte header, 1 = 17-byte + LargeBHead8.
+    int file_format_version = 0;
+    /// BLENDER_FILE_VERSION from header (3 digits for v0, 4 for v1, e.g. 500).
+    int blender_file_version = 0;
 
     DNA dna;
     std::shared_ptr<StreamReaderAny> reader;
     vector<FileBlockHead> entries;
+
+    // Active ID datablock for DATA pointer resolution (Blender datamap scope).
+    // Mutable: Convert/ResolvePointer take const FileDatabase&.
+    mutable Pointer active_id_scope;
 
 private:
 #ifndef ASSIMP_BUILD_BLENDER_NO_STATS

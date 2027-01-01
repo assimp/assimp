@@ -557,6 +557,8 @@ ADD_ASSIMP_IMPORTER( COB
 ADD_ASSIMP_IMPORTER( BLEND
   AssetLib/Blender/BlenderLoader.cpp
   AssetLib/Blender/BlenderLoader.h
+  AssetLib/Blender/BlenderAnimEmit.cpp
+  AssetLib/Blender/BlenderAnimEmit.h
   AssetLib/Blender/BlenderDNA.cpp
   AssetLib/Blender/BlenderDNA.h
   AssetLib/Blender/BlenderDNA.inl
@@ -572,7 +574,21 @@ ADD_ASSIMP_IMPORTER( BLEND
   AssetLib/Blender/BlenderTessellator.cpp
   AssetLib/Blender/BlenderCustomData.h
   AssetLib/Blender/BlenderCustomData.cpp
+  AssetLib/Blender/BlenderMeshAttributes.h
+  AssetLib/Blender/BlenderMeshAttributes.cpp
 )
+
+# Blender 3+ writes .blend as Zstandard by default. Optional system libzstd only
+# (no vendoring). Without it uncompressed and GZIP .blend files still load.
+set(ASSIMP_BLEND_HAS_ZSTD FALSE)
+string(FIND "${ASSIMP_IMPORTERS_ENABLED}" "BLEND" ASSIMP_BLEND_ZSTD_POS)
+if(NOT ASSIMP_BLEND_ZSTD_POS EQUAL -1 AND ZSTD_FOUND)
+  set(ASSIMP_BLEND_HAS_ZSTD TRUE)
+  message(STATUS "zstd found - BLEND Zstandard .blend support enabled")
+elseif(NOT ASSIMP_BLEND_ZSTD_POS EQUAL -1)
+  message(STATUS "zstd not found - BLEND importer will not open Zstandard-compressed .blend files")
+endif()
+set(ASSIMP_BLEND_HAS_ZSTD ${ASSIMP_BLEND_HAS_ZSTD} CACHE INTERNAL "")
 
 ADD_ASSIMP_IMPORTER( IFC
   AssetLib/IFC/IFCLoader.cpp
@@ -1712,6 +1728,14 @@ if(ASSIMP_ANDROID_JNIIOSYSTEM)
   set(ASSIMP_ANDROID_JNIIOSYSTEM_PATH port/AndroidJNI)
   add_subdirectory(../${ASSIMP_ANDROID_JNIIOSYSTEM_PATH}/ ../${ASSIMP_ANDROID_JNIIOSYSTEM_PATH}/)
   target_link_libraries(assimp android_jniiosystem)
+endif()
+
+# Optional zstd for BLEND Zstandard .blend files.
+if(ZSTD_FOUND)
+  TARGET_LINK_LIBRARIES(assimp ${ZSTD_LIBRARIES})
+endif()
+if(ASSIMP_BLEND_HAS_ZSTD)
+  target_compile_definitions(assimp PRIVATE ASSIMP_BLEND_SUPPORT_ZSTD)
 endif()
 
 IF (ASSIMP_BUILD_NONFREE_C4D_IMPORTER)

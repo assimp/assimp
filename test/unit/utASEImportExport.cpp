@@ -213,3 +213,98 @@ TEST_F(utASEImportExport, importEmptyMeshWithNonZeroMaterialRef) {
     ASSERT_NE(nullptr, scene);
     EXPECT_EQ(0u, scene->mNumMeshes);
 }
+
+TEST_F(utASEImportExport, importOutOfRangeBoneIndexInVertexWeight) {
+    // The bone index of a *MESH_BONE_VERTEX entry is not validated against the
+    // bone list, so a file naming a bone the mesh does not have used to index
+    // the per-bone weight array out of bounds.
+    static const char data[] =
+            "*3DSMAX_ASCIIEXPORT 200\n"
+            "*MATERIAL_LIST {\n"
+            "  *MATERIAL_COUNT 0\n"
+            "}\n"
+            "*GEOMOBJECT {\n"
+            "  *NODE_NAME \"weights\"\n"
+            "  *MESH {\n"
+            "    *MESH_NUMVERTEX 3\n"
+            "    *MESH_NUMFACES 1\n"
+            "    *MESH_VERTEX_LIST {\n"
+            "      *MESH_VERTEX 0 0.0 0.0 0.0\n"
+            "      *MESH_VERTEX 1 1.0 0.0 0.0\n"
+            "      *MESH_VERTEX 2 0.0 1.0 0.0\n"
+            "    }\n"
+            "    *MESH_FACE_LIST {\n"
+            "      *MESH_FACE 0: A: 0 B: 1 C: 2 AB: 1 BC: 1 CA: 0 *MESH_MTLID 0\n"
+            "    }\n"
+            "    *MESH_WEIGHTS {\n"
+            "      *MESH_NUMVERTEX 3\n"
+            "      *MESH_NUMBONE 1\n"
+            "      *MESH_BONE_LIST {\n"
+            "        *MESH_BONE_NAME 0 \"Bone01\"\n"
+            "      }\n"
+            "      *MESH_BONE_VERTEX_LIST {\n"
+            "        *MESH_BONE_VERTEX 0 0.0 0.0 0.0 1000000 1.0\n"
+            "        *MESH_BONE_VERTEX 1 1.0 0.0 0.0 1000000 1.0\n"
+            "        *MESH_BONE_VERTEX 2 0.0 1.0 0.0 1000000 1.0\n"
+            "      }\n"
+            "    }\n"
+            "  }\n"
+            "}\n";
+
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure, "ase");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(0u, scene->mMeshes[0]->mNumBones);
+}
+
+TEST_F(utASEImportExport, importOutOfRangeBoneIndexInVertexWeightSubMaterial) {
+    // Same file with a multi/sub-object material, which takes the other code
+    // path in ConvertMeshes.
+    static const char data[] =
+            "*3DSMAX_ASCIIEXPORT 200\n"
+            "*MATERIAL_LIST {\n"
+            "  *MATERIAL_COUNT 1\n"
+            "  *MATERIAL 0 {\n"
+            "    *MATERIAL_NAME \"multi\"\n"
+            "    *NUMSUBMTLS 1\n"
+            "    *SUBMATERIAL 0 {\n"
+            "      *MATERIAL_NAME \"sub\"\n"
+            "    }\n"
+            "  }\n"
+            "}\n"
+            "*GEOMOBJECT {\n"
+            "  *NODE_NAME \"weights\"\n"
+            "  *MATERIAL_REF 0\n"
+            "  *MESH {\n"
+            "    *MESH_NUMVERTEX 3\n"
+            "    *MESH_NUMFACES 1\n"
+            "    *MESH_VERTEX_LIST {\n"
+            "      *MESH_VERTEX 0 0.0 0.0 0.0\n"
+            "      *MESH_VERTEX 1 1.0 0.0 0.0\n"
+            "      *MESH_VERTEX 2 0.0 1.0 0.0\n"
+            "    }\n"
+            "    *MESH_FACE_LIST {\n"
+            "      *MESH_FACE 0: A: 0 B: 1 C: 2 AB: 1 BC: 1 CA: 0 *MESH_MTLID 0\n"
+            "    }\n"
+            "    *MESH_WEIGHTS {\n"
+            "      *MESH_NUMVERTEX 3\n"
+            "      *MESH_NUMBONE 1\n"
+            "      *MESH_BONE_LIST {\n"
+            "        *MESH_BONE_NAME 0 \"Bone01\"\n"
+            "      }\n"
+            "      *MESH_BONE_VERTEX_LIST {\n"
+            "        *MESH_BONE_VERTEX 0 0.0 0.0 0.0 1000000 1.0\n"
+            "        *MESH_BONE_VERTEX 1 1.0 0.0 0.0 1000000 1.0\n"
+            "        *MESH_BONE_VERTEX 2 0.0 1.0 0.0 1000000 1.0\n"
+            "      }\n"
+            "    }\n"
+            "  }\n"
+            "}\n";
+
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data, sizeof(data) - 1, aiProcess_ValidateDataStructure, "ase");
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    EXPECT_EQ(0u, scene->mMeshes[0]->mNumBones);
+}

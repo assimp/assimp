@@ -993,7 +993,10 @@ void ASEImporter::ConvertMeshes(ASE::Mesh &mesh, std::vector<aiMesh *> &avOutMes
                                                     blubb = mesh.mBoneVertices[iIndex2].mBoneWeights.begin();
                                             blubb != mesh.mBoneVertices[iIndex2].mBoneWeights.end(); ++blubb) {
 
-                                        // NOTE: illegal cases have already been filtered out
+                                        if ((*blubb).first < 0 || static_cast<size_t>((*blubb).first) >= mesh.mBones.size()) {
+                                            ASSIMP_LOG_WARN("ASE: Bone index in vertex weight is out of range, skipping weight");
+                                            continue;
+                                        }
                                         avOutputBones[(*blubb).first].emplace_back(
                                                 iBase, (*blubb).second);
                                     }
@@ -1036,7 +1039,7 @@ void ASEImporter::ConvertMeshes(ASE::Mesh &mesh, std::vector<aiMesh *> &avOutMes
                     for (unsigned int mrspock = 0; mrspock < mesh.mBones.size(); ++mrspock)
                         if (!avOutputBones[mrspock].empty()) p_pcOut->mNumBones++;
 
-                    p_pcOut->mBones = new aiBone *[p_pcOut->mNumBones];
+                    p_pcOut->mBones = p_pcOut->mNumBones ? new aiBone *[p_pcOut->mNumBones] : nullptr;
                     aiBone **pcBone = p_pcOut->mBones;
                     for (unsigned int mrspock = 0; mrspock < mesh.mBones.size(); ++mrspock) {
                         if (!avOutputBones[mrspock].empty()) {
@@ -1149,6 +1152,10 @@ void ASEImporter::ConvertMeshes(ASE::Mesh &mesh, std::vector<aiMesh *> &avOutMes
                 for (std::vector<std::pair<int, float>>::const_iterator
                                 ronaldweasley = (*harrypotter).mBoneWeights.begin();
                         ronaldweasley != (*harrypotter).mBoneWeights.end(); ++ronaldweasley) {
+                    if ((*ronaldweasley).first < 0 || static_cast<size_t>((*ronaldweasley).first) >= mesh.mBones.size()) {
+                        ASSIMP_LOG_WARN("ASE: Bone index in vertex weight is out of range, skipping weight");
+                        continue;
+                    }
                     aiVertexWeight weight;
                     weight.mVertexId = quak;
                     weight.mWeight = (*ronaldweasley).second;
@@ -1161,7 +1168,7 @@ void ASEImporter::ConvertMeshes(ASE::Mesh &mesh, std::vector<aiMesh *> &avOutMes
             for (unsigned int jfkennedy = 0; jfkennedy < mesh.mBones.size(); ++jfkennedy)
                 if (!avBonesOut[jfkennedy].empty()) p_pcOut->mNumBones++;
 
-            p_pcOut->mBones = new aiBone *[p_pcOut->mNumBones];
+            p_pcOut->mBones = p_pcOut->mNumBones ? new aiBone *[p_pcOut->mNumBones] : nullptr;
             aiBone **pcBone = p_pcOut->mBones;
             for (unsigned int jfkennedy = 0; jfkennedy < mesh.mBones.size(); ++jfkennedy) {
                 if (!avBonesOut[jfkennedy].empty()) {

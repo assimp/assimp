@@ -145,6 +145,22 @@ namespace {
         scene->mMaterials[0] = new aiMaterial();
     }
 
+    template <typename TAccessor>
+    void ExtractValidatedAttribute(TAccessor &accessor, aiVector3D *&outData,
+            size_t minCount, const std::string &meshId, const std::string &attrName) {
+        if (!accessor) {
+            throw DeadlyImportError("Mesh \"", meshId, "\": missing accessor for ", attrName);
+        }
+        if (accessor->count < minCount) {
+            throw DeadlyImportError("Mesh \"", meshId, "\": ", attrName, " accessor count (",
+                    ai_to_string(accessor->count), ") is smaller than vertex count (",
+                    ai_to_string(minCount), ")");
+        }
+        if (!accessor->ExtractData(outData)) {
+            throw DeadlyImportError("Mesh \"", meshId, "\": failed to extract data for ", attrName);
+        }
+    }
+
 } // Anonymous namespace
 
 glTFImporter::glTFImporter() :
@@ -279,20 +295,15 @@ void glTFImporter::ImportMeshes(Asset &r) {
 
             if (attr.position.size() > 0 && attr.position[0]) {
                 aim->mNumVertices = attr.position[0]->count;
-                attr.position[0]->ExtractData(aim->mVertices);
+                ExtractValidatedAttribute(attr.position[0], aim->mVertices, 0, mesh.id, "positions");
             }
-
             if (attr.normal.size() > 0 && attr.normal[0]) {
-                attr.normal[0]->ExtractData(aim->mNormals);
+                ExtractValidatedAttribute(attr.normal[0], aim->mNormals, aim->mNumVertices, mesh.id, "normals");
             }
 
             for (size_t tc = 0; tc < attr.texcoord.size() && tc < AI_MAX_NUMBER_OF_TEXTURECOORDS; ++tc) {
-                const bool extracted = attr.texcoord[tc] && attr.texcoord[tc]->ExtractData(aim->mTextureCoords[tc]);
-                if (!extracted) {
-                    // meshes owns the partially built aiMesh objects via unique_ptr,
-                    // so unwinding this exception frees them automatically.
-                    throw DeadlyImportError("Mesh \"", mesh.id, "\": failed to extract data for texcoord ", ai_to_string(tc));
-                }
+                ExtractValidatedAttribute(attr.texcoord[tc], aim->mTextureCoords[tc], aim->mNumVertices,
+                        mesh.id, "texcoord " + ai_to_string(tc));
 
                 aim->mNumUVComponents[tc] = attr.texcoord[tc]->GetNumComponents();
 
@@ -457,8 +468,7 @@ void glTFImporter::ImportMeshes(Asset &r) {
                 aim->mNumFaces = nFaces;
                 const bool validRes = CheckValidFacesIndices(faces, nFaces, aim->mNumVertices);
                 if (!validRes) {
-                    ai_assert(validRes);
-                    ASSIMP_LOG_WARN("Invalid number of faces detected.");
+                    throw DeadlyImportError("Mesh \"", mesh.id, "\": invalid face vertex indices detected");
                 }
             }
 

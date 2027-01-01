@@ -108,9 +108,6 @@ void ExportSceneGLB2(const char *pFile, IOSystem *pIOSystem, const aiScene *pSce
 glTF2Exporter::glTF2Exporter(const char *filename, IOSystem *pIOSystem, const aiScene *pScene,
         const ExportProperties *pProperties, bool isBinary) :
         mFilename(filename), mIOSystem(pIOSystem), mScene(pScene), mProperties(pProperties), mAsset(new Asset(pIOSystem)) {
-    // Always on as our triangulation process is aware of this type of encoding
-    mAsset->extensionsUsed.FB_ngon_encoding = true;
-
     configEpsilon = mProperties->GetPropertyFloat(
             AI_CONFIG_CHECK_IDENTITY_MATRIX_EPSILON,
                     (ai_real)AI_CONFIG_CHECK_IDENTITY_MATRIX_EPSILON_DEFAULT);
@@ -1229,6 +1226,9 @@ void glTF2Exporter::ExportMeshes() {
 
         p.material = mAsset->materials.Get(aim->mMaterialIndex);
         p.ngonEncoded = (aim->mPrimitiveTypes & aiPrimitiveType_NGONEncodingFlag) != 0;
+        if (p.ngonEncoded) {
+            mAsset->extensionsUsed.FB_ngon_encoding = true;
+        }
 
         /******************* Vertices ********************/
         Ref<Accessor> v = ExportData(*mAsset, meshId, b, aim->mNumVertices, aim->mVertices, AttribType::VEC3,

@@ -245,3 +245,70 @@ TEST_F(FastAtofTest, LongIntegerPart) {
     Assimp::fast_atoreal_move<float>("400000000000000000000000000000000000000", tooLarge);
     EXPECT_TRUE(std::isinf(tooLarge));
 }
+
+TEST_F(FastAtofTest, Strtoul10_64Overflow) {
+    const char *end = nullptr;
+
+    // The largest value still fits.
+    const char *maxStr = "18446744073709551615 x";
+    EXPECT_EQ(std::numeric_limits<uint64_t>::max(), Assimp::strtoul10_64(maxStr, &end));
+    EXPECT_EQ(maxStr + 20, end);
+
+    // Anything larger overflows to 0, and the whole number is still consumed.
+    for (const char *str : { "18446744073709551616 x", "18446744073709551625 x", "20000000000000000000 x",
+                             "30000000000000000000 x", "99999999999999999999 x", "184467440737095516150 x",
+                             "300000000000000000000000000000 x" }) {
+        end = nullptr;
+        EXPECT_EQ(0u, Assimp::strtoul10_64(str, &end)) << str;
+        EXPECT_EQ(strchr(str, ' '), end) << str;
+    }
+
+    end = nullptr;
+    EXPECT_EQ(0, Assimp::strtol10_64("-30000000000000000000 x", &end));
+    EXPECT_STREQ(" x", end);
+}
+
+TEST_F(FastAtofTest, ExponentOverflow) {
+    // Exponents too large for 64 bits still overflow or underflow.
+    for (const char *str : { "1e30000000000000000000", "1e18446744073709551616", "1.5E+99999999999999999999",
+                             "1000000000000000000000e30000000000000000000" }) {
+        float f = 0;
+        double d = 0;
+        Assimp::fast_atoreal_move<float>(str, f);
+        Assimp::fast_atoreal_move<double>(str, d);
+        EXPECT_TRUE(std::isinf(f)) << str;
+        EXPECT_TRUE(std::isinf(d)) << str;
+    }
+    for (const char *str : { "1e-30000000000000000000", "1e-18446744073709551616", "1.5E-99999999999999999999",
+                             "1000000000000000000000e-30000000000000000000" }) {
+        float f = 1;
+        double d = 1;
+        Assimp::fast_atoreal_move<float>(str, f);
+        Assimp::fast_atoreal_move<double>(str, d);
+        EXPECT_EQ(0.0f, f) << str;
+        EXPECT_EQ(0.0, d) << str;
+    }
+
+    // A zero mantissa stays zero, keeping its sign.
+    for (const char *str : { "0e18446744073709551616", "-0e30000000000000000000", "0.0e-30000000000000000000",
+                             "0e400", "-0.000e+400" }) {
+        float f = 1;
+        double d = 1;
+        Assimp::fast_atoreal_move<float>(str, f);
+        Assimp::fast_atoreal_move<double>(str, d);
+        EXPECT_EQ(0.0f, f) << str;
+        EXPECT_EQ(0.0, d) << str;
+        EXPECT_EQ(str[0] == '-', std::signbit(f)) << str;
+        EXPECT_EQ(str[0] == '-', std::signbit(d)) << str;
+    }
+
+    // Long runs of zeros are not an overflow.
+    float f = 0;
+    Assimp::fast_atoreal_move<float>("1e0", f);
+    EXPECT_EQ(1.0f, f);
+    Assimp::fast_atoreal_move<float>("1e-000000000000000000000000", f);
+    EXPECT_EQ(1.0f, f);
+    double d = 0;
+    Assimp::fast_atoreal_move<double>("1e00000000000000000000002", d);
+    EXPECT_EQ(100.0, d);
+}

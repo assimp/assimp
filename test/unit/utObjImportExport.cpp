@@ -47,6 +47,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/Exporter.hpp>
 #include <assimp/Importer.hpp>
 
+#include <cmath>
+
 using namespace Assimp;
 
 static constexpr float VertComponents[24 * 3] = {
@@ -581,4 +583,28 @@ TEST_F(utObjImportExport, scientific_notation_underflow_and_zero_mantissa) {
 #else
     EXPECT_FLOAT_EQ(0.0f, mesh->mVertices[4].x);
 #endif
+}
+
+
+TEST_F(utObjImportExport, nan_and_inf_vertices_keep_their_values) {
+    static constexpr char curObjModel[] =
+            "v nan inf -inf\n"
+            "v -nan +inf 1\n"
+            "v 0 0 0\n"
+            "f 1 2 3\n";
+
+    Assimp::Importer myImporter;
+    const aiScene *scene = myImporter.ReadFileFromMemory(curObjModel, sizeof(curObjModel) - 1, 0);
+    ASSERT_NE(nullptr, scene);
+    ASSERT_EQ(1U, scene->mNumMeshes);
+    const aiMesh *mesh = scene->mMeshes[0];
+    ASSERT_EQ(3U, mesh->mNumVertices);
+    EXPECT_TRUE(std::isnan(mesh->mVertices[0].x));
+    EXPECT_TRUE(std::isinf(mesh->mVertices[0].y));
+    EXPECT_GT(mesh->mVertices[0].y, 0);
+    EXPECT_TRUE(std::isinf(mesh->mVertices[0].z));
+    EXPECT_LT(mesh->mVertices[0].z, 0);
+    EXPECT_TRUE(std::isnan(mesh->mVertices[1].x));
+    EXPECT_TRUE(std::isinf(mesh->mVertices[1].y));
+    EXPECT_GT(mesh->mVertices[1].y, 0);
 }

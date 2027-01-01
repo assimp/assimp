@@ -741,7 +741,10 @@ bool glTF2Exporter::GetMatSpecular(const aiMaterial &mat, glTF2::MaterialSpecula
         return false;
     }
     // The spec states that the default is 1.0 and [1.0, 1.0, 1.0]. We if both are 0, which should disable specular. Otherwise, if one is 0, set to 1.0
-    const bool colorFactorIsZero = specular.specularColorFactor[0] == defaultSpecularColorFactor[0] && specular.specularColorFactor[1] == defaultSpecularColorFactor[1] && specular.specularColorFactor[2] == defaultSpecularColorFactor[2];
+    // Compare with zero: defaultSpecularColorFactor is the spec default [1.0, 1.0, 1.0]. Importers without
+    // a specular color (e.g. OBJ without Ks, or 'Ks 0 0 0') store black, which must not become a
+    // specularColorFactor of [0, 0, 0] that removes all dielectric reflection.
+    const bool colorFactorIsZero = specular.specularColorFactor[0] == 0.0f && specular.specularColorFactor[1] == 0.0f && specular.specularColorFactor[2] == 0.0f;
     if (specular.specularFactor == 0.0f && colorFactorIsZero) {
         return false;
     } else if (specular.specularFactor == 0.0f) {
@@ -751,7 +754,13 @@ bool glTF2Exporter::GetMatSpecular(const aiMaterial &mat, glTF2::MaterialSpecula
     }
     GetMatTex(mat, specular.specularTexture, aiTextureType_SPECULAR, 0);
     GetMatTex(mat, specular.specularColorTexture, aiTextureType_SPECULAR, 1);
-    return true;
+    // Nothing differs from the spec defaults, so the extension would have no effect.
+    const bool isSpecDefault = specular.specularFactor == 1.0f &&
+                               specular.specularColorFactor[0] == defaultSpecularColorFactor[0] &&
+                               specular.specularColorFactor[1] == defaultSpecularColorFactor[1] &&
+                               specular.specularColorFactor[2] == defaultSpecularColorFactor[2] &&
+                               !specular.specularTexture.texture && !specular.specularColorTexture.texture;
+    return !isSpecDefault;
 }
 
 bool glTF2Exporter::GetMatSheen(const aiMaterial &mat, glTF2::MaterialSheen &sheen) {

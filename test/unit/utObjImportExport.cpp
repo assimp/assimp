@@ -540,6 +540,33 @@ TEST_F(utObjImportExport, issue2355_mtl_texture_prefix) {
     EXPECT_STREQ("folder/image.jpg", texturePath.C_Str());
 }
 
+// 'Ni 1', the MTL default, only says that light does not bend through a transparent surface.
+// As a PBR index of refraction it would remove all reflection from the surface, so it is not passed on.
+TEST_F(utObjImportExport, mtl_ni_one_is_no_index_of_refraction) {
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/OBJ/phong_specular_ior.obj", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene);
+
+    const aiMaterial *matte = nullptr;
+    const aiMaterial *glossy = nullptr;
+    for (unsigned int i = 0; i < scene->mNumMaterials; ++i) {
+        aiString name;
+        scene->mMaterials[i]->Get(AI_MATKEY_NAME, name);
+        if (name == aiString("Matte")) {
+            matte = scene->mMaterials[i];
+        } else if (name == aiString("Glossy")) {
+            glossy = scene->mMaterials[i];
+        }
+    }
+    ASSERT_NE(nullptr, matte);
+    ASSERT_NE(nullptr, glossy);
+
+    ai_real ior = 0;
+    EXPECT_EQ(aiReturn_FAILURE, matte->Get(AI_MATKEY_REFRACTI, ior));
+    ASSERT_EQ(aiReturn_SUCCESS, glossy->Get(AI_MATKEY_REFRACTI, ior));
+    EXPECT_NEAR(static_cast<ai_real>(1.45), ior, static_cast<ai_real>(1e-5));
+}
+
 TEST_F(utObjImportExport, face_index_too_large_for_int_is_rejected) {
     // 4294967297 used to overflow int while parsing and silently wrap to a
     // valid vertex index. The out-of-range index must now fail the import.

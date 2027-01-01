@@ -634,8 +634,13 @@ void ObjFileImporter::createMaterials(const ObjFile::Model *pModel, aiScene *pSc
             mat->AddProperty(&pCurrentMaterial->clearcoat_roughness.Get(), 1, AI_MATKEY_CLEARCOAT_ROUGHNESS_FACTOR);
         mat->AddProperty(&pCurrentMaterial->anisotropy, 1, AI_MATKEY_ANISOTROPY_FACTOR);
 
-        // Adding refraction index
-        mat->AddProperty(&pCurrentMaterial->ior, 1, AI_MATKEY_REFRACTI);
+        // Adding refraction index, only a real one. In MTL, Ni only bends light through transparent
+        // surfaces (reflection is Ks), and 1 is its default, written by many exporters. As a PBR index
+        // of refraction (e.g. glTF's KHR_materials_ior) 1 gives F0 = ((ior-1)/(ior+1))^2 = 0, which
+        // removes all reflection from dielectric surfaces.
+        if (pCurrentMaterial->ior > 1) {
+            mat->AddProperty(&pCurrentMaterial->ior, 1, AI_MATKEY_REFRACTI);
+        }
 
         // Adding textures
         const int uvwIndex = 0;

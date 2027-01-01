@@ -1317,6 +1317,39 @@ TEST_F(utglTF2ImportExport, importMalformedSparseAccessor) {
     EXPECT_NE(errorString.find("Invalid sparse accessor: missing required 'values' object."), std::string::npos);
 }
 
+#ifndef ASSIMP_BUILD_NO_EXPORT
+TEST_F(utglTF2ImportExport, animationInterpolationSurvivesGLBRoundTrip) {
+    for (const char *file : { "animation_interpolation_step.gltf", "animation_interpolation_linear.gltf", "animation_interpolation_cubic.gltf" }) {
+        SCOPED_TRACE(file);
+        Assimp::Importer importer;
+        const aiScene *scene = importer.ReadFile(std::string(ASSIMP_TEST_MODELS_DIR "/glTF2/") + file, 0);
+        ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+        ASSERT_EQ(1u, scene->mNumAnimations);
+        ASSERT_EQ(1u, scene->mAnimations[0]->mNumChannels);
+        const aiNodeAnim *source = scene->mAnimations[0]->mChannels[0];
+
+        Assimp::Exporter exporter;
+        const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "glb2");
+        ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+        Assimp::Importer reader;
+        const aiScene *result = reader.ReadFileFromMemory(blob->data, blob->size, 0, "glb");
+        ASSERT_NE(nullptr, result) << reader.GetErrorString();
+        ASSERT_EQ(1u, result->mNumAnimations);
+        ASSERT_EQ(1u, result->mAnimations[0]->mNumChannels);
+        const aiNodeAnim *output = result->mAnimations[0]->mChannels[0];
+
+        ASSERT_EQ(source->mNumPositionKeys, output->mNumPositionKeys);
+        for (unsigned int i = 0; i < source->mNumPositionKeys; ++i) {
+            const aiVectorKey &expected = source->mPositionKeys[i];
+            const aiVectorKey &actual = output->mPositionKeys[i];
+            EXPECT_EQ(expected.mInterpolation, actual.mInterpolation);
+            EXPECT_EQ(expected.mTime, actual.mTime);
+            EXPECT_EQ(expected.mValue, actual.mValue);
+        }
+    }
+}
+#endif // ASSIMP_BUILD_NO_EXPORT
+
 TEST_F(utglTF2ImportExport, importAnimationInterpolationIsPreserved) {
     // The sampler's interpolation mode reaches the keys (da281b7f added the
     // field, #6543 taught glTF2 to fill it). Nothing covered it, so a

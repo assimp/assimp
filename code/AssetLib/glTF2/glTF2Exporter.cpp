@@ -64,6 +64,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <limits>
 #include <memory>
 #include <iostream>
+#include <type_traits>
 
 #include <rapidjson/rapidjson.h>
 #include <rapidjson/document.h>
@@ -1665,66 +1666,62 @@ static float GetSafeTicksPerSecond(const aiAnimation *anim) {
     return ticksPerSecond;
 }
 
-inline Ref<Accessor> GetSamplerInputRef(Asset &asset, std::string &animId, Ref<Buffer> &buffer, std::vector<ai_real> &times) {
-    return ExportData(asset, animId, buffer, (unsigned int)times.size(), &times[0], AttribType::SCALAR, AttribType::SCALAR, ComponentType_FLOAT);
-}
-
-inline void ExtractTranslationSampler(Asset &asset, std::string &animId, Ref<Buffer> &buffer, const aiNodeAnim *nodeChannel, float ticksPerSecond, Animation::Sampler &sampler) {
-    const unsigned int numKeyframes = nodeChannel->mNumPositionKeys;
-
-    std::vector<ai_real> times(numKeyframes);
-    std::vector<ai_real> values(numKeyframes * 3);
-    for (unsigned int i = 0; i < numKeyframes; ++i) {
-        const aiVectorKey &key = nodeChannel->mPositionKeys[i];
-        // mTime is measured in ticks, but GLTF time is measured in seconds, so convert.
-        times[i] = static_cast<float>(key.mTime / ticksPerSecond);
-        values[(i * 3) + 0] = (ai_real)key.mValue.x;
-        values[(i * 3) + 1] = (ai_real)key.mValue.y;
-        values[(i * 3) + 2] = (ai_real)key.mValue.z;
+template <typename Key>
+static Interpolation GetSamplerInterpolation(const Key *keys, size_t count) {
+    const aiAnimInterpolation mode = keys[0].mInterpolation;
+    if (mode != aiAnimInterpolation_Step && mode != aiAnimInterpolation_Cubic_Spline) {
+        return Interpolation_LINEAR;
     }
 
-    sampler.input = GetSamplerInputRef(asset, animId, buffer, times);
-    sampler.output = ExportData(asset, animId, buffer, numKeyframes, &values[0], AttribType::VEC3, AttribType::VEC3, ComponentType_FLOAT);
-    sampler.interpolation = Interpolation_LINEAR;
-}
-
-inline void ExtractScaleSampler(Asset &asset, std::string &animId, Ref<Buffer> &buffer, const aiNodeAnim *nodeChannel, float ticksPerSecond, Animation::Sampler &sampler) {
-    const unsigned int numKeyframes = nodeChannel->mNumScalingKeys;
-
-    std::vector<ai_real> times(numKeyframes);
-    std::vector<ai_real> values(numKeyframes * 3);
-    for (unsigned int i = 0; i < numKeyframes; ++i) {
-        const aiVectorKey &key = nodeChannel->mScalingKeys[i];
-        // mTime is measured in ticks, but GLTF time is measured in seconds, so convert.
-        times[i] = static_cast<float>(key.mTime / ticksPerSecond);
-        values[(i * 3) + 0] = (ai_real)key.mValue.x;
-        values[(i * 3) + 1] = (ai_real)key.mValue.y;
-        values[(i * 3) + 2] = (ai_real)key.mValue.z;
+    // A glTF sampler has one interpolation mode for the entire track.
+    for (size_t i = 1; i < count; ++i) {
+        if (keys[i].mInterpolation != mode) {
+            return Interpolation_LINEAR;
+        }
+    }
+    if (mode == aiAnimInterpolation_Step) {
+        return Interpolation_STEP;
     }
 
-    sampler.input = GetSamplerInputRef(asset, animId, buffer, times);
-    sampler.output = ExportData(asset, animId, buffer, numKeyframes, &values[0], AttribType::VEC3, AttribType::VEC3, ComponentType_FLOAT);
-    sampler.interpolation = Interpolation_LINEAR;
+    // The glTF importer stores each cubic key as an in-tangent, value and
+    // out-tangent at the same time. Only collapse times for that layout.
+    if (count < 6 || count % 3 != 0) {
+        return Interpolation_LINEAR;
+    }
+    for (size_t i = 0; i < count; i += 3) {
+        const double time = keys[i].mTime;
+        if (time != keys[i + 1].mTime || time != keys[i + 2].mTime || (i && time <= keys[i - 3].mTime)) {
+            return Interpolation_LINEAR;
+        }
+    }
+    return Interpolation_CUBICSPLINE;
 }
 
-inline void ExtractRotationSampler(Asset &asset, std::string &animId, Ref<Buffer> &buffer, const aiNodeAnim *nodeChannel, float ticksPerSecond, Animation::Sampler &sampler) {
-    const unsigned int numKeyframes = nodeChannel->mNumRotationKeys;
-
-    std::vector<ai_real> times(numKeyframes);
-    std::vector<ai_real> values(numKeyframes * 4);
-    for (unsigned int i = 0; i < numKeyframes; ++i) {
-        const aiQuatKey &key = nodeChannel->mRotationKeys[i];
-        // mTime is measured in ticks, but GLTF time is measured in seconds, so convert.
-        times[i] = static_cast<float>(key.mTime / ticksPerSecond);
-        values[(i * 4) + 0] = (ai_real)key.mValue.x;
-        values[(i * 4) + 1] = (ai_real)key.mValue.y;
-        values[(i * 4) + 2] = (ai_real)key.mValue.z;
-        values[(i * 4) + 3] = (ai_real)key.mValue.w;
+template <typename Key>
+static void ExtractSampler(Asset &asset, std::string &animId, Ref<Buffer> &buffer, const Key *keys, size_t count, float ticksPerSecond, Animation::Sampler &sampler) {
+    sampler.interpolation = GetSamplerInterpolation(keys, count);
+    const size_t stride = sampler.interpolation == Interpolation_CUBICSPLINE ? 3 : 1;
+    std::vector<float> times(count / stride);
+    for (size_t i = 0; i < times.size(); ++i) {
+        times[i] = static_cast<float>(keys[i * stride].mTime / ticksPerSecond);
     }
 
-    sampler.input = GetSamplerInputRef(asset, animId, buffer, times);
-    sampler.output = ExportData(asset, animId, buffer, numKeyframes, &values[0], AttribType::VEC4, AttribType::VEC4, ComponentType_FLOAT);
-    sampler.interpolation = Interpolation_LINEAR;
+    constexpr bool isRotation = std::is_same_v<Key, aiQuatKey>;
+    constexpr size_t components = isRotation ? 4 : 3;
+    constexpr auto type = isRotation ? AttribType::VEC4 : AttribType::VEC3;
+    std::vector<float> values(count * components);
+    for (size_t i = 0; i < count; ++i) {
+        const auto &value = keys[i].mValue;
+        values[i * components] = static_cast<float>(value.x);
+        values[i * components + 1] = static_cast<float>(value.y);
+        values[i * components + 2] = static_cast<float>(value.z);
+        if constexpr (isRotation) {
+            values[i * components + 3] = static_cast<float>(value.w);
+        }
+    }
+
+    sampler.input = ExportData(asset, animId, buffer, times.size(), times.data(), AttribType::SCALAR, AttribType::SCALAR, ComponentType_FLOAT);
+    sampler.output = ExportData(asset, animId, buffer, count, values.data(), type, type, ComponentType_FLOAT);
 }
 
 static void AddSampler(Ref<Animation> &animRef, Ref<Node> &nodeRef, Animation::Sampler &sampler, AnimationPath path) {
@@ -1760,19 +1757,19 @@ void glTF2Exporter::ExportAnimations() {
 
             if (nodeChannel->mNumPositionKeys > 0) {
                 Animation::Sampler translationSampler;
-                ExtractTranslationSampler(*mAsset, name, bufferRef, nodeChannel, ticksPerSecond, translationSampler);
+                ExtractSampler(*mAsset, name, bufferRef, nodeChannel->mPositionKeys, nodeChannel->mNumPositionKeys, ticksPerSecond, translationSampler);
                 AddSampler(animRef, animNode, translationSampler, AnimationPath_TRANSLATION);
             }
 
             if (nodeChannel->mNumRotationKeys > 0) {
                 Animation::Sampler rotationSampler;
-                ExtractRotationSampler(*mAsset, name, bufferRef, nodeChannel, ticksPerSecond, rotationSampler);
+                ExtractSampler(*mAsset, name, bufferRef, nodeChannel->mRotationKeys, nodeChannel->mNumRotationKeys, ticksPerSecond, rotationSampler);
                 AddSampler(animRef, animNode, rotationSampler, AnimationPath_ROTATION);
             }
 
             if (nodeChannel->mNumScalingKeys > 0) {
                 Animation::Sampler scaleSampler;
-                ExtractScaleSampler(*mAsset, name, bufferRef, nodeChannel, ticksPerSecond, scaleSampler);
+                ExtractSampler(*mAsset, name, bufferRef, nodeChannel->mScalingKeys, nodeChannel->mNumScalingKeys, ticksPerSecond, scaleSampler);
                 AddSampler(animRef, animNode, scaleSampler, AnimationPath_SCALE);
             }
         }

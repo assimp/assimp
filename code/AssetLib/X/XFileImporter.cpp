@@ -103,6 +103,9 @@ void XFileImporter::InternReadFile(const std::string &pFile, aiScene *pScene, IO
     }
 
     // in the hope that binary files will never start with a BOM ...
+    // The buffer still holds the previous file. resize() keeps those bytes when the new file is
+    // shorter, so the terminating zero the parser relies on would not be written.
+    mBuffer.clear();
     mBuffer.resize(fileSize + 1);
     file->Read(&mBuffer.front(), 1, fileSize);
     ConvertToUTF8(mBuffer);

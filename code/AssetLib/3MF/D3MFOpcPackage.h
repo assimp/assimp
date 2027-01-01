@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define D3MFOPCPACKAGE_H_INC
 
 #include <assimp/IOSystem.hpp>
+#include <memory>
 #include <string>
 
 struct aiTexture;
@@ -67,6 +68,10 @@ public:
     /// @brief Destructor.
     ~D3MFOpcPackage();
 
+    // The package owns the archive through a raw pointer, so copying one would free it twice.
+    D3MFOpcPackage(const D3MFOpcPackage &) = delete;
+    D3MFOpcPackage &operator=(const D3MFOpcPackage &) = delete;
+
     /// @brief Will return the root stream
     /// @return The root stream
     IOStream* RootStream() const;
@@ -88,18 +93,26 @@ public:
     /// @brief Validate the package.
     bool validate();
 
-    /// @brief Will return all embedded texctures.
-    const std::vector<aiTexture*> &GetEmbeddedTextures() const;
+    /// @brief Will return all embedded textures.
+    const std::vector<std::unique_ptr<aiTexture>> &GetEmbeddedTextures() const;
+
+    /// @brief Hand the embedded textures to the caller, who owns them from then on.
+    ///        Until then the package frees them itself.
+    std::vector<std::unique_ptr<aiTexture>> TakeEmbeddedTextures();
 
 protected:
     std::string ReadPackageRootRelationship(IOStream* stream);
     void LoadEmbeddedTextures(IOStream *fileStream, const std::string &filename);
 
 private:
+    /// @brief Free everything the package still owns. The destructor calls this, and so does
+    ///        the constructor's failure path, which the destructor does not cover.
+    void FreeResources() noexcept;
+
     IOStream* mRootStream{nullptr};
     std::string mRootPath{};
     ZipArchiveIOSystem *mZipArchive{nullptr};
-    std::vector<aiTexture *> mEmbeddedTextures{};
+    std::vector<std::unique_ptr<aiTexture>> mEmbeddedTextures;
 };
 
 } // namespace D3MF

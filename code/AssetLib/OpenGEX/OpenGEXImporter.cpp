@@ -294,6 +294,8 @@ bool OpenGEXImporter::CanRead(const std::string &file, IOSystem *pIOHandler, boo
 //------------------------------------------------------------------------------------------------
 void OpenGEXImporter::InternReadFile(const std::string &filename, aiScene *pScene, IOSystem *pIOHandler) {
     resetReadState();
+    const auto resetGuard = [](OpenGEXImporter *importer) { importer->resetReadState(); };
+    const std::unique_ptr<OpenGEXImporter, decltype(resetGuard)> stateGuard(this, resetGuard);
 
     // open source file
     std::unique_ptr<IOStream> file(pIOHandler->Open(filename, "rb"));
@@ -312,26 +314,7 @@ void OpenGEXImporter::InternReadFile(const std::string &filename, aiScene *pScen
     pScene->mRootNode->mName.Set(filename);
     if (success) {
         m_ctx = myParser.getContext();
-        try {
-            handleNodes(m_ctx->m_root, pScene);
-        } catch (...) {
-            for (auto &entry : m_nodeChildMap) {
-                for (aiNode *child : entry.second->m_children) {
-                    delete child;
-                }
-            }
-            for (aiMaterial *material : m_materialCache) {
-                delete material;
-            }
-            for (aiCamera *camera : m_cameraCache) {
-                delete camera;
-            }
-            for (aiLight *light : m_lightCache) {
-                delete light;
-            }
-            resetReadState();
-            throw;
-        }
+        handleNodes(m_ctx->m_root, pScene);
     }
 
     copyMeshes(pScene);
@@ -598,10 +581,11 @@ void OpenGEXImporter::handleMaterialRefNode(ODDLParser::DDLNode *node, aiScene *
 
 //------------------------------------------------------------------------------------------------
 void OpenGEXImporter::handleGeometryNode(DDLNode *node, aiScene *pScene) {
-    aiNode *newNode = new aiNode;
-    pushNode(newNode, pScene);
+    auto newNode = std::make_unique<aiNode>();
+    aiNode *rawNode = newNode.get();
+    pushNode(std::move(newNode), pScene);
     m_tokenType = Grammar::GeometryNodeToken;
-    m_currentNode = newNode;
+    m_currentNode = rawNode;
     handleNodes(node, pScene);
 
     popNode();
@@ -609,38 +593,40 @@ void OpenGEXImporter::handleGeometryNode(DDLNode *node, aiScene *pScene) {
 
 //------------------------------------------------------------------------------------------------
 void OpenGEXImporter::handleCameraNode(DDLNode *node, aiScene *pScene) {
-    aiCamera *camera = new aiCamera;
-    m_cameraCache.push_back(camera);
-    m_currentCamera = camera;
+    auto camera = std::make_unique<aiCamera>();
+    m_currentCamera = camera.get();
+    m_cameraCache.push_back(std::move(camera));
 
-    aiNode *newNode = new aiNode;
-    pushNode(newNode, pScene);
+    auto newNode = std::make_unique<aiNode>();
+    aiNode *rawNode = newNode.get();
+    pushNode(std::move(newNode), pScene);
     m_tokenType = Grammar::CameraNodeToken;
-    m_currentNode = newNode;
+    m_currentNode = rawNode;
 
     handleNodes(node, pScene);
 
     popNode();
 
-    m_currentCamera->mName.Set(newNode->mName.C_Str());
+    m_currentCamera->mName.Set(rawNode->mName.C_Str());
 }
 
 //------------------------------------------------------------------------------------------------
 void OpenGEXImporter::handleLightNode(ODDLParser::DDLNode *node, aiScene *pScene) {
-    aiLight *light = new aiLight;
-    m_lightCache.push_back(light);
-    m_currentLight = light;
+    auto light = std::make_unique<aiLight>();
+    m_currentLight = light.get();
+    m_lightCache.push_back(std::move(light));
 
-    aiNode *newNode = new aiNode;
+    auto newNode = std::make_unique<aiNode>();
+    aiNode *rawNode = newNode.get();
     m_tokenType = Grammar::LightNodeToken;
-    m_currentNode = newNode;
-    pushNode(newNode, pScene);
+    m_currentNode = rawNode;
+    pushNode(std::move(newNode), pScene);
 
     handleNodes(node, pScene);
 
     popNode();
 
-    m_currentLight->mName.Set(newNode->mName.C_Str());
+    m_currentLight->mName.Set(rawNode->mName.C_Str());
 }
 
 //------------------------------------------------------------------------------------------------
@@ -658,13 +644,13 @@ void OpenGEXImporter::handleCameraObject(ODDLParser::DDLNode *node, aiScene *pSc
 
 //------------------------------------------------------------------------------------------------
 void OpenGEXImporter::handleLightObject(ODDLParser::DDLNode *node, aiScene *pScene) {
-    aiLight *light(new aiLight);
-    m_lightCache.push_back(light);
+    auto light = std::make_unique<aiLight>();
+    m_currentLight = light.get();
+    m_lightCache.push_back(std::move(light));
     std::string objName = node->getName();
     if (!objName.empty()) {
-        light->mName.Set(objName);
+        m_currentLight->mName.Set(objName);
     }
-    m_currentLight = light;
 
     Property *prop = node->findPropertyByName("type");
     if (nullptr != prop) {
@@ -1113,8 +1099,9 @@ static ColorType getColorType(Text *id) {
 
 //------------------------------------------------------------------------------------------------
 void OpenGEXImporter::handleMaterialNode(ODDLParser::DDLNode *node, aiScene *pScene) {
-    m_currentMaterial = new aiMaterial;
-    m_materialCache.push_back(m_currentMaterial);
+    auto material = std::make_unique<aiMaterial>();
+    m_currentMaterial = material.get();
+    m_materialCache.push_back(std::move(material));
     m_tokenType = Grammar::MaterialToken;
     handleNodes(node, pScene);
 }
@@ -1274,7 +1261,9 @@ void OpenGEXImporter::copyCameras(aiScene *pScene) {
 
     pScene->mNumCameras = static_cast<unsigned int>(m_cameraCache.size());
     pScene->mCameras = new aiCamera *[pScene->mNumCameras];
-    std::copy(m_cameraCache.begin(), m_cameraCache.end(), pScene->mCameras);
+    for (unsigned int i = 0; i < pScene->mNumCameras; ++i) {
+        pScene->mCameras[i] = m_cameraCache[i].release();
+    }
 }
 
 //------------------------------------------------------------------------------------------------
@@ -1287,7 +1276,9 @@ void OpenGEXImporter::copyLights(aiScene *pScene) {
 
     pScene->mNumLights = static_cast<unsigned int>(m_lightCache.size());
     pScene->mLights = new aiLight *[pScene->mNumLights];
-    std::copy(m_lightCache.begin(), m_lightCache.end(), pScene->mLights);
+    for (unsigned int i = 0; i < pScene->mNumLights; ++i) {
+        pScene->mLights[i] = m_lightCache[i].release();
+    }
 }
 
 //------------------------------------------------------------------------------------------------
@@ -1300,7 +1291,9 @@ void OpenGEXImporter::copyMaterials(aiScene *pScene) {
 
     pScene->mNumMaterials = static_cast<unsigned int>(m_materialCache.size());
     pScene->mMaterials = new aiMaterial *[pScene->mNumMaterials];
-    std::copy(m_materialCache.begin(), m_materialCache.end(), pScene->mMaterials);
+    for (unsigned int i = 0; i < pScene->mNumMaterials; ++i) {
+        pScene->mMaterials[i] = m_materialCache[i].release();
+    }
 }
 
 //------------------------------------------------------------------------------------------------
@@ -1358,43 +1351,49 @@ void OpenGEXImporter::createNodeTree(aiScene *pScene) {
 
     pScene->mRootNode->mNumChildren = static_cast<unsigned int>(m_root->m_children.size());
     pScene->mRootNode->mChildren = new aiNode *[pScene->mRootNode->mNumChildren];
-    std::copy(m_root->m_children.begin(), m_root->m_children.end(), pScene->mRootNode->mChildren);
+    unsigned int idx = 0;
+    for (auto &child : m_root->m_children) {
+        pScene->mRootNode->mChildren[idx++] = child.release();
+    }
 }
 
 //------------------------------------------------------------------------------------------------
-void OpenGEXImporter::pushNode(aiNode *node, aiScene *pScene) {
+void OpenGEXImporter::pushNode(std::unique_ptr<aiNode> node, aiScene *pScene) {
     ai_assert(nullptr != pScene);
 
     if (nullptr == node) {
         return;
     }
 
+    aiNode *rawNode = node.get();
     ChildInfo *info(nullptr);
     if (m_nodeStack.empty()) {
         node->mParent = pScene->mRootNode;
         NodeChildMap::iterator it(m_nodeChildMap.find(node->mParent));
         if (m_nodeChildMap.end() == it) {
-            info = new ChildInfo;
+            auto ownedInfo = std::make_unique<ChildInfo>();
+            info = ownedInfo.get();
             m_root = info;
-            m_nodeChildMap[node->mParent] = std::unique_ptr<ChildInfo>(info);
+            m_nodeChildMap[node->mParent] = std::move(ownedInfo);
         } else {
             info = it->second.get();
         }
-        info->m_children.push_back(node);
+        info->m_children.push_back(std::move(node));
     } else {
         aiNode *parent(m_nodeStack.back());
         ai_assert(nullptr != parent);
         node->mParent = parent;
         NodeChildMap::iterator it(m_nodeChildMap.find(node->mParent));
         if (m_nodeChildMap.end() == it) {
-            info = new ChildInfo;
-            m_nodeChildMap[node->mParent] = std::unique_ptr<ChildInfo>(info);
+            auto ownedInfo = std::make_unique<ChildInfo>();
+            info = ownedInfo.get();
+            m_nodeChildMap[node->mParent] = std::move(ownedInfo);
         } else {
             info = it->second.get();
         }
-        info->m_children.push_back(node);
+        info->m_children.push_back(std::move(node));
     }
-    m_nodeStack.push_back(node);
+    m_nodeStack.push_back(rawNode);
 }
 
 //------------------------------------------------------------------------------------------------

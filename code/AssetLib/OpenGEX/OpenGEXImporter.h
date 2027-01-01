@@ -128,7 +128,7 @@ protected:
     void copyMaterials( aiScene *pScene );
     void resetReadState();
     void resolveReferences();
-    void pushNode( aiNode *node, aiScene *pScene );
+    void pushNode( std::unique_ptr<aiNode> node, aiScene *pScene );
     aiNode *popNode();
     aiNode *top() const;
     void clearNodeStack();
@@ -171,8 +171,8 @@ private:
     };
 
     struct ChildInfo {
-        using NodeList = std::list<aiNode*>;
-        std::list<aiNode*> m_children;
+        using NodeList = std::list<std::unique_ptr<aiNode> >;
+        NodeList m_children;
     };
     ChildInfo *m_root;
     using NodeChildMap = std::map<aiNode*, std::unique_ptr<ChildInfo> >;
@@ -192,9 +192,9 @@ private:
     aiLight *m_currentLight;
     aiCamera *m_currentCamera;
     int m_tokenType;
-    std::vector<aiMaterial*> m_materialCache;
-    std::vector<aiCamera*> m_cameraCache;
-    std::vector<aiLight*> m_lightCache;
+    std::vector<std::unique_ptr<aiMaterial> > m_materialCache;
+    std::vector<std::unique_ptr<aiCamera> > m_cameraCache;
+    std::vector<std::unique_ptr<aiLight> > m_lightCache;
     std::vector<aiNode*> m_nodeStack;
     std::vector<std::unique_ptr<RefInfo> > m_unresolvedRefStack;
 };

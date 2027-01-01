@@ -84,3 +84,40 @@ TEST_F(utXmlParser, parse_xml_and_traverse_test) {
         EXPECT_FALSE(nodeName.empty());
     }
 }
+
+TEST_F(utXmlParser, preorder_order_test) {
+    pugi::xml_document doc;
+    ASSERT_TRUE(doc.load_string("<root><!--cmt--><a><b><d/><e/></b><c>text</c></a></root>"));
+    XmlNode root = doc.child("root");
+    XmlNodeIterator nodeIt(root, XmlNodeIterator::PreOrderMode);
+
+    std::vector<std::string> visited;
+    XmlNode node;
+    while (nodeIt.getNext(node)) {
+        visited.emplace_back(node.name());
+    }
+
+    const std::vector<std::string> expected = { "a", "b", "d", "e", "c" };
+    EXPECT_EQ(visited, expected);
+}
+
+TEST_F(utXmlParser, preorder_deep_nesting_test) {
+    constexpr size_t kDepth = 50000;
+    std::string xml;
+    xml.reserve(kDepth * 7 + 16);
+    xml += "<root>";
+    for (size_t i = 0; i < kDepth; ++i) {
+        xml += "<a>";
+    }
+    for (size_t i = 0; i < kDepth; ++i) {
+        xml += "</a>";
+    }
+    xml += "</root>";
+
+    pugi::xml_document doc;
+    ASSERT_TRUE(doc.load_buffer(xml.data(), xml.size()));
+    XmlNode root = doc.child("root");
+    XmlNodeIterator nodeIt(root, XmlNodeIterator::PreOrderMode);
+
+    EXPECT_EQ(nodeIt.size(), kDepth);
+}

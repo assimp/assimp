@@ -560,11 +560,17 @@ public:
     ///	@brief  Will iterate through all children in pre-order iteration.
     /// @param  node    [in] The nod to iterate through.
     void collectChildrenPreOrder(XmlNode &node) {
-        if (node != mParent && node.type() == pugi::node_element) {
-            mNodes.push_back(node);
-        }
-        for (XmlNode currentNode : node.children()) {
-            collectChildrenPreOrder(currentNode);
+        std::vector<XmlNode> stack;
+        stack.push_back(node);
+        while (!stack.empty()) {
+            XmlNode current = stack.back();
+            stack.pop_back();
+            if (current != mParent && current.type() == pugi::node_element) {
+                mNodes.push_back(current);
+            }
+            for (XmlNode child = current.last_child(); child; child = child.previous_sibling()) {
+                stack.push_back(child);
+            }
         }
     }
 

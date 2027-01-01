@@ -776,8 +776,10 @@ inline void BufferView::Read(Value &obj, Asset &r) {
     byteLength = MemberOrDefault(obj, "byteLength", size_t(0));
     byteStride = MemberOrDefault(obj, "byteStride", 0u);
 
-    // Check length
-    if ((byteOffset + byteLength) > buffer->byteLength) {
+    // Check length. Both values come from the file, so the test is written so
+    // that neither side can wrap: byteOffset + byteLength overflowing used to
+    // make an out-of-range view pass.
+    if (byteLength > buffer->byteLength || byteOffset > buffer->byteLength - byteLength) {
         throw DeadlyImportError("GLTF: Buffer view with offset/length (", byteOffset, "/", byteLength, ") is out of range.");
     }
 }
@@ -935,7 +937,12 @@ inline void Accessor::Read(Value &obj, Asset &r) {
             throw DeadlyImportError("GLTF: Accessor with offset/count (", byteOffset, "/", count, ") is out of range.");
         }
 
-        if ((byteOffset + byteLength) > bufferView->byteLength || (bufferView->byteOffset + byteOffset + byteLength) > bufferView->buffer->byteLength) {
+        // Same wrap-free form as in BufferView::Read. The view's own offset is
+        // already bounded by the buffer there, so bufferTail cannot underflow.
+        const unsigned long long viewLength = bufferView->byteLength;
+        const unsigned long long bufferTail = bufferView->buffer->byteLength - bufferView->byteOffset;
+        if (byteLength > viewLength || byteOffset > viewLength - byteLength ||
+                byteLength > bufferTail || byteOffset > bufferTail - byteLength) {
             throw DeadlyImportError("GLTF: Accessor with offset/length (", byteOffset, "/", byteLength, ") is out of range.");
         }
     }

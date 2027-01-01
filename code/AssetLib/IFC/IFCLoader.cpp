@@ -800,12 +800,13 @@ aiNode *ProcessSpatialStructure(aiNode *parent, const Schema_2x3::IfcProduct &el
             }
         }
 
-        conv.collect_openings = collect_openings;
-        if (!conv.collect_openings) {
-            conv.apply_openings = &openings;
-        }
-
         if (!skipGeometry) {
+            // apply_openings refers to a local variable, so only set it if it is reset below
+            conv.collect_openings = collect_openings;
+            if (!conv.collect_openings) {
+                conv.apply_openings = &openings;
+            }
+
             ProcessProductRepresentation(el, nd, subnodes, conv);
             conv.apply_openings = conv.collect_openings = nullptr;
         }

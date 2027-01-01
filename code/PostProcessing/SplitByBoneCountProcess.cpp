@@ -147,6 +147,9 @@ void SplitByBoneCountProcess::SplitMesh( const aiMesh* pMesh, std::vector<aiMesh
         const aiBone* bone = pMesh->mBones[a];
         for( unsigned int b = 0; b < bone->mNumWeights; ++b) {
             if (bone->mWeights[b].mWeight > 0.0f) {
+                if (bone->mWeights[b].mVertexId >= pMesh->mNumVertices) {
+                    continue;
+                }
                 int vertexId = bone->mWeights[b].mVertexId;
                 vertexBones[vertexId].emplace_back(a, bone->mWeights[b].mWeight);
                 if (vertexBones[vertexId].size() > mMaxBoneCount) {

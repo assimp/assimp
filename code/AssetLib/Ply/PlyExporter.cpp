@@ -52,6 +52,20 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace Assimp {
 
+// Converts a colour channel to the byte a uchar colour property holds. A
+// channel outside 0 to 1, or one that is not a number, is clamped first,
+// because converting a float outside the range of the integer type it becomes
+// is undefined.
+static unsigned char ColorChannelToByte(ai_real channel) {
+    if (!(channel > 0)) {
+        return 0;
+    }
+    if (channel >= 1) {
+        return 255;
+    }
+    return static_cast<unsigned char>(channel * 255);
+}
+
 // make sure type_of returns consistent output across different platforms
 // also consider using: typeid(VAR).name()
 template <typename T> const char* type_of(T&) { return "unknown"; }
@@ -259,10 +273,10 @@ void PlyExporter::WriteMeshVerts(const aiMesh* m, unsigned int components) {
         for (unsigned int n = PLY_EXPORT_HAS_COLORS, c = 0; (components & n) && c != AI_MAX_NUMBER_OF_COLOR_SETS; n <<= 1, ++c) {
             if (m->HasVertexColors(c)) {
                 mOutput <<
-                    " " << (int)(m->mColors[c][i].r * 255) <<
-                    " " << (int)(m->mColors[c][i].g * 255) <<
-                    " " << (int)(m->mColors[c][i].b * 255) <<
-                    " " << (int)(m->mColors[c][i].a * 255);
+                    " " << static_cast<int>(ColorChannelToByte(m->mColors[c][i].r)) <<
+                    " " << static_cast<int>(ColorChannelToByte(m->mColors[c][i].g)) <<
+                    " " << static_cast<int>(ColorChannelToByte(m->mColors[c][i].b)) <<
+                    " " << static_cast<int>(ColorChannelToByte(m->mColors[c][i].a));
             } else {
                 mOutput << " 0 0 0";
             }
@@ -314,18 +328,18 @@ void PlyExporter::WriteMeshVertsBinary(const aiMesh* m, unsigned int components)
         for (unsigned int n = PLY_EXPORT_HAS_COLORS, c = 0; (components & n) && c != AI_MAX_NUMBER_OF_COLOR_SETS; n <<= 1, ++c) {
             if (m->HasVertexColors(c)) {
                 unsigned char rgba[4] = {
-                    static_cast<unsigned char>(m->mColors[c][i].r * 255),
-                    static_cast<unsigned char>(m->mColors[c][i].g * 255),
-                    static_cast<unsigned char>(m->mColors[c][i].b * 255),
-                    static_cast<unsigned char>(m->mColors[c][i].a * 255)
+                    ColorChannelToByte(m->mColors[c][i].r),
+                    ColorChannelToByte(m->mColors[c][i].g),
+                    ColorChannelToByte(m->mColors[c][i].b),
+                    ColorChannelToByte(m->mColors[c][i].a)
                 };
                 mOutput.write(reinterpret_cast<const char*>(&rgba), 4);
             } else {
                 unsigned char rgba[4] = {
-                    static_cast<unsigned char>(defaultColor.r * 255),
-                    static_cast<unsigned char>(defaultColor.g * 255),
-                    static_cast<unsigned char>(defaultColor.b * 255),
-                    static_cast<unsigned char>(defaultColor.a * 255)
+                    ColorChannelToByte(defaultColor.r),
+                    ColorChannelToByte(defaultColor.g),
+                    ColorChannelToByte(defaultColor.b),
+                    ColorChannelToByte(defaultColor.a)
                 };
                 mOutput.write(reinterpret_cast<const char*>(&rgba), 4);
             }

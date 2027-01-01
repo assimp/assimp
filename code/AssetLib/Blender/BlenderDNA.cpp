@@ -76,8 +76,8 @@ static void ParseDnaMember(const std::string &dnaName, Field &f, bool i64bit) {
     // Pointers always specify the size of the pointee instead of their own.
     // Function pointers are named `(*foo)()` / `(*foo)(void)` - also pointer-sized
     // (otherwise offsets after callbacks drift, e.g. ParticleSystem.name/seed).
-    const bool isFuncPtr = dnaName.size() >= 2 && dnaName[0] == '(' && dnaName[1] == '*';
-    if (f.pointer_depth != 0 || isFuncPtr) {
+    if (const bool isFuncPtr = dnaName.size() >= 2 && dnaName[0] == '(' && dnaName[1] == '*';
+            f.pointer_depth != 0 || isFuncPtr) {
         f.size = i64bit ? 8 : 4;
         f.flags |= FieldFlag_Pointer;
         if (isFuncPtr && f.pointer_depth == 0) {
@@ -209,7 +209,8 @@ void DNAParser::Parse() {
     if (endRaw < 0 || static_cast<size_t>(endRaw) > stream.GetRemainingSize() / 4u) {
         throw DeadlyImportError("BlenderDNA: STRC count exceeds remaining DNA bytes");
     }
-    size_t end = static_cast<size_t>(endRaw), fields = 0;
+    size_t end = static_cast<size_t>(endRaw);
+    size_t fields = 0;
 
     dna.structures.reserve(end);
     for (size_t i = 0; i != end; ++i) {
@@ -358,8 +359,7 @@ DNA::FactoryPair DNA ::GetBlobToStructureConverter(
     // ListBase does not collapse when the first entry is e.g. NodesModifierData.
     static const char kSuffix[] = "ModifierData";
     const size_t n = structure.name.size();
-    const size_t sl = sizeof(kSuffix) - 1;
-    if (n > sl && structure.name.compare(n - sl, sl, kSuffix) == 0) {
+    if (const size_t sl = sizeof(kSuffix) - 1; n > sl && structure.name.compare(n - sl, sl, kSuffix) == 0) {
         it = converters.find("GenericModifierData");
         if (it != converters.end()) {
             return (*it).second;
@@ -417,9 +417,15 @@ void SectionParser::Next() {
         (char)stream.GetI1(),
         (char)stream.GetI1()
     };
-    current.id = std::string(tmp, tmp[3] ? 4 : tmp[2] ? 3 :
-                                       tmp[1]         ? 2 :
-                                                        1);
+    size_t idLen = 1;
+    if (tmp[3] != '\0') {
+        idLen = 4;
+    } else if (tmp[2] != '\0') {
+        idLen = 3;
+    } else if (tmp[1] != '\0') {
+        idLen = 2;
+    }
+    current.id = std::string(tmp, idLen);
 
     if (largeBHead) {
         // Blender LargeBHead8 (format v1): code, SDNAnr, old, len, nr

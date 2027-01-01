@@ -86,6 +86,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <zstd.h>
 #endif
 
+// zlib is needed for compressed blend files
+#ifndef ASSIMP_BUILD_NO_COMPRESSED_BLEND
+#include "Common/Compression.h"
+#include <zlib.h>
+#endif
+
 namespace {
 using Assimp::Blender::BlendBoundedString;
 using Assimp::Blender::BlendCopyCStr;
@@ -217,7 +223,7 @@ const Assimp::Blender::bNode *BlendCastNode(const Assimp::Blender::ElemBase *e) 
     if (e == nullptr) {
         return nullptr;
     }
-    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*(e), "bNode")) {
+    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*e, "bNode")) {
         return nullptr;
     }
     return static_cast<const bNode *>(e);
@@ -228,7 +234,7 @@ const Assimp::Blender::bNodeSocket *BlendCastSocket(const Assimp::Blender::ElemB
     if (e == nullptr) {
         return nullptr;
     }
-    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*(e), "bNodeSocket")) {
+    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*e, "bNodeSocket")) {
         return nullptr;
     }
     return static_cast<const bNodeSocket *>(e);
@@ -427,7 +433,7 @@ const Assimp::Blender::bNodeLink *BlendCastLink(const Assimp::Blender::ElemBase 
     if (e == nullptr) {
         return nullptr;
     }
-    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*(e), "bNodeLink")) {
+    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*e, "bNodeLink")) {
         return nullptr;
     }
     return static_cast<const bNodeLink *>(e);
@@ -461,7 +467,7 @@ void BlendCopyUvName(char out[64], const char *src) {
 int BlendFindUvIndex(const Assimp::Blender::ConversionData &conv_data, unsigned matIndex, const char *uvname) {
     const bool wantDefault = (uvname == nullptr || uvname[0] == '\0');
 
-    auto matchNamed = [&](const aiMesh *mesh) -> int {
+    auto matchNamed = [&](const aiMesh *mesh) {
         if (mesh == nullptr) {
             return -1;
         }
@@ -476,7 +482,7 @@ int BlendFindUvIndex(const Assimp::Blender::ConversionData &conv_data, unsigned 
         }
         return -1;
     };
-    auto matchDefault = [&](const aiMesh *mesh) -> int {
+    auto matchDefault = [&](const aiMesh *mesh) {
         // After active_rnd promote, Assimp set 0 is Blender default/render UV.
         if (mesh != nullptr && mesh->HasTextureCoords(0)) {
             return 0;
@@ -484,7 +490,7 @@ int BlendFindUvIndex(const Assimp::Blender::ConversionData &conv_data, unsigned 
         return -1;
     };
 
-    auto scan = [&](bool requireMat) -> int {
+    auto scan = [&](bool requireMat) {
         for (const aiMesh *mesh : conv_data.meshes.get()) {
             if (mesh == nullptr) {
                 continue;
@@ -500,8 +506,7 @@ int BlendFindUvIndex(const Assimp::Blender::ConversionData &conv_data, unsigned 
         return -1;
     };
 
-    const int onMat = scan(true);
-    if (onMat >= 0) {
+    if (const int onMat = scan(true); onMat >= 0) {
         return onMat;
     }
     return scan(false);
@@ -540,7 +545,7 @@ const Assimp::Blender::Bone *BlendCastBone(const Assimp::Blender::ElemBase *e) {
     if (e == nullptr) {
         return nullptr;
     }
-    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*(e), "Bone")) {
+    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*e, "Bone")) {
         return nullptr;
     }
     return static_cast<const Bone *>(e);
@@ -551,7 +556,7 @@ const Assimp::Blender::Object *BlendCastObject(const Assimp::Blender::ElemBase *
     if (e == nullptr) {
         return nullptr;
     }
-    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*(e), "Object")) {
+    if (e->dna_type != nullptr && !BlendElemConvertedHullIs(*e, "Object")) {
         return nullptr;
     }
     return static_cast<const Object *>(e);
@@ -585,7 +590,8 @@ void BlendBoneRestLocalM4(const Assimp::Blender::Bone *bone, const Assimp::Blend
         return;
     }
     // local = inv(parent.arm_mat) * bone.arm_mat
-    aiMatrix4x4 parentAi, boneAi;
+    aiMatrix4x4 parentAi;
+    aiMatrix4x4 boneAi;
     BlendCopyMat4ToAi(parentAi, parent->arm_mat);
     BlendCopyMat4ToAi(boneAi, bone->arm_mat);
     const aiMatrix4x4 localAi = parentAi.Inverse() * boneAi;
@@ -611,7 +617,7 @@ void BlendEmitBoneNodeTree(aiNode *parentNode, const Assimp::Blender::Bone *bone
     const std::string nodeName = BlendArmatureBoneNodeName(armName, boneName);
     conv_data.armatureBoneNodeNames[armName][boneName] = nodeName;
 
-    std::unique_ptr<aiNode> node(new aiNode(nodeName));
+    auto node = std::make_unique<aiNode>(nodeName);
     float restLocal[4][4];
     BlendBoneRestLocalM4(bone, parentBone, restLocal);
     BlendCopyMat4ToAi(node->mTransformation, restLocal);
@@ -646,7 +652,7 @@ void BlendAttachArmatureBones(aiNode *armNode, const Assimp::Blender::Object &ob
     if (obj.data->dna_type != nullptr && !BlendElemConvertedHullIs(*(obj.data), "bArmature")) {
         return;
     }
-    const bArmature *arm = static_cast<const bArmature *>(obj.data.get());
+    const auto *arm = static_cast<const bArmature *>(obj.data.get());
     BlendPtrVisit bones;
     for (std::shared_ptr<ElemBase> cur = arm->bonebase.first; cur && bones.enter(cur.get());) {
         const Bone *bone = BlendCastBone(cur.get());
@@ -670,7 +676,7 @@ const Assimp::Blender::PackedFile *BlendImageGetPacked(const Assimp::Blender::Im
     BlendPtrVisit packed;
     for (std::shared_ptr<ElemBase> cur = img->packedfiles.first; cur && packed.enter(cur.get());) {
         const ImagePackedFile *ipf = nullptr;
-        if (cur->dna_type == nullptr || BlendElemConvertedHullIs(*(cur), "ImagePackedFile")) {
+        if (cur->dna_type == nullptr || BlendElemConvertedHullIs(*cur, "ImagePackedFile")) {
             ipf = static_cast<const ImagePackedFile *>(cur.get());
         }
         if (ipf == nullptr) {
@@ -712,7 +718,7 @@ const char *BlendImageDisplayPath(const Assimp::Blender::Image *img) {
     BlendPtrVisit packed;
     for (std::shared_ptr<ElemBase> cur = img->packedfiles.first; cur && packed.enter(cur.get());) {
         const ImagePackedFile *ipf = nullptr;
-        if (cur->dna_type == nullptr || BlendElemConvertedHullIs(*(cur), "ImagePackedFile")) {
+        if (cur->dna_type == nullptr || BlendElemConvertedHullIs(*cur, "ImagePackedFile")) {
             ipf = static_cast<const ImagePackedFile *>(cur.get());
         }
         if (ipf == nullptr) {
@@ -744,21 +750,22 @@ bool BlendEnsureEmbeddedPackedTexture(const Assimp::Blender::Image *img,
     if (packed == nullptr || !packed->data || packed->size <= 0) {
         return false;
     }
-    const auto found = conv_data.embeddedImageTexIndex.find(img);
-    if (found != conv_data.embeddedImageTexIndex.end()) {
+    if (const auto found = conv_data.embeddedImageTexIndex.find(img);
+            found != conv_data.embeddedImageTexIndex.end()) {
         if (outIndex) {
             *outIndex = found->second;
         }
         return true;
     }
-    const unsigned int texIndex = static_cast<unsigned int>(conv_data.textures->size());
+    const auto texIndex = static_cast<unsigned int>(conv_data.textures->size());
     conv_data.embeddedImageTexIndex.emplace(img, texIndex);
     conv_data.textures->push_back(new aiTexture());
     aiTexture *curTex = conv_data.textures->back();
     const char *dispPath = BlendImageDisplayPath(img);
     const size_t pathBound = (img != nullptr && dispPath == img->id.name + 2) ? (MaxNameLen - 2) : MaxNameLen;
     const size_t nlen = BlendStrnlen(dispPath, pathBound);
-    const char *s = dispPath + nlen, *e = s;
+    const char *s = dispPath + nlen;
+    const char *e = s;
     while (s >= dispPath && *s != '.') {
         --s;
     }
@@ -880,10 +887,10 @@ struct BlendNodeGraph {
             const bNodeSocket *outSock = BlendCastSocket(l->fromsock.get());
             return FollowToTexImage(BlendCastNode(l->fromnode.get()), depth + 1, outSock, groupStack);
         };
-        auto tryFromSock = [&](const bNodeSocket &sock) -> const bNode * {
+        auto tryFromSock = [&](const bNodeSocket &sock) {
             return followLink(FindLinkToSocket(sock));
         };
-        auto sockNameHit = [](const bNodeSocket &a, const bNodeSocket &b) -> bool {
+        auto sockNameHit = [](const bNodeSocket &a, const bNodeSocket &b) {
             if (BlendSockNameIs(a, b.name) || BlendSockNameIs(b, a.name)) {
                 return true;
             }
@@ -1014,7 +1021,7 @@ struct BlendNodeGraph {
             const bNodeSocket *sockA = nullptr;
             const bNodeSocket *sockB = nullptr;
             const bNodeSocket *sockFac = nullptr;
-            auto mixIdentOk = [](const bNodeSocket &sock, const char *colorTag) -> bool {
+            auto mixIdentOk = [](const bNodeSocket &sock, const char *colorTag) {
                 if (sock.identifier[0] == '\0') {
                     return true; // legacy MixRGB: identifier often empty
                 }
@@ -1065,8 +1072,8 @@ struct BlendNodeGraph {
             }
             // MixRGB MA_RAMP_BLEND extremes only (custom1 = blend type). ShaderNodeMix
             // custom1 is data_type - never treat as blend; Color1 accumulator first.
-            const bool blendMode = BlendNodeIsMixRgbBlendType(*n) && (n->custom1 == 0);
-            if (haveFac && blendMode && fac <= 1e-4f) {
+            if (const bool blendMode = BlendNodeIsMixRgbBlendType(*n) && (n->custom1 == 0);
+                    haveFac && blendMode && fac <= 1e-4f) {
                 if (sockA) {
                     if (const bNode *hit = tryFromSock(*sockA)) {
                         return hit;
@@ -1275,11 +1282,13 @@ struct BlendNodeGraph {
     const Assimp::Blender::bNode *PickBest(const Assimp::Blender::bNode *a, const Assimp::Blender::bNode *b) const {
         if (a == nullptr) return b;
         if (b == nullptr) return a;
-        const int ra = Rank(*a), rb = Rank(*b);
+        const int ra = Rank(*a);
+        const int rb = Rank(*b);
         if (ra != rb) {
             return ra > rb ? a : b;
         }
-        const int sa = DetailScore(*a), sb = DetailScore(*b);
+        const int sa = DetailScore(*a);
+        const int sb = DetailScore(*b);
         return sa >= sb ? a : b;
     }
 
@@ -1311,8 +1320,7 @@ struct BlendNodeGraph {
                     }
                 }
                 // Mix Shader inputs are often just named "Shader" twice - take every linked input.
-                const bNodeLink *l = FindLinkToSocket(*sock);
-                if (l && !BlendSockNameIs(*sock, "Fac")) {
+                if (const bNodeLink *l = FindLinkToSocket(*sock); l && !BlendSockNameIs(*sock, "Fac")) {
                     best = PickBest(best, ResolveSurface(BlendCastNode(l->fromnode.get()), sawMix, depth + 1));
                 }
                 cur = sock->next;
@@ -1357,7 +1365,7 @@ void BlendResolveTexImageUvName(const BlendNodeGraph &g, const Assimp::Blender::
         return;
     }
 
-    auto graphHasNode = [](const BlendNodeGraph &gg, const bNode &node) -> bool {
+    auto graphHasNode = [](const BlendNodeGraph &gg, const bNode &node) {
         for (const bNode *n : gg.nodes) {
             if (n == &node) {
                 return true;
@@ -1366,7 +1374,7 @@ void BlendResolveTexImageUvName(const BlendNodeGraph &g, const Assimp::Blender::
         return false;
     };
 
-    auto resolveInGraph = [&](const BlendNodeGraph &gg) -> bool {
+    auto resolveInGraph = [&](const BlendNodeGraph &gg) {
         if (!graphHasNode(gg, texNode)) {
             return false;
         }
@@ -1398,13 +1406,13 @@ void BlendResolveTexImageUvName(const BlendNodeGraph &g, const Assimp::Blender::
                 if (BlendNodeIsTexCoord(*src)) {
                     return true; // empty name -> active/render
                 }
-                const bool passthroughVec =
-                        (src->idname[0] != '\0' &&
-                                (BlendDnaCStrEq(src->idname, "NodeReroute") ||
-                                        BlendDnaCStrEq(src->idname, "ShaderNodeMapping") ||
-                                        BlendDnaCStrEq(src->idname, "ShaderNodeVectorMath") ||
-                                        BlendDnaCStrEq(src->idname, "ShaderNodeVectorTransform")));
-                if (!passthroughVec) {
+                if (const bool passthroughVec =
+                                (src->idname[0] != '\0' &&
+                                        (BlendDnaCStrEq(src->idname, "NodeReroute") ||
+                                                BlendDnaCStrEq(src->idname, "ShaderNodeMapping") ||
+                                                BlendDnaCStrEq(src->idname, "ShaderNodeVectorMath") ||
+                                                BlendDnaCStrEq(src->idname, "ShaderNodeVectorTransform")));
+                        !passthroughVec) {
                     break;
                 }
                 const bNodeLink *rl = nullptr;
@@ -1443,7 +1451,7 @@ void BlendResolveTexImageUvName(const BlendNodeGraph &g, const Assimp::Blender::
 
     // Nested ShaderNodeGroup trees (Image Tex inside group).
     std::function<bool(const BlendNodeGraph &, int)> walkGroups;
-    walkGroups = [&](const BlendNodeGraph &gg, int depth) -> bool {
+    walkGroups = [&resolveInGraph, &walkGroups](const BlendNodeGraph &gg, int depth) {
         if (depth > 8) {
             return false;
         }
@@ -1491,12 +1499,11 @@ bool BlendReadLinkedOrDefaultFloat(const BlendNodeGraph &g, const Assimp::Blende
         return got;
     }
     const bNode *src = BlendCastNode(l->fromnode.get());
-    const bNode *tex = g.FollowToTexImage(src, 0, BlendCastSocket(l->fromsock.get()));
-    if (tex && mapOut) {
+    if (const bNode *tex = g.FollowToTexImage(src, 0, BlendCastSocket(l->fromsock.get()));
+            tex && mapOut) {
         BlendFillTexMap(g, tex, *mapOut);
     }
-    float linked = out;
-    if (g.ReadConstantFloat(src, linked)) {
+    if (float linked = out; g.ReadConstantFloat(src, linked)) {
         out = linked;
         return true;
     }
@@ -1513,12 +1520,11 @@ bool BlendReadLinkedOrDefaultColor(const BlendNodeGraph &g, const Assimp::Blende
         return got;
     }
     const bNode *src = BlendCastNode(l->fromnode.get());
-    const bNode *tex = g.FollowToTexImage(src, 0, BlendCastSocket(l->fromsock.get()));
-    if (tex && mapOut) {
+    if (const bNode *tex = g.FollowToTexImage(src, 0, BlendCastSocket(l->fromsock.get()));
+            tex && mapOut) {
         BlendFillTexMap(g, tex, *mapOut);
     }
-    float linked[4] = { out[0], out[1], out[2], out[3] };
-    if (g.ReadConstantColor(src, linked)) {
+    if (float linked[4] = { out[0], out[1], out[2], out[3] }; g.ReadConstantColor(src, linked)) {
         out[0] = linked[0];
         out[1] = linked[1];
         out[2] = linked[2];
@@ -1554,7 +1560,7 @@ BlendShaderFlat BlendFlattenFromNode(const BlendNodeGraph &g, const Assimp::Blen
 
     if (BlendNodeIsPrincipled(node)) {
         flat.output = "Principled BSDF";
-        foreachInput([&](const bNodeSocket &sock) {
+        foreachInput([&g, &flat](const bNodeSocket &sock) {
             if (BlendSockNameIsAny(sock, { "Base Color", "BaseColor" })) {
                 if (BlendReadLinkedOrDefaultColor(g, sock, flat.baseColor, &flat.mapBaseColor)) {
                     flat.hasBaseColor = true;
@@ -1627,7 +1633,7 @@ BlendShaderFlat BlendFlattenFromNode(const BlendNodeGraph &g, const Assimp::Blen
         flat.hasTransmission = true;
         flat.metallic = 0.f;
         flat.hasMetallic = true;
-        foreachInput([&](const bNodeSocket &sock) {
+        foreachInput([&g, &flat](const bNodeSocket &sock) {
             if (BlendSockNameIs(sock, "Color")) {
                 if (BlendReadLinkedOrDefaultColor(g, sock, flat.baseColor, &flat.mapBaseColor)) {
                     flat.hasBaseColor = true;
@@ -1636,10 +1642,8 @@ BlendShaderFlat BlendFlattenFromNode(const BlendNodeGraph &g, const Assimp::Blen
                 if (BlendReadLinkedOrDefaultFloat(g, sock, flat.roughness, &flat.mapRoughness)) {
                     flat.hasRoughness = true;
                 }
-            } else if (BlendSockNameIs(sock, "IOR")) {
-                if (BlendReadSocketFloat(sock, flat.ior)) {
-                    flat.hasIor = true;
-                }
+            } else if (BlendSockNameIs(sock, "IOR") && BlendReadSocketFloat(sock, flat.ior)) {
+                flat.hasIor = true;
             }
         });
         return finish();
@@ -1652,15 +1656,14 @@ BlendShaderFlat BlendFlattenFromNode(const BlendNodeGraph &g, const Assimp::Blen
         flat.hasMetallic = true;
         flat.transmission = 0.f;
         flat.hasTransmission = true;
-        foreachInput([&](const bNodeSocket &sock) {
+        foreachInput([&g, &flat](const bNodeSocket &sock) {
             if (BlendSockNameIs(sock, "Color")) {
                 if (BlendReadLinkedOrDefaultColor(g, sock, flat.baseColor, &flat.mapBaseColor)) {
                     flat.hasBaseColor = true;
                 }
-            } else if (BlendSockNameIs(sock, "Roughness")) {
-                if (BlendReadLinkedOrDefaultFloat(g, sock, flat.roughness, &flat.mapRoughness)) {
-                    flat.hasRoughness = true;
-                }
+            } else if (BlendSockNameIs(sock, "Roughness") &&
+                       BlendReadLinkedOrDefaultFloat(g, sock, flat.roughness, &flat.mapRoughness)) {
+                flat.hasRoughness = true;
             }
         });
         return finish();
@@ -1672,15 +1675,14 @@ BlendShaderFlat BlendFlattenFromNode(const BlendNodeGraph &g, const Assimp::Blen
         flat.hasMetallic = true;
         flat.transmission = 0.f;
         flat.hasTransmission = true;
-        foreachInput([&](const bNodeSocket &sock) {
+        foreachInput([&g, &flat](const bNodeSocket &sock) {
             if (BlendSockNameIs(sock, "Color")) {
                 if (BlendReadLinkedOrDefaultColor(g, sock, flat.baseColor, &flat.mapBaseColor)) {
                     flat.hasBaseColor = true;
                 }
-            } else if (BlendSockNameIs(sock, "Roughness")) {
-                if (BlendReadLinkedOrDefaultFloat(g, sock, flat.roughness, &flat.mapRoughness)) {
-                    flat.hasRoughness = true;
-                }
+            } else if (BlendSockNameIs(sock, "Roughness") &&
+                       BlendReadLinkedOrDefaultFloat(g, sock, flat.roughness, &flat.mapRoughness)) {
+                flat.hasRoughness = true;
             }
         });
         return finish();
@@ -1688,13 +1690,16 @@ BlendShaderFlat BlendFlattenFromNode(const BlendNodeGraph &g, const Assimp::Blen
 
     if (BlendNodeIsEmission(node)) {
         flat.output = "Emission";
-        foreachInput([&](const bNodeSocket &sock) {
+        foreachInput([&g, &flat](const bNodeSocket &sock) {
             if (BlendSockNameIs(sock, "Color")) {
                 float tmp[4]{};
                 if (BlendReadLinkedOrDefaultColor(g, sock, tmp, &flat.mapEmission)) {
-                    flat.baseColor[0] = flat.emissionColor[0] = tmp[0];
-                    flat.baseColor[1] = flat.emissionColor[1] = tmp[1];
-                    flat.baseColor[2] = flat.emissionColor[2] = tmp[2];
+                    flat.emissionColor[0] = tmp[0];
+                    flat.baseColor[0] = tmp[0];
+                    flat.emissionColor[1] = tmp[1];
+                    flat.baseColor[1] = tmp[1];
+                    flat.emissionColor[2] = tmp[2];
+                    flat.baseColor[2] = tmp[2];
                     flat.baseColor[3] = tmp[3];
                     flat.hasBaseColor = true;
                     flat.hasEmissionColor = true;
@@ -1703,10 +1708,9 @@ BlendShaderFlat BlendFlattenFromNode(const BlendNodeGraph &g, const Assimp::Blen
                         flat.mapBaseColor = flat.mapEmission;
                     }
                 }
-            } else if (BlendSockNameIs(sock, "Strength")) {
-                if (BlendReadSocketFloat(sock, flat.emissionStrength)) {
-                    flat.hasEmissionStrength = true;
-                }
+            } else if (BlendSockNameIs(sock, "Strength") &&
+                       BlendReadSocketFloat(sock, flat.emissionStrength)) {
+                flat.hasEmissionStrength = true;
             }
         });
         return finish();
@@ -1740,12 +1744,11 @@ BlendShaderFlat BlendFlattenMaterialNodes(const Assimp::Blender::Material &mat) 
             if (sock == nullptr) {
                 break;
             }
-            if (BlendSockNameIsAny(*sock, { "Surface", "Displacement", "Volume" })) {
-                if (BlendSockNameIs(*sock, "Surface") || BlendSockNameIs(*sock, "surface")) {
-                    const bNodeLink *l = g.FindLinkToSocket(*sock);
-                    if (l) {
-                        chosen = g.ResolveSurface(BlendCastNode(l->fromnode.get()), sawMix);
-                    }
+            if ((BlendSockNameIsAny(*sock, { "Surface", "Displacement", "Volume" })) &&
+                    (BlendSockNameIs(*sock, "Surface") || BlendSockNameIs(*sock, "surface"))) {
+                const bNodeLink *l = g.FindLinkToSocket(*sock);
+                if (l) {
+                    chosen = g.ResolveSurface(BlendCastNode(l->fromnode.get()), sawMix);
                 }
             }
             cur = sock->next;
@@ -1789,8 +1792,8 @@ BlendShaderFlat BlendFlattenMaterialNodes(const Assimp::Blender::Material &mat) 
             if (inner == nullptr) {
                 continue;
             }
-            BlendShaderFlat innerFlat = BlendFlattenFromNode(gg, *inner);
-            if (!flat.ok || (innerFlat.mapBaseColor && !flat.mapBaseColor) ||
+            if (BlendShaderFlat innerFlat = BlendFlattenFromNode(gg, *inner);
+                    !flat.ok || (innerFlat.mapBaseColor && !flat.mapBaseColor) ||
                     (innerFlat.HasAnyFactor() && !flat.HasAnyFactor())) {
                 flat = innerFlat;
                 flat.mixedGraph = true;
@@ -1813,8 +1816,7 @@ void BlendAttachNodeImage(aiMaterial *mout, const BlendTexMap &map, aiTextureTyp
     }
     const Image *img = map.img;
     aiString name;
-    unsigned int texIndex = 0;
-    if (BlendEnsureEmbeddedPackedTexture(img, conv_data, &texIndex)) {
+    if (unsigned int texIndex = 0; BlendEnsureEmbeddedPackedTexture(img, conv_data, &texIndex)) {
         name.data[0] = '*';
         name.length = 1 + Assimp::ASSIMP_itoa10(name.data + 1, static_cast<unsigned int>(AI_MAXLEN - 1),
                                   static_cast<int32_t>(texIndex));
@@ -1865,11 +1867,11 @@ void BlendApplyFlatToMaterial(aiMaterial *mout, const BlendShaderFlat &flat,
     if (flat.hasEmissionStrength) {
         mout->AddProperty(&flat.emissionStrength, 1, AI_MATKEY_EMISSIVE_INTENSITY);
     }
-    const bool hasEmit = flat.mapEmission ||
-                         (flat.hasEmissionColor &&
-                                 (flat.emissionColor[0] + flat.emissionColor[1] + flat.emissionColor[2]) > 1e-4f &&
-                                 (!flat.hasEmissionStrength || flat.emissionStrength > 0.f));
-    if (hasEmit) {
+    if (const bool hasEmit = flat.mapEmission ||
+                             (flat.hasEmissionColor &&
+                                     (flat.emissionColor[0] + flat.emissionColor[1] + flat.emissionColor[2]) > 1e-4f &&
+                                     (!flat.hasEmissionStrength || flat.emissionStrength > 0.f));
+            hasEmit) {
         const float s = (flat.hasEmissionStrength && flat.emissionStrength > 0.f) ? flat.emissionStrength : 1.f;
         aiColor3D emit(flat.emissionColor[0] * s, flat.emissionColor[1] * s, flat.emissionColor[2] * s);
         mout->AddProperty(&emit, 1, AI_MATKEY_COLOR_EMISSIVE);
@@ -1885,12 +1887,6 @@ void BlendApplyFlatToMaterial(aiMaterial *mout, const BlendShaderFlat &flat,
 }
 
 } // namespace
-
-// zlib is needed for compressed blend files
-#ifndef ASSIMP_BUILD_NO_COMPRESSED_BLEND
-#include "Common/Compression.h"
-#include <zlib.h>
-#endif
 
 namespace Assimp {
 
@@ -1993,8 +1989,7 @@ void BlenderImporter::InternReadFile(const std::string &pFile,
                std::isdigit(static_cast<unsigned char>(hdr[1]))) {
         // Format v1: ASCII header size ("17"), then 5 more bytes already partially read...
         // Bytes read so far after magic: [0]=size tens, [1]=size ones, need rest of 17-byte header.
-        const int header_size = (hdr[0] - '0') * 10 + (hdr[1] - '0');
-        if (header_size != 17) {
+        if (const int header_size = (hdr[0] - '0') * 10 + (hdr[1] - '0'); header_size != 17) {
             ThrowException("BLEND: unsupported header size ", header_size,
                     " (expected 12 for v0 or 17 for v1)");
         }
@@ -2057,10 +2052,13 @@ void BlenderImporter::InternReadFile(const std::string &pFile,
         FileDatabase &db;
         explicit BlendCycleGuard(FileDatabase &d) :
                 db(d) {}
+        BlendCycleGuard(const BlendCycleGuard &) = delete;
+        BlendCycleGuard &operator=(const BlendCycleGuard &) = delete;
         ~BlendCycleGuard() {
             BlendBreakCachedListCycles(db);
         }
-    } cycle_guard(file);
+    };
+    BlendCycleGuard cycle_guard(file);
 
     ExtractScene(scene, file);
 
@@ -2192,7 +2190,7 @@ void BlenderImporter::ParseSubCollection(const Blender::Scene &in, aiNode *root,
     BlendCollectCollectionObjects(collection.get(), all, collections);
     std::set<const Object *> allSet(all.begin(), all.end());
     std::deque<const Object *> no_parents;
-    for (Object *ob : all) {
+    for (const Object *ob : all) {
         if (BlendCastObject(ob) == nullptr) {
             continue;
         }
@@ -2280,10 +2278,8 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
         BlendPtrVisit basact;
         for (std::shared_ptr<Base> cur = BlendCastBasePtr(in.basact); cur && basact.enter(cur.get()); cur = BlendCastBasePtr(cur->next)) {
             const Object *obj = BlendCastObject(cur->object.get());
-            if (obj != nullptr) {
-                if (obj->parent) {
-                    conv.objects.insert(obj);
-                }
+            if (obj != nullptr && obj->parent) {
+                conv.objects.insert(obj);
             }
         }
 
@@ -2324,7 +2320,8 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
         if (am == nullptr || am->mNumVertices == 0 || am->mVertices == nullptr) {
             continue;
         }
-        aiVector3D lo = am->mVertices[0], hi = am->mVertices[0];
+        aiVector3D lo = am->mVertices[0];
+        aiVector3D hi = am->mVertices[0];
         for (unsigned int v = 1; v < am->mNumVertices; ++v) {
             const aiVector3D &p = am->mVertices[v];
             lo = aiVector3D(std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z));
@@ -2399,8 +2396,7 @@ void BlenderImporter::ConvertBlendFile(aiScene *out, const Scene &in, const File
 void BlenderImporter::ResolveImage(aiMaterial *out, const Material *mat, const MTex *tex, const Image *img, ConversionData &conv_data) {
     aiString name;
 
-    unsigned int texIndex = 0;
-    if (BlendEnsureEmbeddedPackedTexture(img, conv_data, &texIndex)) {
+    if (unsigned int texIndex = 0; BlendEnsureEmbeddedPackedTexture(img, conv_data, &texIndex)) {
         name.data[0] = '*';
         name.length = 1 + ASSIMP_itoa10(name.data + 1, static_cast<unsigned int>(AI_MAXLEN - 1), static_cast<int32_t>(texIndex));
     } else {
@@ -2661,8 +2657,7 @@ void BlenderImporter::BuildMaterials(ConversionData &conv_data) {
         }
 
         // C6 typed: flatten Principled/Glass/Glossy/Diffuse/Emission + Image Tex maps (no sidecars).
-        const BlendShaderFlat flat = BlendFlattenMaterialNodes(*mat);
-        if (flat.ok) {
+        if (const BlendShaderFlat flat = BlendFlattenMaterialNodes(*mat); flat.ok) {
             BlendApplyFlatToMaterial(mout, flat, conv_data, static_cast<unsigned>(matRawIndex));
         } else {
             // basic material colors (Blender Internal / no flattenable nodes)
@@ -2697,7 +2692,7 @@ void BlenderImporter::BuildMaterials(ConversionData &conv_data) {
             }
         }
 
-        aiColor3D col = aiColor3D(mat->ambr, mat->ambg, mat->ambb);
+        auto col = aiColor3D(mat->ambr, mat->ambg, mat->ambb);
         mout->AddProperty(&col, 1, AI_MATKEY_COLOR_AMBIENT);
 
         // is mirror enabled?
@@ -2719,7 +2714,7 @@ void BlenderImporter::BuildMaterials(ConversionData &conv_data) {
 
         // Grease Pencil materials: DNA Material.gp_style -> fill/stroke Images (often packed).
         if (mat->gp_style) {
-            const unsigned matIndex = static_cast<unsigned>(matRawIndex);
+            const auto matIndex = static_cast<unsigned>(matRawIndex);
             BlendTexMap gpMap;
             if (mat->gp_style->ima) {
                 gpMap.img = mat->gp_style->ima.get();
@@ -2752,7 +2747,7 @@ void BlenderImporter::NotSupportedObjectType(const Object *obj, const char *type
 }
 
 // ------------------------------------------------------------------------------------------------
-void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const Mesh *mesh,
+void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, Mesh *mesh,
         ConversionData &conv_data, TempArray<std::vector, aiMesh> &temp) {
     // TODO: Resolve various problems with BMesh triangulation before re-enabling.
     //       See issues #400, #373, #318  #315 and #132.
@@ -2773,13 +2768,12 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
         ThrowException("Number of faces is larger than the corresponding array");
     }
 
-    // Classic *mvert/*mloop may be empty depending on Blender file version:
+    // Classic *mvert and *mloop may be empty depending on Blender file version:
     // CustomData generic attrs (~2.90-4.x) or AttributeStorage (~4.5+/5.x).
     if (static_cast<size_t>(mesh->totvert) > mesh->mvert.size() ||
             (mesh->totloop > 0 && static_cast<size_t>(mesh->totloop) > mesh->mloop.size()) ||
             (mesh->totpoly > 0 && static_cast<size_t>(mesh->totpoly) > mesh->mpoly.size())) {
-        Mesh *mutableMesh = const_cast<Mesh *>(mesh);
-        if (!HydrateMeshGeometry(*mutableMesh, conv_data.db)) {
+        if (!HydrateMeshGeometry(*mesh, conv_data.db)) {
             LogWarn("mesh '", mesh->id.name + 2,
                     "' has no classic arrays and geometry hydrate failed "
                     "(file_version=",
@@ -2793,25 +2787,22 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
                 " verts=", mesh->mvert.size(),
                 " loops=", mesh->mloop.size(), " polys=", mesh->mpoly.size(), ")");
     }
-    {
-        Mesh *mutableMesh = const_cast<Mesh *>(mesh);
-        Assimp::Blender::BlendHydrateMeshDeformVerts(*mutableMesh);
-    }
+    Assimp::Blender::BlendHydrateMeshDeformVerts(*mesh);
     if (static_cast<size_t>(mesh->totvert) > mesh->mvert.size() ||
             (mesh->totloop > 0 && static_cast<size_t>(mesh->totloop) > mesh->mloop.size()) ||
             (mesh->totpoly > 0 && static_cast<size_t>(mesh->totpoly) > mesh->mpoly.size())) {
         return;
     }
 
-    const auto vertIndexInRange = [mesh](int idx) -> bool {
+    const auto vertIndexInRange = [mesh](int idx) {
         return idx >= 0 && idx < mesh->totvert && static_cast<size_t>(idx) < mesh->mvert.size();
     };
-    const auto polyLoopsInRange = [mesh](const MPoly &poly) -> bool {
+    const auto polyLoopsInRange = [mesh](const MPoly &poly) {
         if (poly.loopstart < 0 || poly.totloop < 0) {
             return false;
         }
-        const size_t start = static_cast<size_t>(poly.loopstart);
-        const size_t n = static_cast<size_t>(poly.totloop);
+        const auto start = static_cast<size_t>(poly.loopstart);
+        const auto n = static_cast<size_t>(poly.totloop);
         return start <= mesh->mloop.size() && n <= mesh->mloop.size() - start;
     };
 
@@ -3044,7 +3035,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
     CollectMeshUVLayers(*mesh, conv_data.db, uvLayers, AI_MAX_NUMBER_OF_TEXTURECOORDS);
 
     // collect texture coordinates, they're stored in a separate per-face buffer
-    if (mesh->mtface || !uvLayers.empty() || !mesh->mloopuv.empty()) {
+    if (!mesh->mtface.empty() || !uvLayers.empty() || !mesh->mloopuv.empty()) {
         if (mesh->totface > 0 && mesh->totface > static_cast<int>(mesh->mtface.size()) && mesh->mtface.size() > 0) {
             ThrowException("Number of UV faces is larger than the corresponding UV face array (#1)");
         }
@@ -3219,7 +3210,7 @@ void BlenderImporter::ConvertMesh(const Scene & /*in*/, const Object *obj, const
             if (local >= outToSrcVert.size()) {
                 continue;
             }
-            std::vector<int> &map = outToSrcVert[local];
+            const std::vector<int> &map = outToSrcVert[local];
             if (map.empty() || map.size() != sub->mNumVertices) {
                 // UV/color passes re-walk faces and must keep the same vertex count.
                 if (map.size() != sub->mNumVertices) {
@@ -3419,12 +3410,21 @@ void BlendSizeToMat3(float m[3][3], const float size[3]) {
 void BlendQuatToMat3(float m[3][3], const float q[4]) {
     // Blender quat = (w, x, y, z). Write Blender column-major (m[col][row]) so
     // BlendCopyMat4ToAi's transpose yields Assimp row-major R (P1b: no Rx sign flip).
-    const float w = q[0], x = q[1], y = q[2], z = q[3];
+    const float w = q[0];
+    const float x = q[1];
+    const float y = q[2];
+    const float z = q[3];
     const float n = std::sqrt(w * w + x * x + y * y + z * z);
     const float s = (n > 1e-20f) ? (2.f / (n * n)) : 0.f;
-    const float xx = x * x * s, yy = y * y * s, zz = z * z * s;
-    const float xy = x * y * s, xz = x * z * s, yz = y * z * s;
-    const float wx = w * x * s, wy = w * y * s, wz = w * z * s;
+    const float xx = x * x * s;
+    const float yy = y * y * s;
+    const float zz = z * z * s;
+    const float xy = x * y * s;
+    const float xz = x * z * s;
+    const float yz = y * z * s;
+    const float wx = w * x * s;
+    const float wy = w * y * s;
+    const float wz = w * z * s;
     // Math R[row][col] then store as m[col][row].
     m[0][0] = 1.f - (yy + zz);
     m[1][0] = xy - wz;
@@ -3439,13 +3439,17 @@ void BlendQuatToMat3(float m[3][3], const float q[4]) {
 
 void BlendAxisAngleToMat3(float m[3][3], const float axis[3], float angle) {
     const float len = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
-    float ax = axis[0], ay = axis[1], az = axis[2];
+    float ax = axis[0];
+    float ay = axis[1];
+    float az = axis[2];
     if (len > 1e-20f) {
         ax /= len;
         ay /= len;
         az /= len;
     }
-    const float c = std::cos(angle), s = std::sin(angle), t = 1.f - c;
+    const float c = std::cos(angle);
+    const float s = std::sin(angle);
+    const float t = 1.f - c;
     // Math R then store Blender column-major m[col][row].
     m[0][0] = t * ax * ax + c;
     m[1][0] = t * ax * ay - s * az;
@@ -3461,10 +3465,16 @@ void BlendAxisAngleToMat3(float m[3][3], const float axis[3], float angle) {
 void BlendEulXYZToMat3(float m[3][3], const float eul[3]) {
     // XYZ intrinsic (Blender ROT_MODE_XYZ / default EUL). Other eul orders approximated as XYZ.
     // Matrices in Blender column-major (m[col][row]) for BlendMulM3 / BlendCopyMat4ToAi.
-    float Rx[3][3], Ry[3][3], Rz[3][3], t[3][3];
-    const float cx = std::cos(eul[0]), sx = std::sin(eul[0]);
-    const float cy = std::cos(eul[1]), sy = std::sin(eul[1]);
-    const float cz = std::cos(eul[2]), sz = std::sin(eul[2]);
+    float Rx[3][3];
+    float Ry[3][3];
+    float Rz[3][3];
+    float t[3][3];
+    const float cx = std::cos(eul[0]);
+    const float sx = std::sin(eul[0]);
+    const float cy = std::cos(eul[1]);
+    const float sy = std::sin(eul[1]);
+    const float cz = std::cos(eul[2]);
+    const float sz = std::sin(eul[2]);
     BlendZeroM3(Rx);
     Rx[0][0] = 1.f;
     Rx[1][1] = cx;
@@ -3489,7 +3499,10 @@ void BlendEulXYZToMat3(float m[3][3], const float eul[3]) {
 
 /** BKE_object_to_mat4 subset: local object matrix from loc/rot/scale (+ deltas). */
 void BlendObjectToMat4(const Object &ob, float r_mat[4][4]) {
-    float smat[3][3], rmat[3][3], dmat[3][3], tmat[3][3];
+    float smat[3][3];
+    float rmat[3][3];
+    float dmat[3][3];
+    float tmat[3][3];
     float size[3] = {
         ob.scale[0] * ob.dscale[0],
         ob.scale[1] * ob.dscale[1],
@@ -3559,7 +3572,7 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
         ++it;
     }
 
-    std::unique_ptr<aiNode> node(new aiNode(BlendBoundedString(obj->id.name + 2, MaxNameLen - 2))); // skip over the name prefix 'OB'
+    auto node = std::make_unique<aiNode>(BlendBoundedString(obj->id.name + 2, MaxNameLen - 2)); // skip over the name prefix 'OB'
     if (obj->adt) {
         conv_data.trs_anim_objects.push_back(obj);
     }
@@ -3573,7 +3586,7 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
             const size_t old = conv_data.meshes->size();
 
             CheckActualType(obj->data.get(), "Mesh");
-            ConvertMesh(in, obj, static_cast<const Mesh *>(obj->data.get()), conv_data, conv_data.meshes);
+            ConvertMesh(in, obj, static_cast<Mesh *>(obj->data.get()), conv_data, conv_data.meshes);
 
             if (conv_data.meshes->size() > old) {
                 node->mMeshes = new unsigned int[node->mNumMeshes = static_cast<unsigned int>(conv_data.meshes->size() - old)];
@@ -3592,7 +3605,7 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
         } break;
         case Object::Type_CAMERA: {
             CheckActualType(obj->data.get(), "Camera");
-            const Camera *camData = static_cast<const Camera *>(obj->data.get());
+            const auto *camData = static_cast<const Camera *>(obj->data.get());
             aiCamera *mesh = ConvertCamera(in, obj, camData, conv_data);
 
             if (mesh) {
@@ -3612,7 +3625,7 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
             // but register DNA materials so packed fill/stroke / node images embed+assign.
         case Object::Type_GREASE_PENCIL: {
             CheckActualType(obj->data.get(), "GreasePencil");
-            const GreasePencil *gp = static_cast<const GreasePencil *>(obj->data.get());
+            const auto *gp = static_cast<const GreasePencil *>(obj->data.get());
             for (const std::shared_ptr<Material> &mat : gp->material_array) {
                 if (!mat) {
                     continue;
@@ -3670,7 +3683,8 @@ aiNode *BlenderImporter::ConvertNode(const Scene &in, const Object *obj, Convers
                     "composing node transforms from loc/rot/scale + parentinv");
             sWarnedMissingObmat = true;
         }
-        float local[4][4], out[4][4];
+        float local[4][4];
+        float out[4][4];
         BlendObjectToMat4(*obj, local);
         BlendMulM4(out, obj->parentinv, local);
         BlendCopyMat4ToAi(node->mTransformation, out);
@@ -3730,12 +3744,11 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
 #else
     const bool isGzip = (magic[0] == 0x1f && static_cast<uint8_t>(magic[1]) == 0x8b);
     // Zstandard magic: 0x28 0xB5 0x2F 0xFD (little-endian frame header)
-    const bool isZstd = (static_cast<uint8_t>(magic[0]) == 0x28 &&
-                         static_cast<uint8_t>(magic[1]) == 0xb5 &&
-                         static_cast<uint8_t>(magic[2]) == 0x2f &&
-                         static_cast<uint8_t>(magic[3]) == 0xfd);
-
-    if (!isGzip && !isZstd) {
+    if (const bool isZstd = (static_cast<uint8_t>(magic[0]) == 0x28 &&
+                             static_cast<uint8_t>(magic[1]) == 0xb5 &&
+                             static_cast<uint8_t>(magic[2]) == 0x2f &&
+                             static_cast<uint8_t>(magic[3]) == 0xfd);
+            !isGzip && !isZstd) {
         return { {}, {}, "BLENDER magic bytes are missing, couldn't find GZIP or Zstandard header either" };
     }
 
@@ -3756,7 +3769,7 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
             return { {}, {}, "Failed to allocate GZIP decompression context" };
         }
         const size_t maxSize = static_cast<size_t>(1) << 31;
-        zs.next_in = reinterpret_cast<Bytef *>(const_cast<int8_t *>(reader->GetPtr()));
+        zs.next_in = reinterpret_cast<Bytef *>(reader->GetPtr());
         zs.avail_in = static_cast<uInt>(reader->GetRemainingSize());
         int zret = Z_OK;
         do {
@@ -3783,7 +3796,7 @@ BlenderImporter::StreamOrError BlenderImporter::ParseMagicToken(const std::strin
         // Blender often writes multi-frame ZSTD (not a single frame). Always stream
         // the whole input; ZSTD_getFrameContentSize only describes the first frame.
         LogDebug("Found no BLENDER magic word but a Zstandard header, might be a compressed file");
-        std::shared_ptr<StreamReaderLE> reader = std::shared_ptr<StreamReaderLE>(new StreamReaderLE(stream));
+        auto reader = std::make_shared<StreamReaderLE>(stream);
         const int8_t *src = reader->GetPtr();
         const size_t srcSize = reader->GetRemainingSize();
         ZSTD_DCtx *dctx = ZSTD_createDCtx();

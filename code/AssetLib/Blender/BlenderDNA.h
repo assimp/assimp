@@ -102,23 +102,19 @@ struct Error : DeadlyImportError {
  *  descendents. It serves as base class for all data structure fields. */
 // -------------------------------------------------------------------------------
 struct ElemBase {
-    ElemBase() :
-            dna_type(nullptr),
-            converted_hull(nullptr) {
-        // empty
-    }
+    ElemBase() = default;
 
     virtual ~ElemBase() = default;
 
     /** File SDNA structure name (`Structure::name` c_str). Valid while DNA lives. */
-    const char *dna_type;
+    const char *dna_type{ nullptr };
 
     /**
      * C++ converter hull actually allocated (usually same as #dna_type).
      * GenericModifierData fallback keeps #dna_type as the file label but sets
      * this to the stand-in name so casts cannot OOB (CodeRabbit PR7099).
      */
-    const char *converted_hull;
+    const char *converted_hull{ nullptr };
 };
 
 inline bool BlendCStrEq(const char *s, const char *lit, size_t maxLen = 1024);
@@ -158,8 +154,7 @@ inline bool BlendCStrEq(const char *s, const char *lit, size_t maxLen) {
     if (n == maxLen) {
         return false;
     }
-    const size_t m = BlendStrnlen(lit, maxLen);
-    if (m == maxLen || n != m) {
+    if (const size_t m = BlendStrnlen(lit, maxLen); m == maxLen || n != m) {
         return false;
     }
     return std::memcmp(s, lit, n) == 0;
@@ -291,7 +286,6 @@ inline std::string BlendBoundedString(const char (&s)[M]) {
 
 std::shared_ptr<ElemBase> BlendDnaListNext(const ElemBase &e);
 class Structure;
-class FileDatabase;
 void BlendConvertUnconvertedListNext(const Structure &s, ElemBase &head, const FileDatabase &db);
 void BlendBreakCachedListCycles(FileDatabase &db);
 
@@ -395,10 +389,7 @@ class Structure {
     friend class ObjectCache;
 
 public:
-    Structure() :
-            cache_idx(static_cast<size_t>(-1)) {
-        // empty
-    }
+    Structure() = default;
 
     // publicly accessible members
     std::string name;
@@ -577,7 +568,7 @@ private:
     };
 
 private:
-    mutable size_t cache_idx;
+    mutable size_t cache_idx{ static_cast<size_t>(-1) };
 };
 
 // -------------------------------------------------------------------------------------------------------
@@ -902,8 +893,8 @@ public:
 private:
     // Cache key: (owner_id_old, pointer). DATA blocks share `old` across IDs;
     // owner disambiguates like Blender's per-ID datamap.
-    typedef std::pair<uint64_t, uint64_t> CacheKey;
-    typedef std::map<CacheKey, TOUT<ElemBase>> StructureCache;
+    using CacheKey = std::pair<uint64_t, uint64_t>;
+    using StructureCache = std::map<CacheKey, TOUT<ElemBase>>;
 
     mutable vector<StructureCache> caches;
     const FileDatabase &db;
@@ -917,9 +908,13 @@ public:
     explicit ObjectCache(const FileDatabase &) {}
 
     template <typename T>
-    void get(const Structure &, vector<T> &, const Pointer &, uint64_t = 0) {}
+    void get(const Structure &, vector<T> &, const Pointer &, uint64_t = 0) const {
+        // Arrays of objects are never cached.
+    }
     template <typename T>
-    void set(const Structure &, const vector<T> &, const Pointer &, uint64_t = 0) {}
+    void set(const Structure &, const vector<T> &, const Pointer &, uint64_t = 0) const {
+        // Arrays of objects are never cached.
+    }
 };
 
 #ifdef _MSC_VER

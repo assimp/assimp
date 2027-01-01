@@ -14,14 +14,15 @@ Copyright (c) 2006-2026, assimp team
 #include <assimp/ByteSwapper.h>
 #include <assimp/LogAux.h>
 #include <assimp/mesh.h>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
-namespace Assimp {
-namespace Blender {
+namespace Assimp::Blender {
 namespace {
 
 /** True if block is DATA owned by the active ID datamap (Blender readfile datamap). */
@@ -60,7 +61,7 @@ const FileBlockHead *FindBlockExactAddress(const Pointer &ptr, const FileDatabas
             }
         }
         for (const FileBlockHead *b : exact) {
-            if (b->num > 0 && static_cast<size_t>(b->num) * (b->size / b->num) == expectedSize) {
+            if (b->num > 0 && b->num * (b->size / b->num) == expectedSize) {
                 return b;
             }
         }
@@ -303,12 +304,13 @@ bool LoadAttributesFromStorage(const Mesh &mesh, const FileDatabase &db, std::ve
     out.reserve(n);
     for (size_t i = 0; i < n; ++i) {
         const uint8_t *base = raw.data() + i * attrStride;
-        Pointer namePtr, dataPtr;
+        Pointer namePtr;
+        Pointer dataPtr;
         int16_t dataType = 0;
         std::memcpy(&namePtr.val, base + 0, 8);
         std::memcpy(&dataType, base + 8, 2);
-        const int8_t domain = static_cast<int8_t>(base[10]);
-        const int8_t storage = static_cast<int8_t>(base[11]);
+        auto domain = static_cast<int8_t>(base[10]);
+        auto storage = static_cast<int8_t>(base[11]);
         std::memcpy(&dataPtr.val, base + 16, 8);
         if (!db.little) {
             ByteSwap::Swap8(&namePtr.val);
@@ -329,8 +331,7 @@ bool LoadAttributesFromStorage(const Mesh &mesh, const FileDatabase &db, std::ve
             if (!BlockInActiveIdScope(e, db)) {
                 continue;
             }
-            std::vector<uint8_t> nb;
-            if (ReadBlockBytes(e, db, nb)) {
+            if (std::vector<uint8_t> nb; ReadBlockBytes(e, db, nb)) {
                 size_t len = 0;
                 while (len < nb.size() && nb[len] != 0) {
                     ++len;
@@ -395,14 +396,16 @@ bool HydrateMeshFromAttributeStorage(Mesh &mesh, const FileDatabase &db) {
     struct ActiveIdScopeGuard {
         const FileDatabase &db;
         Pointer prev;
-        bool armed;
+        bool armed = false;
         ActiveIdScopeGuard(const FileDatabase &d, const Pointer &id) :
-                db(d), prev(d.active_id_scope), armed(false) {
+                db(d), prev(d.active_id_scope) {
             if (id.val) {
                 db.active_id_scope = id;
                 armed = true;
             }
         }
+        ActiveIdScopeGuard(const ActiveIdScopeGuard &) = delete;
+        ActiveIdScopeGuard &operator=(const ActiveIdScopeGuard &) = delete;
         ~ActiveIdScopeGuard() {
             if (armed) {
                 db.active_id_scope = prev;
@@ -412,12 +415,11 @@ bool HydrateMeshFromAttributeStorage(Mesh &mesh, const FileDatabase &db) {
 
     // Face offsets: Mesh.face_offset_indices (DNA rename of poly_offset_indices), length faces_num+1.
     // See DNA_mesh_types.h and dna_rename_defs.h.
-    if (needPolys && mesh.poly_offset_indices.size() < static_cast<size_t>(mesh.totpoly) + 1) {
-        if (mesh.poly_offset_ptr.val) {
-            std::vector<int> offsets;
-            if (ReadIntArrayAtPointer(mesh.poly_offset_ptr, static_cast<size_t>(mesh.totpoly) + 1, db, offsets)) {
-                mesh.poly_offset_indices.assign(offsets.begin(), offsets.end());
-            }
+    if (needPolys && mesh.poly_offset_indices.size() < static_cast<size_t>(mesh.totpoly) + 1 &&
+            mesh.poly_offset_ptr.val) {
+        std::vector<int> offsets;
+        if (ReadIntArrayAtPointer(mesh.poly_offset_ptr, static_cast<size_t>(mesh.totpoly) + 1, db, offsets)) {
+            mesh.poly_offset_indices.assign(offsets.begin(), offsets.end());
         }
     }
 
@@ -439,18 +441,18 @@ bool HydrateMeshFromAttributeStorage(Mesh &mesh, const FileDatabase &db) {
         const RawAttr *pos = FindAttr(attrs, "position", BlendAttrDomain::Point, BlendAttrType::Float3);
         const bool posSingle = pos && pos->storage == BlendAttrStorageType::Single && pos->size == 1 &&
                                pos->data.size() >= 12;
-        const bool posArray = pos && pos->size >= mesh.totvert &&
-                              pos->data.size() >= static_cast<size_t>(mesh.totvert) * 12;
-        if (pos == nullptr || (!posSingle && !posArray)) {
+        if (const bool posArray = pos && pos->size >= mesh.totvert &&
+                    pos->data.size() >= static_cast<size_t>(mesh.totvert) * 12;
+                pos == nullptr || (!posSingle && !posArray)) {
             ASSIMP_LOG_WARN("BLEND: missing position attr for hydrate (attrs=", attrs.size(),
                     " pos=", (pos ? pos->size : -1), " totvert=", mesh.totvert, ")");
             clearPartial();
             return false;
         }
         mesh.mvert.resize(static_cast<size_t>(mesh.totvert));
-        float singleCo[3] = { 0.f, 0.f, 0.f };
+        std::array<float, 3> singleCo = { 0.f, 0.f, 0.f };
         if (posSingle) {
-            std::memcpy(singleCo, pos->data.data(), 12);
+            std::memcpy(singleCo.data(), pos->data.data(), 12);
             if (!db.little) {
                 ByteSwap::Swap4(&singleCo[0]);
                 ByteSwap::Swap4(&singleCo[1]);
@@ -458,13 +460,13 @@ bool HydrateMeshFromAttributeStorage(Mesh &mesh, const FileDatabase &db) {
             }
         }
         for (int i = 0; i < mesh.totvert; ++i) {
-            float co[3];
+            std::array<float, 3> co{};
             if (posSingle) {
                 co[0] = singleCo[0];
                 co[1] = singleCo[1];
                 co[2] = singleCo[2];
             } else {
-                std::memcpy(co, pos->data.data() + static_cast<size_t>(i) * 12, 12);
+                std::memcpy(co.data(), pos->data.data() + static_cast<size_t>(i) * 12, 12);
                 if (!db.little) {
                     ByteSwap::Swap4(&co[0]);
                     ByteSwap::Swap4(&co[1]);
@@ -548,14 +550,16 @@ namespace {
 struct ActiveIdScopeGuard {
     const FileDatabase &db;
     Pointer prev;
-    bool armed;
+    bool armed = false;
     ActiveIdScopeGuard(const FileDatabase &d, const Pointer &id) :
-            db(d), prev(d.active_id_scope), armed(false) {
+            db(d), prev(d.active_id_scope) {
         if (id.val) {
             db.active_id_scope = id;
             armed = true;
         }
     }
+    ActiveIdScopeGuard(const ActiveIdScopeGuard &) = delete;
+    ActiveIdScopeGuard &operator=(const ActiveIdScopeGuard &) = delete;
     ~ActiveIdScopeGuard() {
         if (armed) {
             db.active_id_scope = prev;
@@ -569,7 +573,7 @@ bool LoadRawLayerBytes(const CustomDataLayer &layer, size_t expectCount, size_t 
         return false;
     }
     if (layer.data) {
-        const RawCustomData *raw = static_cast<const RawCustomData *>(layer.data.get());
+        auto *raw = static_cast<const RawCustomData *>(layer.data.get());
         if (raw && raw->stride == stride && raw->count >= expectCount &&
                 raw->bytes.size() >= expectCount * stride) {
             out.assign(raw->bytes.begin(),
@@ -623,12 +627,11 @@ bool HydrateMeshFromCustomData(Mesh &mesh, const FileDatabase &db) {
 
     // Blender 4.x: position in vert_data / vdata, .corner_vert in corner_data / ldata,
     // face_offset_indices on Mesh (DNA rename from poly_offset_indices).
-    if (needPolys && mesh.poly_offset_indices.size() < static_cast<size_t>(mesh.totpoly) + 1) {
-        if (mesh.poly_offset_ptr.val) {
-            std::vector<int> offsets;
-            if (ReadIntArrayAtPointer(mesh.poly_offset_ptr, static_cast<size_t>(mesh.totpoly) + 1, db, offsets)) {
-                mesh.poly_offset_indices.assign(offsets.begin(), offsets.end());
-            }
+    if (needPolys && mesh.poly_offset_indices.size() < static_cast<size_t>(mesh.totpoly) + 1 &&
+            mesh.poly_offset_ptr.val) {
+        std::vector<int> offsets;
+        if (ReadIntArrayAtPointer(mesh.poly_offset_ptr, static_cast<size_t>(mesh.totpoly) + 1, db, offsets)) {
+            mesh.poly_offset_indices.assign(offsets.begin(), offsets.end());
         }
     }
 
@@ -662,7 +665,7 @@ bool HydrateMeshFromCustomData(Mesh &mesh, const FileDatabase &db) {
         }
 
         if (posLayer->type == CD_MVERT && posLayer->data) {
-            const MVert *mv = static_cast<const MVert *>(posLayer->data.get());
+            auto *mv = static_cast<const MVert *>(posLayer->data.get());
             mesh.mvert.resize(static_cast<size_t>(mesh.totvert));
             for (int i = 0; i < mesh.totvert; ++i) {
                 mesh.mvert[static_cast<size_t>(i)] = mv[i];
@@ -675,8 +678,8 @@ bool HydrateMeshFromCustomData(Mesh &mesh, const FileDatabase &db) {
             }
             mesh.mvert.resize(static_cast<size_t>(mesh.totvert));
             for (int i = 0; i < mesh.totvert; ++i) {
-                float co[3];
-                std::memcpy(co, bytes.data() + static_cast<size_t>(i) * 12, 12);
+                std::array<float, 3> co{};
+                std::memcpy(co.data(), bytes.data() + static_cast<size_t>(i) * 12, 12);
                 if (!db.little) {
                     ByteSwap::Swap4(&co[0]);
                     ByteSwap::Swap4(&co[1]);
@@ -702,7 +705,7 @@ bool HydrateMeshFromCustomData(Mesh &mesh, const FileDatabase &db) {
             // BMesh-era: CD_MLOOP array
             for (const auto &L : mesh.ldata.layers) {
                 if (L && L->type == CD_MLOOP && L->data) {
-                    const MLoop *ml = static_cast<const MLoop *>(L->data.get());
+                    auto *ml = static_cast<const MLoop *>(L->data.get());
                     mesh.mloop.resize(static_cast<size_t>(mesh.totloop));
                     for (int i = 0; i < mesh.totloop; ++i) {
                         mesh.mloop[static_cast<size_t>(i)] = ml[i];
@@ -752,7 +755,7 @@ bool HydrateMeshFromCustomData(Mesh &mesh, const FileDatabase &db) {
         // BMesh CD_MPOLY layer
         for (const auto &L : mesh.pdata.layers) {
             if (L && L->type == CD_MPOLY && L->data) {
-                const MPoly *mp = static_cast<const MPoly *>(L->data.get());
+                auto *mp = static_cast<const MPoly *>(L->data.get());
                 mesh.mpoly.resize(static_cast<size_t>(mesh.totpoly));
                 for (int i = 0; i < mesh.totpoly; ++i) {
                     mesh.mpoly[static_cast<size_t>(i)] = mp[i];
@@ -785,26 +788,25 @@ bool HydrateMeshGeometry(Mesh &mesh, const FileDatabase &db) {
     }
     const bool needVerts = mesh.mvert.size() < static_cast<size_t>(mesh.totvert);
     const bool needLoops = mesh.totloop > 0 && mesh.mloop.size() < static_cast<size_t>(mesh.totloop);
-    const bool needPolys = mesh.totpoly > 0 && mesh.mpoly.size() < static_cast<size_t>(mesh.totpoly);
-    if (!needVerts && !needLoops && !needPolys) {
+    if (const bool needPolys = mesh.totpoly > 0 && mesh.mpoly.size() < static_cast<size_t>(mesh.totpoly);
+            !needVerts && !needLoops && !needPolys) {
         return true;
     }
 
     const int ver = db.blender_file_version;
     // AttributeStorage: DNA from ~4.5 (ver>=450) / 5.x (ver>=500). Also try when
     // Convert already saw attribute_storage fields (dna_num>0).
-    const bool tryAttrStorage = (ver >= kBlendVer_AttributeStorage) || (mesh.attribute_dna_num > 0);
-    if (tryAttrStorage) {
-        if (HydrateMeshFromAttributeStorage(mesh, db)) {
-            return true;
-        }
+    if (const bool tryAttrStorage =
+                    (ver >= static_cast<int>(BlendMeshGeomEra::kBlendVer_AttributeStorage)) ||
+                    (mesh.attribute_dna_num > 0);
+            tryAttrStorage && HydrateMeshFromAttributeStorage(mesh, db)) {
+        return true;
     }
     // CustomData generic attrs: CD_PROP_FLOAT3 era (~2.90+) through 4.x, and as
     // fallback when AttributeStorage is absent/empty on newer files.
-    if (ver >= kBlendVer_CustomDataGenericAttrs || ver == 0) {
-        if (HydrateMeshFromCustomData(mesh, db)) {
-            return true;
-        }
+    if ((ver >= static_cast<int>(BlendMeshGeomEra::kBlendVer_CustomDataGenericAttrs) || ver == 0) &&
+            HydrateMeshFromCustomData(mesh, db)) {
+        return true;
     }
     return false;
 }
@@ -816,8 +818,8 @@ bool IsPublicUvName(const std::string &name) {
     return name.empty() || name[0] != '.';
 }
 
-std::string UniqueUvName(const std::string &raw, const std::vector<BlendUVLayer> &have) {
-    const std::string base = raw.empty() ? "UVMap" : raw;
+std::string UniqueUvName(std::string_view raw, const std::vector<BlendUVLayer> &have) {
+    const std::string base = raw.empty() ? "UVMap" : std::string(raw);
     auto taken = [&](const std::string &n) {
         for (const BlendUVLayer &L : have) {
             if (L.name == n) {
@@ -830,10 +832,10 @@ std::string UniqueUvName(const std::string &raw, const std::vector<BlendUVLayer>
         return base;
     }
     for (unsigned i = 1; i < 1000; ++i) {
-        char buf[96];
-        std::snprintf(buf, sizeof buf, "%s.%03u", base.c_str(), i);
-        if (!taken(buf)) {
-            return std::string(buf);
+        std::array<char, 96> buf{};
+        std::snprintf(buf.data(), buf.size(), "%s.%03u", base.c_str(), i);
+        if (!taken(buf.data())) {
+            return std::string(buf.data());
         }
     }
     return base + ".x";
@@ -862,8 +864,8 @@ bool ReadFloat2LayerUv(const CustomDataLayer &layer, size_t totloop, const FileD
     }
     uv.resize(totloop * 2);
     for (size_t i = 0; i < totloop; ++i) {
-        float uv2[2];
-        std::memcpy(uv2, bytes.data() + i * 8, 8);
+        std::array<float, 2> uv2{};
+        std::memcpy(uv2.data(), bytes.data() + i * 8, 8);
         if (!db.little) {
             ByteSwap::Swap4(&uv2[0]);
             ByteSwap::Swap4(&uv2[1]);
@@ -878,7 +880,7 @@ bool ReadMLoopUvLayer(const CustomDataLayer &layer, size_t totloop, std::vector<
     if (!layer.data) {
         return false;
     }
-    const MLoopUV *arr = dynamic_cast<const MLoopUV *>(layer.data.get());
+    auto *arr = dynamic_cast<const MLoopUV *>(layer.data.get());
     if (!arr) {
         // shared_ptr holds MLoopUV[] via ElemBase* - dynamic_cast on first element works
         // when Create allocated MLoopUV[]. Fallback: static_cast if type matches.
@@ -988,8 +990,8 @@ unsigned CollectMeshUVLayers(const Mesh &mesh, const FileDatabase &db, std::vect
                         uvOk = false;
                         break;
                     }
-                    float uv2[2];
-                    std::memcpy(uv2, a.data.data() + src * uvStride, uvStride);
+                    std::array<float, 2> uv2{};
+                    std::memcpy(uv2.data(), a.data.data() + src * uvStride, uvStride);
                     if (!db.little) {
                         ByteSwap::Swap4(&uv2[0]);
                         ByteSwap::Swap4(&uv2[1]);
@@ -1059,11 +1061,10 @@ void BlendHydrateMeshDeformVerts(Mesh &mesh) {
         if (layerPtr->data_count < static_cast<size_t>(mesh.totvert)) {
             return;
         }
-        const MDeformVert *arr = static_cast<const MDeformVert *>(layerPtr->data.get());
+        auto *arr = static_cast<const MDeformVert *>(layerPtr->data.get());
         mesh.dvert.assign(arr, arr + mesh.totvert);
         return;
     }
 }
 
-} // namespace Blender
-} // namespace Assimp
+} // namespace Assimp::Blender

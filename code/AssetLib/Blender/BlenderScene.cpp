@@ -53,6 +53,113 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace Assimp {
 namespace Blender {
 
+namespace {
+
+void BlendReadDnaCStringField(const Structure &structure, const FileDatabase &db,
+        const char *fieldName, std::string &out, size_t maxChars) {
+    out.clear();
+    try {
+        const Field &f = structure[fieldName];
+        const StreamReaderAny::pos old = db.reader->GetCurrentPos();
+        db.reader->IncPtr(f.offset);
+        Pointer ptrval;
+        structure.Convert(ptrval, db);
+        db.reader->SetCurrentPos(old);
+        if (!ptrval.val) {
+            return;
+        }
+        const FileBlockHead *block = structure.LocateBlock(ptrval, db);
+        if (block == nullptr) {
+            return;
+        }
+        const StreamReaderAny::pos pold = db.reader->GetCurrentPos();
+        db.reader->SetCurrentPos(block->start + static_cast<size_t>(ptrval.val - block->address.val));
+        while (out.size() < maxChars) {
+            const auto ch = static_cast<char>(db.reader->GetI1());
+            if (ch == '\0') {
+                break;
+            }
+            out.push_back(ch);
+        }
+        db.reader->SetCurrentPos(pold);
+    } catch (const Error &) {
+        out.clear();
+    }
+}
+
+void BlendDecodeCachedTypedHull(std::shared_ptr<ElemBase> &destPtr, const FileDatabase &db,
+        const FileBlockHead *block, const Structure *sVal, const Pointer &ptrval) {
+    if (block == nullptr || sVal == nullptr) {
+        return;
+    }
+    const auto [allocate, convert] = db.dna.GetBlobToStructureConverter(*sVal, db);
+    if (!allocate || !convert) {
+        return;
+    }
+    const uint64_t cache_owner = (block->id == "DATA") ? block->owner_id.val : 0;
+    db.cache(destPtr).get(*sVal, destPtr, ptrval, cache_owner);
+    if (destPtr) {
+        return;
+    }
+    const StreamReaderAny::pos pold = db.reader->GetCurrentPos();
+    db.reader->SetCurrentPos(
+            block->start + static_cast<size_t>(ptrval.val - block->address.val));
+    destPtr = ((*sVal).*allocate)();
+    db.cache(destPtr).set(*sVal, destPtr, ptrval, cache_owner);
+    ((*sVal).*convert)(destPtr, db);
+    BlendElemBindConvertedHull(*destPtr, sVal->name.c_str(), sVal->name.c_str());
+    db.reader->SetCurrentPos(pold);
+}
+
+void BlendSeverBoneChildLink(Bone &bone, ElemBase *prev) {
+    if (prev == nullptr) {
+        bone.childbase.first.reset();
+        return;
+    }
+    static_cast<Bone *>(prev)->next.reset();
+}
+
+bool BlendReadBaseAndAdvance(const Structure &structure, std::pair<Base *, int> &todo,
+        BlendPtrVisit &visit, const FileDatabase &db) {
+    Base &cur_dest = *todo.first;
+    if (!visit.enter(&cur_dest)) {
+        return false;
+    }
+    db.reader->SetCurrentPos(todo.second);
+
+    // Double-linked circular list; traversal never walks prev.
+    cur_dest.prev = nullptr;
+
+    structure.ReadFieldPtr<ErrorPolicy_Warn>(cur_dest.object, "object", db);
+
+    // ReadFieldPtr returns true when the object was already cached.
+    const bool followNext = !structure.ReadFieldPtr<ErrorPolicy_Warn>(cur_dest.next, "next", db, true) &&
+                            cur_dest.next;
+    if (!followNext) {
+        return false;
+    }
+    size_t cacheIdx = 0;
+    uint64_t ownerId = 0;
+    uint64_t address = 0;
+    if (!db.findCached(cur_dest.next.get(), cacheIdx, ownerId, address)) {
+        return false;
+    }
+    Pointer ptr;
+    ptr.val = address;
+    const Pointer prevScope = db.active_id_scope;
+    db.active_id_scope.val = ownerId;
+    const FileBlockHead *block = structure.LocateBlock(ptr, db);
+    db.active_id_scope = prevScope;
+    if (block == nullptr) {
+        return false;
+    }
+    todo = std::make_pair(&*cur_dest.next,
+            static_cast<int>(block->start + static_cast<size_t>(address - block->address.val)));
+    return true;
+}
+
+} // namespace
+
 //--------------------------------------------------------------------------------
 template <>
 void Structure::Convert<Object>(
@@ -156,36 +263,8 @@ void Structure::Convert<FCurve>(
     ReadField<ErrorPolicy_Igno>(dest.extend, "extend", db);
     ReadFieldPtr<ErrorPolicy_Igno>(dest.bezt, "bezt", db);
 
-    // char *rna_path -> C string in a DATA block
-    dest.rna_path.clear();
-    try {
-        const Field &f = (*this)["rna_path"];
-        const StreamReaderAny::pos old = db.reader->GetCurrentPos();
-        db.reader->IncPtr(f.offset);
-        Pointer ptrval;
-        Convert(ptrval, db);
-        db.reader->SetCurrentPos(old);
-        if (ptrval.val) {
-            const FileBlockHead *block = LocateFileBlockForAddress(ptrval, db);
-            if (block) {
-                const StreamReaderAny::pos pold = db.reader->GetCurrentPos();
-                db.reader->SetCurrentPos(block->start + static_cast<size_t>(ptrval.val - block->address.val));
-                for (;;) {
-                    const char c = static_cast<char>(db.reader->GetI1());
-                    if (c == '\0') {
-                        break;
-                    }
-                    dest.rna_path.push_back(c);
-                    if (dest.rna_path.size() > 512) {
-                        break;
-                    }
-                }
-                db.reader->SetCurrentPos(pold);
-            }
-        }
-    } catch (const Error &) {
-        dest.rna_path.clear();
-    }
+    // char *rna_path -> C string in a DATA block. Original loop stopped at size > 512.
+    BlendReadDnaCStringField(*this, db, "rna_path", dest.rna_path, 513);
 
     db.reader->IncPtr(size);
 }
@@ -545,44 +624,7 @@ void Structure::Convert<Base>(
 
     std::pair<Base *, int> todo = std::make_pair(&dest, initial_pos);
     BlendPtrVisit visit;
-    for (;;) {
-
-        Base &cur_dest = *todo.first;
-        if (!visit.enter(&cur_dest)) {
-            break;
-        }
-        db.reader->SetCurrentPos(todo.second);
-
-        // we know that this is a double-linked, circular list which we never
-        // traverse backwards, so don't bother resolving the back links.
-        cur_dest.prev = nullptr;
-
-        ReadFieldPtr<ErrorPolicy_Warn>(cur_dest.object, "object", db);
-
-        // the return value of ReadFieldPtr indicates whether the object
-        // was already cached. In this case, we don't need to resolve
-        // it again.
-        if (!ReadFieldPtr<ErrorPolicy_Warn>(cur_dest.next, "next", db, true) && cur_dest.next) {
-            size_t cacheIdx = 0;
-            uint64_t ownerId = 0;
-            uint64_t address = 0;
-            if (!db.findCached(cur_dest.next.get(), cacheIdx, ownerId, address)) {
-                break;
-            }
-            Pointer ptr;
-            ptr.val = address;
-            const Pointer prevScope = db.active_id_scope;
-            db.active_id_scope.val = ownerId;
-            const FileBlockHead *block = LocateBlock(ptr, db);
-            db.active_id_scope = prevScope;
-            if (block == nullptr) {
-                break;
-            }
-            todo = std::make_pair(&*cur_dest.next,
-                    static_cast<int>(block->start + static_cast<size_t>(address - block->address.val)));
-            continue;
-        }
-        break;
+    while (BlendReadBaseAndAdvance(*this, todo, visit, db)) {
     }
 
     db.reader->SetCurrentPos(initial_pos + size);
@@ -827,23 +869,7 @@ void Structure::Convert<bNodeSocket>(
         if (ptrval.val && valueStruct != nullptr) {
             const FileBlockHead *block = LocateFileBlockForAddress(ptrval, db);
             const Structure *sVal = db.dna.Get(valueStruct);
-            if (block != nullptr && sVal != nullptr) {
-                DNA::FactoryPair builders = db.dna.GetBlobToStructureConverter(*sVal, db);
-                if (builders.first && builders.second) {
-                    const uint64_t cache_owner = (block->id == "DATA") ? block->owner_id.val : 0;
-                    db.cache(dest.default_value).get(*sVal, dest.default_value, ptrval, cache_owner);
-                    if (!dest.default_value) {
-                        const StreamReaderAny::pos pold = db.reader->GetCurrentPos();
-                        db.reader->SetCurrentPos(
-                                block->start + static_cast<size_t>((ptrval.val - block->address.val)));
-                        dest.default_value = ((*sVal).*builders.first)();
-                        db.cache(dest.default_value).set(*sVal, dest.default_value, ptrval, cache_owner);
-                        ((*sVal).*builders.second)(dest.default_value, db);
-                        BlendElemBindConvertedHull(*dest.default_value, sVal->name.c_str(), sVal->name.c_str());
-                        db.reader->SetCurrentPos(pold);
-                    }
-                }
-            }
+            BlendDecodeCachedTypedHull(dest.default_value, db, block, sVal, ptrval);
         } else if (ptrval.val) {
             // Unknown socket datatype: try generic void* resolve (may still fail on SDNAnr 0).
             ReadFieldPtr<ErrorPolicy_Igno>(dest.default_value, "default_value", db);
@@ -896,23 +922,7 @@ void Structure::Convert<bNode>(
         if (ptrval.val && isUvMapNode) {
             const FileBlockHead *block = LocateFileBlockForAddress(ptrval, db);
             const Structure *sVal = db.dna.Get("NodeShaderUVMap");
-            if (block != nullptr && sVal != nullptr) {
-                DNA::FactoryPair builders = db.dna.GetBlobToStructureConverter(*sVal, db);
-                if (builders.first && builders.second) {
-                    const uint64_t cache_owner = (block->id == "DATA") ? block->owner_id.val : 0;
-                    db.cache(dest.storage).get(*sVal, dest.storage, ptrval, cache_owner);
-                    if (!dest.storage) {
-                        const StreamReaderAny::pos pold = db.reader->GetCurrentPos();
-                        db.reader->SetCurrentPos(
-                                block->start + static_cast<size_t>((ptrval.val - block->address.val)));
-                        dest.storage = ((*sVal).*builders.first)();
-                        db.cache(dest.storage).set(*sVal, dest.storage, ptrval, cache_owner);
-                        ((*sVal).*builders.second)(dest.storage, db);
-                        BlendElemBindConvertedHull(*dest.storage, sVal->name.c_str(), sVal->name.c_str());
-                        db.reader->SetCurrentPos(pold);
-                    }
-                }
-            }
+            BlendDecodeCachedTypedHull(dest.storage, db, block, sVal, ptrval);
         } else if (ptrval.val) {
             ReadFieldPtr<ErrorPolicy_Igno>(dest.storage, "storage", db);
         }
@@ -1013,7 +1023,7 @@ void Structure::Convert<Mesh>(
     ReadFieldPtr<ErrorPolicy_Igno>(dest.mface, "mface", db);
     ReadFieldPtr<ErrorPolicy_Igno>(dest.mtface, "mtface", db);
     ReadFieldPtr<ErrorPolicy_Igno>(dest.tface, "tface", db);
-    // Blender 5+ often leaves *mvert/*mloop/*mpoly null; geometry lives in AttributeStorage
+    // Blender 5+ often leaves mvert/mloop/mpoly pointers null; geometry lives in AttributeStorage
     // (DNA_mesh_types.h attribute_storage + DNA_attribute_types.h).
     ReadFieldPtr<ErrorPolicy_Igno>(dest.mvert, "mvert", db);
     ReadFieldPtr<ErrorPolicy_Warn>(dest.medge, "medge", db);
@@ -1221,43 +1231,10 @@ void Structure::Convert<AssetMetaData>(
         AssetMetaData &dest,
         const FileDatabase &db) const {
     // Presence: Asset Browser char* fields (DATA blocks), same pattern as FCurve.rna_path.
-    auto readCString = [&](const char *fieldName, std::string &out) {
-        out.clear();
-        try {
-            const Field &f = (*this)[fieldName];
-            const StreamReaderAny::pos old = db.reader->GetCurrentPos();
-            db.reader->IncPtr(f.offset);
-            Pointer ptrval;
-            Convert(ptrval, db);
-            db.reader->SetCurrentPos(old);
-            if (!ptrval.val) {
-                return;
-            }
-            const FileBlockHead *block = LocateFileBlockForAddress(ptrval, db);
-            if (!block) {
-                return;
-            }
-            const StreamReaderAny::pos pold = db.reader->GetCurrentPos();
-            db.reader->SetCurrentPos(block->start + static_cast<size_t>(ptrval.val - block->address.val));
-            for (;;) {
-                const char ch = static_cast<char>(db.reader->GetI1());
-                if (ch == '\0') {
-                    break;
-                }
-                out.push_back(ch);
-                if (out.size() >= 8192) {
-                    break;
-                }
-            }
-            db.reader->SetCurrentPos(pold);
-        } catch (const Error &) {
-            out.clear();
-        }
-    };
-    readCString("author", dest.author);
-    readCString("description", dest.description);
-    readCString("copyright", dest.copyright);
-    readCString("license", dest.license);
+    BlendReadDnaCStringField(*this, db, "author", dest.author, 8192);
+    BlendReadDnaCStringField(*this, db, "description", dest.description, 8192);
+    BlendReadDnaCStringField(*this, db, "copyright", dest.copyright, 8192);
+    BlendReadDnaCStringField(*this, db, "license", dest.license, 8192);
     db.reader->IncPtr(size);
 }
 
@@ -1492,10 +1469,8 @@ void Structure::Convert<CustomDataLayer>(
             const size_t remain = block->size - std::min(offset, block->size);
             size_t elem = CustomDataRawStride(dest.type);
             if (elem == 0 && dest.type == CD_MDEFORMVERT) {
-                const Structure *s = db.dna.Get("MDeformVert");
-                if (s != nullptr) {
-                    elem = s->size;
-                }
+                const auto *s = db.dna.Get("MDeformVert");
+                elem = s != nullptr ? s->size : 0;
             }
             if (elem != 0) {
                 dest.data_count = std::min(dest.data_count, remain / elem);
@@ -1616,8 +1591,8 @@ void Structure::Convert<KeyBlock>(
                 const StreamReaderAny::pos pold = db.reader->GetCurrentPos();
                 db.reader->SetCurrentPos(block->start + static_cast<size_t>(ptrval.val - block->address.val));
                 dest.co.resize(static_cast<size_t>(dest.totelem) * 3u);
-                for (size_t i = 0; i < dest.co.size(); ++i) {
-                    dest.co[i] = db.reader->GetF4();
+                for (float &co : dest.co) {
+                    co = db.reader->GetF4();
                 }
                 db.reader->SetCurrentPos(pold);
             }
@@ -1896,27 +1871,26 @@ void BlendConvertCachedObject(const FileDatabase &db, const std::shared_ptr<Elem
         db.active_id_scope = prevScope;
         return;
     }
-    DNA::FactoryPair builders = db.dna.GetBlobToStructureConverter(s, db);
-    if (!builders.second) {
+    const auto [allocate, convert] = db.dna.GetBlobToStructureConverter(s, db);
+    if (!convert) {
         db.active_id_scope = prevScope;
         return;
     }
     const StreamReaderAny::pos pold = db.reader->GetCurrentPos();
     db.reader->SetCurrentPos(block->start + static_cast<size_t>(address - block->address.val));
-    (s.*builders.second)(obj, db);
+    (s.*convert)(obj, db);
     db.reader->SetCurrentPos(pold);
     db.active_id_scope = prevScope;
     const auto genIt = db.dna.converters.find("GenericModifierData");
     const bool usedGeneric = genIt != db.dna.converters.end() &&
-                             builders.first == genIt->second.first &&
+                             allocate == genIt->second.first &&
                              s.name != "GenericModifierData";
     BlendElemBindConvertedHull(*obj, s.name.c_str(),
             usedGeneric ? "GenericModifierData" : s.name.c_str());
 }
 
 static bool BlendStructureHasListNext(const Structure &s) {
-    const Field *next = s.Get("next");
-    if (next != nullptr && (next->flags & FieldFlag_Pointer) != 0) {
+    if (const Field *next = s.Get("next"); next != nullptr && (next->flags & FieldFlag_Pointer) != 0) {
         return true;
     }
     // XXXModifierData wrappers keep next on the nested ModifierData header.
@@ -1948,8 +1922,8 @@ static Bone *BlendCachedBone(ElemBase *e) {
     if (e == nullptr) {
         return nullptr;
     }
-    const char *hull = e->converted_hull != nullptr ? e->converted_hull : e->dna_type;
-    if (hull == nullptr || !BlendCStrEq(hull, "Bone")) {
+    if (const char *hull = e->converted_hull != nullptr ? e->converted_hull : e->dna_type;
+            hull == nullptr || !BlendCStrEq(hull, "Bone")) {
         return nullptr;
     }
     return static_cast<Bone *>(e);
@@ -1967,15 +1941,13 @@ static void BlendBreakBoneChildCycles(Bone &root, BlendPtrVisit &seen) {
         while (cur && siblings.enter(cur.get())) {
             Bone *child = BlendCachedBone(cur.get());
             if (child == nullptr) {
-                break;
+                cur.reset();
+                continue;
             }
             if (!seen.enter(child)) {
-                if (prev == nullptr) {
-                    bone->childbase.first.reset();
-                } else {
-                    static_cast<Bone *>(prev)->next.reset();
-                }
-                break;
+                BlendSeverBoneChildLink(*bone, prev);
+                cur.reset();
+                continue;
             }
             stack.push_back(child);
             prev = child;

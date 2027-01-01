@@ -137,10 +137,7 @@ struct ID final : ElemBase {
 // -------------------------------------------------------------------------------
 struct ListBase final : ElemBase {
     std::shared_ptr<ElemBase> first;
-    ElemBase *last;
-
-    ListBase() :
-            last(nullptr) {}
+    ElemBase *last = nullptr;
 };
 
 // -------------------------------------------------------------------------------
@@ -154,26 +151,20 @@ struct PackedFile final : ElemBase {
 struct ImagePackedFile final : ElemBase {
     std::shared_ptr<ImagePackedFile> next WARN;
     std::shared_ptr<PackedFile> packedfile WARN;
-    int view WARN;
-    int tile_number WARN;
+    int view = 0 WARN;
+    int tile_number = 0 WARN;
     char filepath[MaxNameLen] WARN;
 
     ImagePackedFile() {
-        view = 0;
-        tile_number = 0;
         memset(filepath, 0, sizeof filepath);
     }
 };
 
 // -------------------------------------------------------------------------------
 struct GroupObject final : ElemBase {
-    GroupObject *prev FAIL;
+    GroupObject *prev = nullptr FAIL;
     std::shared_ptr<GroupObject> next FAIL;
-    Object *ob;
-
-    GroupObject() :
-            prev(nullptr),
-            ob(nullptr) {}
+    Object *ob = nullptr;
 };
 
 // -------------------------------------------------------------------------------
@@ -188,21 +179,14 @@ struct Group final : ElemBase {
 struct CollectionObject final : ElemBase {
     // CollectionObject* prev;
     std::shared_ptr<CollectionObject> next;
-    Object *ob;
-
-    CollectionObject() :
-            ob(nullptr) {}
+    Object *ob = nullptr;
 };
 
 // -------------------------------------------------------------------------------
 struct CollectionChild final : ElemBase {
     std::shared_ptr<CollectionChild> next;
-    CollectionChild *prev;
-    Collection *collection;
-
-    CollectionChild() :
-            prev(nullptr),
-            collection(nullptr) {}
+    CollectionChild *prev = nullptr;
+    Collection *collection = nullptr;
 };
 
 // -------------------------------------------------------------------------------
@@ -221,12 +205,9 @@ struct World final : ElemBase {
 struct MVert final : ElemBase {
     float co[3] FAIL;
     float no[3] FAIL; // read as short and divided through / 32767.f
-    char flag;
-    int mat_nr WARN;
-    int bweight;
-
-    MVert() :
-            flag(0), mat_nr(0), bweight(0) {}
+    char flag = 0;
+    int mat_nr = 0 WARN;
+    int bweight = 0;
 };
 
 // -------------------------------------------------------------------------------
@@ -292,18 +273,11 @@ struct TFace final : ElemBase {
 
 // -------------------------------------------------------------------------------
 struct MTFace final : ElemBase {
-    MTFace() :
-            flag(0),
-            mode(0),
-            tile(0),
-            unwrap(0) {
-    }
-
     float uv[4][2] FAIL;
-    char flag;
-    short mode;
-    short tile;
-    short unwrap;
+    char flag = 0;
+    short mode = 0;
+    short tile = 0;
+    short unwrap = 0;
 
     // std::shared_ptr<Image> tpage;
 };
@@ -454,17 +428,15 @@ struct GreasePencil final : ElemBase {
     ID id FAIL;
     /** DNA Material **material_array (same double-pointer pattern as Mesh::mat). */
     vector<std::shared_ptr<Material>> material_array WARN;
-    short material_array_size WARN;
-
-    GreasePencil() :
-            material_array_size(0) {}
+    short material_array_size = 0 WARN;
 };
 
 // -------------------------------------------------------------------------------
 /** Subset of DNA bNodeStack (legacy socket values; still written in old files). */
 struct bNodeStack final : ElemBase {
-    float vec[4];
-    float min, max;
+    float vec[4]{};
+    float min = 0.f;
+    float max = 0.f;
 };
 
 /** Subset of DNA bNodeSocketValueFloat / RGBA (default_value pointee). */
@@ -492,18 +464,20 @@ struct bNodeSocket final : ElemBase {
     char name[64];
     char identifier[64];
     char idname[64];
-    short type;
+    short type = 0;
     std::shared_ptr<ElemBase> default_value; // runtime-typed (Float/RGBA/...)
     bNodeStack ns;
 
-    bNodeSocket() :
-            type(0),
-            ns() {
+    bNodeSocket() {
         memset(name, 0, sizeof name);
         memset(identifier, 0, sizeof identifier);
         memset(idname, 0, sizeof idname);
-        ns.vec[0] = ns.vec[1] = ns.vec[2] = ns.vec[3] = 0.f;
-        ns.min = ns.max = 0.f;
+        ns.vec[0] = 0.f;
+        ns.vec[1] = 0.f;
+        ns.vec[2] = 0.f;
+        ns.vec[3] = 0.f;
+        ns.min = 0.f;
+        ns.max = 0.f;
     }
 };
 
@@ -514,16 +488,14 @@ struct bNode final : ElemBase {
     ListBase outputs;
     char name[64];
     char idname[64];
-    short type; // DNA "type" / "type_legacy"
-    short custom1; // MixRGB blend type (MA_RAMP_*), etc.
+    short type = 0; // DNA "type" / "type_legacy"
+    short custom1 = 0; // MixRGB blend type (MA_RAMP_*), etc.
     std::shared_ptr<ElemBase> id; // e.g. Image* for ShaderNodeTexImage
     std::shared_ptr<ElemBase> storage; // e.g. NodeShaderUVMap for ShaderNodeUVMap
 
     bNode() {
         memset(name, 0, sizeof name);
         memset(idname, 0, sizeof idname);
-        type = 0;
-        custom1 = 0;
     }
 };
 
@@ -548,29 +520,20 @@ CustomDataLayer — DNA sizes evolve; Convert uses file DNA offsets.
 MAX_CUSTOMDATA_LAYER_NAME = 68 (DNA_customdata_types.h).
 */
 struct CustomDataLayer final : ElemBase {
-    int type;
-    int offset;
-    int flag;
-    int active;
-    int active_rnd;
-    int active_clone;
-    int active_mask;
-    int uid;
+    int type = 0;
+    int offset = 0;
+    int flag = 0;
+    int active = 0;
+    int active_rnd = 0;
+    int active_clone = 0;
+    int active_mask = 0;
+    int uid = 0;
     char name[68];
     std::shared_ptr<ElemBase> data; // DNA struct array or RawCustomData for CD_PROP_*
     Pointer data_ptr; // *data old address (for scoped re-read / debug)
     size_t data_count = 0; // FileBlockHead.num for *data when the pointer resolves
 
-    CustomDataLayer() :
-            type(0),
-            offset(0),
-            flag(0),
-            active(0),
-            active_rnd(0),
-            active_clone(0),
-            active_mask(0),
-            uid(0),
-            data(nullptr) {
+    CustomDataLayer() {
         memset(name, 0, sizeof name);
         data_ptr.val = 0;
     }
@@ -649,10 +612,7 @@ struct Library final : ElemBase {
 
     char name[240] WARN;
     char filename[240] FAIL;
-    Library *parent WARN;
-
-    Library() :
-            parent(nullptr) {}
+    Library *parent = nullptr WARN;
 };
 
 // -------------------------------------------------------------------------------
@@ -664,15 +624,14 @@ struct Camera : ElemBase {
 
     ID id FAIL;
 
-    Type type, flag WARN;
-    float lens WARN;
-    float sensor_x WARN; // film width (mm) - not screen aspect
-    float sensor_y WARN; // film height (mm) - not screen aspect
-    float ortho_scale WARN; // Blender full ortho scale (Presence; not typed half-width)
-    float clipsta, clipend;
-
-    Camera() :
-            type(Type_PERSP), flag(Type_PERSP), lens(0.f), sensor_x(0.f), sensor_y(0.f), ortho_scale(0.f), clipsta(0.f), clipend(0.f) {}
+    Type type = Type_PERSP WARN;
+    Type flag = Type_PERSP WARN;
+    float lens = 0.f WARN;
+    float sensor_x = 0.f WARN; // film width (mm) - not screen aspect
+    float sensor_y = 0.f WARN; // film height (mm) - not screen aspect
+    float ortho_scale = 0.f WARN; // Blender full ortho scale (Presence; not typed half-width)
+    float clipsta = 0.f;
+    float clipend = 0.f;
 };
 
 // -------------------------------------------------------------------------------
@@ -682,8 +641,6 @@ struct Lamp final : ElemBase {
         FalloffType_Constant = 0x0,
         FalloffType_InvLinear = 0x1,
         FalloffType_InvSquare = 0x2
-        //,FalloffType_Curve    = 0x3
-        //,FalloffType_Sliders  = 0x4
     };
 
     enum Type {
@@ -692,7 +649,6 @@ struct Lamp final : ElemBase {
         Type_Spot = 0x2,
         Type_Hemi = 0x3,
         Type_Area = 0x4
-        //,Type_YFPhoton    = 0x5
     };
 
     ID id FAIL;
@@ -801,15 +757,13 @@ struct ModifierData final : ElemBase {
     };
 
     std::shared_ptr<ElemBase> next WARN;
-    ElemBase *prev WARN;
+    ElemBase *prev = nullptr WARN;
 
-    int type, mode;
+    int type = 0;
+    int mode = 0;
     char name[32];
 
-    ModifierData() :
-            prev(nullptr),
-            type(0),
-            mode(0) {
+    ModifierData() {
         memset(name, 0, sizeof name);
     }
 };
@@ -824,14 +778,13 @@ struct GenericModifierData final : SharedModifierData {};
 
 /** DNA ArmatureModifierData - armature Object* for skinning bind. */
 struct ArmatureModifierData final : SharedModifierData {
-    Object *object;
+    Object *object = nullptr;
     char defgrp_name[64];
     /** DNA ArmatureModifierData.deformflag (eArmature_DeformFlag). Omit when unread. */
     short deformflag = 0;
     bool hasDeformflag = false;
 
-    ArmatureModifierData() :
-            object(nullptr) {
+    ArmatureModifierData() {
         memset(defgrp_name, 0, sizeof defgrp_name);
     }
 };
@@ -874,19 +827,18 @@ struct MeshCacheModifierData final : SharedModifierData {
         Type_PC2 = 2
     };
 
-    char type;
-    char time_mode;
-    char play_mode;
-    float factor;
-    float frame_start;
-    float frame_scale;
-    float eval_frame;
-    float eval_time;
-    float eval_factor;
+    char type = Type_MDD;
+    char time_mode = 0;
+    char play_mode = 0;
+    float factor = 1.f;
+    float frame_start = 0.f;
+    float frame_scale = 1.f;
+    float eval_frame = 0.f;
+    float eval_time = 0.f;
+    float eval_factor = 0.f;
     char filepath[1024];
 
-    MeshCacheModifierData() :
-            type(Type_MDD), time_mode(0), play_mode(0), factor(1.f), frame_start(0.f), frame_scale(1.f), eval_frame(0.f), eval_time(0.f), eval_factor(0.f) {
+    MeshCacheModifierData() {
         filepath[0] = '\0';
     }
 };
@@ -924,15 +876,10 @@ struct MirrorModifierData final : SharedModifierData {
         Flags_VGROUP = 1 << 6
     };
 
-    short axis, flag;
-    float tolerance;
-    Object *mirror_ob;
-
-    MirrorModifierData() :
-            axis(0),
-            flag(0),
-            tolerance(0.f),
-            mirror_ob(nullptr) {}
+    short axis = 0;
+    short flag = 0;
+    float tolerance = 0.f;
+    Object *mirror_ob = nullptr;
 };
 
 // -------------------------------------------------------------------------------
@@ -966,7 +913,7 @@ struct Object final : ElemBase {
         Type_GREASE_PENCIL = 30
     };
 
-    Type type FAIL;
+    Type type = Type_EMPTY FAIL;
     /** World matrix when present in file DNA (`obmat` / `object_to_world`).
      *  Absent from DNA since Blender 4.1 (runtime-only); see has_world_matrix. */
     float obmat[4][4] WARN;
@@ -983,18 +930,20 @@ struct Object final : ElemBase {
     float dquat[4] WARN;
     float rotAxis[3] WARN;
     float drotAxis[3] WARN;
-    float rotAngle WARN;
-    float drotAngle WARN;
-    short rotmode WARN;
+    float rotAngle = 0.f WARN;
+    float drotAngle = 0.f WARN;
+    short rotmode = 1 WARN; // ROT_MODE_EUL / XYZ
     /** True if `obmat` or `object_to_world` existed in the file SDNA. */
-    bool has_world_matrix;
+    bool has_world_matrix = false;
 
     char parsubstr[32] WARN;
 
-    Object *parent WARN;
-    Object *track WARN;
+    Object *parent = nullptr WARN;
+    Object *track = nullptr WARN;
 
-    Object *proxy, *proxy_from, *proxy_group WARN;
+    Object *proxy = nullptr WARN;
+    Object *proxy_from = nullptr WARN;
+    Object *proxy_group = nullptr WARN;
     std::shared_ptr<Group> dup_group WARN;
     std::shared_ptr<ElemBase> data FAIL;
     std::shared_ptr<struct AnimData> adt WARN; // object animation (Actions / NLA)
@@ -1004,17 +953,7 @@ struct Object final : ElemBase {
     /** DNA Object.defbase - vertex group names (legacy; Mesh may own names). */
     ListBase defbase; // bDeformGroup
 
-    Object() :
-            type(Type_EMPTY),
-            rotAngle(0.f),
-            drotAngle(0.f),
-            rotmode(1), // ROT_MODE_EUL / XYZ
-            has_world_matrix(false),
-            parent(nullptr),
-            track(nullptr),
-            proxy(nullptr),
-            proxy_from(nullptr),
-            proxy_group(nullptr) {
+    Object() {
         // Identity parentinv / unit scale / unit quat (Blender defaults).
         for (unsigned int i = 0; i < 4; ++i) {
             for (unsigned int j = 0; j < 4; ++j) {
@@ -1023,26 +962,31 @@ struct Object final : ElemBase {
             }
         }
         for (unsigned int i = 0; i < 3; ++i) {
-            loc[i] = dloc[i] = rot[i] = drot[i] = 0.f;
-            scale[i] = dscale[i] = 1.f;
-            rotAxis[i] = drotAxis[i] = (i == 1) ? 1.f : 0.f;
+            loc[i] = 0.f;
+            dloc[i] = 0.f;
+            rot[i] = 0.f;
+            drot[i] = 0.f;
+            scale[i] = 1.f;
+            dscale[i] = 1.f;
+            rotAxis[i] = (i == 1) ? 1.f : 0.f;
+            drotAxis[i] = (i == 1) ? 1.f : 0.f;
         }
-        quat[0] = dquat[0] = 1.f;
-        quat[1] = quat[2] = quat[3] = 0.f;
-        dquat[1] = dquat[2] = dquat[3] = 0.f;
+        quat[0] = 1.f;
+        dquat[0] = 1.f;
+        quat[1] = 0.f;
+        quat[2] = 0.f;
+        quat[3] = 0.f;
+        dquat[1] = 0.f;
+        dquat[2] = 0.f;
+        dquat[3] = 0.f;
     }
 };
 
 // -------------------------------------------------------------------------------
 struct Base final : ElemBase {
-    Base *prev WARN;
+    Base *prev = nullptr WARN;
     std::shared_ptr<Base> next WARN;
     std::shared_ptr<Object> object WARN;
-
-    Base() :
-            prev(nullptr) {
-        // empty
-    }
 };
 
 // -------------------------------------------------------------------------------
@@ -1068,13 +1012,20 @@ struct Image final : ElemBase {
 
     // struct anim *anim;
 
-    short ok, flag;
-    short source, type, pad, pad1;
-    int lastframe;
+    short ok;
+    short flag;
+    short source;
+    short type;
+    short pad;
+    short pad1;
+    int lastframe = 0;
 
-    short tpageflag, totbind;
-    short xrep, yrep;
-    short twsta, twend;
+    short tpageflag;
+    short totbind;
+    short xrep;
+    short yrep;
+    short twsta;
+    short twend;
     // unsigned int bindcode;
     // unsigned int *repbind;
 
@@ -1084,21 +1035,31 @@ struct Image final : ElemBase {
     ListBase packedfiles WARN;
     // struct PreviewImage * preview;
 
-    float lastupdate;
-    int lastused;
-    short animspeed;
+    float lastupdate = 0.f;
+    int lastused = 0;
+    short animspeed = 0;
 
-    short gen_x, gen_y, gen_type;
+    short gen_x;
+    short gen_y;
+    short gen_type;
 
     Image() {
         memset(name, 0, sizeof name);
-        ok = flag = source = type = pad = pad1 = 0;
-        lastframe = 0;
-        tpageflag = totbind = xrep = yrep = twsta = twend = 0;
-        lastupdate = 0.f;
-        lastused = 0;
-        animspeed = 0;
-        gen_x = gen_y = gen_type = 0;
+        ok = 0;
+        flag = 0;
+        source = 0;
+        type = 0;
+        pad = 0;
+        pad1 = 0;
+        tpageflag = 0;
+        totbind = 0;
+        xrep = 0;
+        yrep = 0;
+        twsta = 0;
+        twend = 0;
+        gen_x = 0;
+        gen_y = 0;
+        gen_type = 0;
     }
 };
 
@@ -1249,13 +1210,17 @@ struct MTex final : ElemBase {
     MapType mapto;
 
     BlendType blendtype;
-    Object *object;
+    Object *object = nullptr;
     std::shared_ptr<Tex> tex;
     char uvname[32];
 
-    Projection projx, projy, projz;
+    Projection projx;
+    Projection projy;
+    Projection projz;
     char mapping;
-    float ofs[3], size[3], rot;
+    float ofs[3];
+    float size[3];
+    float rot;
 
     int texflag;
     short colormodel, pmapto, pmaptoneg;
@@ -1268,8 +1233,13 @@ struct MTex final : ElemBase {
 
     float norfac;
     // float dispfac, warpfac;
-    float colspecfac, mirrfac, alphafac;
-    float difffac, specfac, emitfac, hardfac;
+    float colspecfac;
+    float mirrfac;
+    float alphafac;
+    float difffac;
+    float specfac;
+    float emitfac;
+    float hardfac;
     // float raymirrfac, translfac, ambfac;
     // float colemitfac, colreflfac, coltransfac;
     // float densfac, scatterfac, reflfac;
@@ -1279,19 +1249,15 @@ struct MTex final : ElemBase {
     // float lifefac, sizefac, ivelfac, pvelfac;
     // float shadowfac;
     // float zenupfac, zendownfac, blendfac;
-
-    MTex() :
-            object(nullptr) {}
 };
 
 // -------------------------------------------------------------------------------
 /** DNA BezTriple - FCurve key (vec[1] is the keyframe time/value). */
 struct BezTriple final : ElemBase {
     float vec[3][3];
-    char ipo;
+    char ipo = 0;
 
-    BezTriple() :
-            ipo(0) {
+    BezTriple() {
         memset(vec, 0, sizeof vec);
     }
 };
@@ -1304,26 +1270,20 @@ struct FCurve final : ElemBase {
     };
 
     std::shared_ptr<ElemBase> next WARN;
-    int totvert;
-    int array_index;
-    short extend WARN; // eFCurve_Extend
+    int totvert = 0;
+    int array_index = 0;
+    short extend = Extend_Constant WARN; // eFCurve_Extend
     std::string rna_path; // from char *rna_path
     vector<BezTriple> bezt;
-
-    FCurve() :
-            totvert(0),
-            array_index(0),
-            extend(Extend_Constant) {}
 };
 
 /** DNA bDeformGroup - vertex group name. */
 struct bDeformGroup final : ElemBase {
     std::shared_ptr<ElemBase> next WARN;
-    ElemBase *prev WARN;
+    ElemBase *prev = nullptr WARN;
     char name[64] WARN;
 
-    bDeformGroup() :
-            prev(nullptr) {
+    bDeformGroup() {
         name[0] = '\0';
     }
 };
@@ -1331,15 +1291,13 @@ struct bDeformGroup final : ElemBase {
 /** DNA KeyBlock - one shape key. */
 struct KeyBlock final : ElemBase {
     std::shared_ptr<ElemBase> next WARN;
-    float curval WARN;
-    int totelem WARN;
+    float curval = 0.f WARN;
+    int totelem = 0 WARN;
     char name[64];
     /** Mesh keys: totelem XYZ floats from DNA *data. */
     vector<float> co;
 
-    KeyBlock() :
-            curval(0.f),
-            totelem(0) {
+    KeyBlock() {
         memset(name, 0, sizeof name);
     }
 };
@@ -1354,26 +1312,20 @@ struct Key final : ElemBase {
     ID id;
     std::shared_ptr<struct AnimData> adt WARN;
     ListBase block; // KeyBlock
-    int elemsize WARN;
-    int totkey WARN;
-    short type WARN;
-
-    Key() :
-            elemsize(0),
-            totkey(0),
-            type(Type_Relative) {}
+    int elemsize = 0 WARN;
+    int totkey = 0 WARN;
+    short type = Type_Relative WARN;
 };
 
 /** DNA Bone - rest pose bone in an Armature. */
 struct Bone final : ElemBase {
     std::shared_ptr<ElemBase> next WARN;
-    Bone *parent WARN;
+    Bone *parent = nullptr WARN;
     ListBase childbase; // Bone
     char name[64];
     float arm_mat[4][4];
 
-    Bone() :
-            parent(nullptr) {
+    Bone() {
         memset(name, 0, sizeof name);
         for (unsigned i = 0; i < 4; ++i) {
             for (unsigned j = 0; j < 4; ++j) {
@@ -1414,17 +1366,13 @@ struct NlaStrip final : ElemBase {
     std::shared_ptr<ElemBase> next WARN;
     std::shared_ptr<bAction> act;
     char name[64];
-    float start, end;
-    float actstart WARN;
-    float actend WARN;
-    float scale WARN;
+    float start = 0.f;
+    float end = 0.f;
+    float actstart = 0.f WARN;
+    float actend = 0.f WARN;
+    float scale = 1.f WARN;
 
-    NlaStrip() :
-            start(0.f),
-            end(0.f),
-            actstart(0.f),
-            actend(0.f),
-            scale(1.f) {
+    NlaStrip() {
         memset(name, 0, sizeof name);
     }
 };
@@ -1457,6 +1405,7 @@ void BlendBreakCachedListCycles(FileDatabase &db);
 
 /** True on first visit; false if this pointer was already seen (cycle). */
 struct BlendPtrVisit {
+    // const void * is pointer identity only; no common typed DNA pointer exists.
     bool enter(const void *p) {
         return p != nullptr && seen.insert(p).second;
     }

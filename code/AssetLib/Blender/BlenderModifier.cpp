@@ -94,8 +94,8 @@ void BlenderModifierShowcase::ApplyModifiers(aiNode &out, ConversionData &conv_d
             continue;
         }
 
-        const char *hull = node->converted_hull != nullptr ? node->converted_hull : node->dna_type;
-        if (hull == nullptr || !BlendCStrEq(hull, "ModifierData")) {
+        if (const char *hull = node->converted_hull != nullptr ? node->converted_hull : node->dna_type;
+                hull == nullptr || !BlendCStrEq(hull, "ModifierData")) {
             // this is a common trait of all XXXModifierData structures in BlenderDNA
             const Field *f = s->Get("modifier");
             if (!f || f->offset != 0) {
@@ -125,21 +125,22 @@ void BlenderModifierShowcase::ApplyModifiers(aiNode &out, ConversionData &conv_d
             }
 
             BlenderModifier *const modifier = *curmod;
-            if (modifier->IsActive(dat)) {
-                // Generic converted hull must not be cast as Mirror/Subsurf.
-                const char *need = modifier->RequiredDnaType();
-                if (need != nullptr && !BlendElemConvertedHullIs(*cur, need)) {
-                    const char *have = cur->converted_hull ? cur->converted_hull : cur->dna_type;
-                    ASSIMP_LOG_DEBUG("BlendModifier: skip `", dat.name, "` handler - converted hull `",
-                            have ? have : "?", "`, need `", need, "`");
-                    continue;
-                }
-                modifier->DoIt(out, conv_data, *static_cast<const ElemBase *>(cur), in, orig_object);
-                cnt++;
-
-                curgod = nullptr;
-                break;
+            if (!modifier->IsActive(dat)) {
+                continue;
             }
+            // Generic converted hull must not be cast as Mirror/Subsurf.
+            if (const char *need = modifier->RequiredDnaType();
+                    need != nullptr && !BlendElemConvertedHullIs(*cur, need)) {
+                const char *have = cur->converted_hull ? cur->converted_hull : cur->dna_type;
+                ASSIMP_LOG_DEBUG("BlendModifier: skip `", dat.name, "` handler - converted hull `",
+                        have ? have : "?", "`, need `", need, "`");
+                continue;
+            }
+            modifier->DoIt(out, conv_data, *cur, in, orig_object);
+            cnt++;
+
+            curgod = nullptr;
+            break;
         }
         if (curgod) {
             ASSIMP_LOG_DEBUG("Couldn't find a handler for modifier: ", dat.name);

@@ -131,7 +131,7 @@ private:
     // --------------------
     void ConvertMesh(const Blender::Scene &in,
             const Blender::Object *obj,
-            const Blender::Mesh *mesh,
+            Blender::Mesh *mesh,
             Blender::ConversionData &conv_data,
             Blender::TempArray<std::vector, aiMesh> &temp);
 

@@ -7,8 +7,7 @@
 #include <cstring>
 #include <memory>
 
-namespace Assimp {
-namespace Blender {
+namespace Assimp::Blender {
 namespace {
 
 // Structure-backed readers (existing Assimp DNA converters).
@@ -67,7 +66,7 @@ bool readRawCustomData(void *out, size_t cnt, size_t stride, size_t dataSize, co
     if (cnt == 0) {
         return false;
     }
-    RawCustomData *raw = static_cast<RawCustomData *>(out);
+    auto *raw = static_cast<RawCustomData *>(out);
     raw->stride = stride;
     raw->count = cnt;
     raw->bytes.resize(cnt * stride);
@@ -88,7 +87,7 @@ void destroyRaw(ElemBase *p) {
     }
 
 // Index = eCustomDataType. Keep in sync with BlenderCustomData.h / DNA_customdata_types.h.
-static const std::array<CustomDataTypeDescription, CD_NUMTYPES> customDataTypeDescriptions = { {
+const std::array<CustomDataTypeDescription, CD_NUMTYPES> customDataTypeDescriptions = { {
         /* 0  CD_MVERT */ DECL_STRUCT_CUSTOMDATATYPEDESCRIPTION(MVert),
         /* 1 */ DECL_UNSUPPORTED_CUSTOMDATATYPEDESCRIPTION,
         /* 2  CD_MDEFORMVERT */ DECL_STRUCT_CUSTOMDATATYPEDESCRIPTION(MDeformVert),
@@ -161,9 +160,8 @@ bool readCustomData(std::shared_ptr<ElemBase> &out, const int cdtype, size_t cnt
     }
 
     const CustomDataTypeDescription &cdtd = customDataTypeDescriptions[cdtype];
-    const size_t rawStride = RawStrideForType(cdtype);
 
-    if (rawStride > 0 && cdtd.Create && cdtd.Destroy) {
+    if (const size_t rawStride = RawStrideForType(cdtype); rawStride > 0 && cdtd.Create && cdtd.Destroy) {
         out.reset(cdtd.Create(cnt), cdtd.Destroy);
         return readRawCustomData(out.get(), cnt, rawStride, dataSize, db);
     }
@@ -206,5 +204,4 @@ const ElemBase *getCustomDataLayerData(const CustomData &customdata, const Custo
     return pLayer ? pLayer->data.get() : nullptr;
 }
 
-} // namespace Blender
-} // namespace Assimp
+} // namespace Assimp::Blender

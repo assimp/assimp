@@ -77,7 +77,8 @@ TEST_F(BlenderIntermediateTest, ConversionData_ObjectCompareTest) {
     res = cmp_false_because_first_is_greater_than_second(&obj2, &obj1);
     EXPECT_FALSE(res);
 
-    Object prefix, extended;
+    Object prefix;
+    Object extended;
     std::snprintf(prefix.id.name, sizeof(prefix.id.name), "%s", "OBstore_armature");
     std::snprintf(extended.id.name, sizeof(extended.id.name), "%s", "OBstore_armature.001");
     Blender::ObjectCompare cmp;

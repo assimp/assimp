@@ -56,7 +56,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/texture.h>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <set>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace Assimp {
@@ -211,7 +214,16 @@ namespace Blender {
          * Map Armature Object name -> bone rest name used as aiNode::mName
          * (unique: "ArmatureObj|BoneName") for pose channel targeting.
          */
-        std::unordered_map<std::string, std::unordered_map<std::string, std::string>> armatureBoneNodeNames;
+        struct TransparentStringHash {
+            using is_transparent = void;
+            size_t operator()(std::string_view text) const noexcept {
+                return std::hash<std::string_view>{}(text);
+            }
+        };
+        using TransparentStringMap = std::unordered_map<std::string, std::string,
+                TransparentStringHash, std::equal_to<>>;
+        std::unordered_map<std::string, TransparentStringMap,
+                TransparentStringHash, std::equal_to<>> armatureBoneNodeNames;
 
         // original file data
         const FileDatabase& db;

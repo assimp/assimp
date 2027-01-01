@@ -16,8 +16,7 @@ Typed BLEND animation emit helpers (Object TRS, pose, morph, mesh-cache).
 #include <string>
 #include <vector>
 
-namespace Assimp {
-namespace Blender {
+namespace Assimp::Blender {
 
 /** Collect Object + NLA Action TRS into typed aiNodeAnim (all Object types). */
 void BlendConvertObjectAnimations(std::vector<aiAnimation *> &anims, ConversionData &conv_data);
@@ -48,8 +47,7 @@ void BlendAttachMeshCacheAnim(aiMesh *out, const Object &obj, const Mesh &mesh,
         ConversionData &conv_data, const std::vector<int> &outToSrcVert,
         std::vector<aiAnimation *> &anims);
 
-} // namespace Blender
-} // namespace Assimp
+} // namespace Assimp::Blender
 
 #endif // ASSIMP_BUILD_NO_BLEND_IMPORTER
 #endif

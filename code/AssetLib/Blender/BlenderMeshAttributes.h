@@ -30,8 +30,7 @@ Copyright (c) 2006-2026, assimp team
 #include <string>
 #include <vector>
 
-namespace Assimp {
-namespace Blender {
+namespace Assimp::Blender {
 
 struct Mesh;
 class FileDatabase;
@@ -86,7 +85,7 @@ static constexpr std::size_t kBlendAttrSingleDnaSize = 16;
  * Blender file-version cutovers for mesh geometry paths.
  * Compared against FileDatabase::blender_file_version (header digits).
  */
-enum BlendMeshGeomEra : int {
+enum class BlendMeshGeomEra : int {
     /** CD_PROP_FLOAT3 / named generic attrs appear (~Blender 2.90). */
     kBlendVer_CustomDataGenericAttrs = 290,
     /** AttributeStorage DNA on Mesh (~Blender 4.5+; dominant in 5.x). */
@@ -139,5 +138,4 @@ unsigned CollectMeshUVLayers(const Mesh &mesh, const FileDatabase &db,
         std::vector<BlendUVLayer> &out,
         unsigned maxLayers = AI_MAX_NUMBER_OF_TEXTURECOORDS);
 
-} // namespace Blender
-} // namespace Assimp
+} // namespace Assimp::Blender

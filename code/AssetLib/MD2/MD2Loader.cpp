@@ -84,7 +84,10 @@ void MD2::LookupNormalIndex(uint8_t iNormalIndex,aiVector3D& vOut)
         ASSIMP_LOG_WARN("Index overflow in Quake II normal vector list");
         iNormalIndex = ARRAYSIZE(g_avNormals) - 1;
     }
-    vOut = *((const aiVector3D*)(&g_avNormals[iNormalIndex]));
+    const float *const normal = g_avNormals[iNormalIndex];
+    vOut.Set(static_cast<ai_real>(normal[0]),
+            static_cast<ai_real>(normal[1]),
+            static_cast<ai_real>(normal[2]));
 }
 
 

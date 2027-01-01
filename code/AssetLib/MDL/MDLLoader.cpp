@@ -83,10 +83,10 @@ static constexpr aiImporterDesc desc = {
 // ------------------------------------------------------------------------------------------------
 // Ugly stuff ... nevermind
 #define _AI_MDL7_ACCESS(_data, _index, _limit, _type) \
-    (*((const _type *)(((const char *)_data) + _index * _limit)))
+    (*((const _type *)(((const char *)_data) + static_cast<size_t>(_index) * (_limit))))
 
 #define _AI_MDL7_ACCESS_PTR(_data, _index, _limit, _type) \
-    ((BE_NCONST _type *)(((const char *)_data) + _index * _limit))
+    ((BE_NCONST _type *)(((const char *)_data) + static_cast<size_t>(_index) * (_limit)))
 
 #define _AI_MDL7_ACCESS_VERT(_data, _index, _limit) \
     _AI_MDL7_ACCESS(_data, _index, _limit, MDL::Vertex_MDL7)
@@ -953,6 +953,16 @@ void MDLImporter::ValidateHeader_3DGS_MDL7(const MDL::Header_MDL7 *pcHeader) {
         throw DeadlyImportError(
                 "sizeof(MDL::Skin_MDL7) != pcHeader->skin_stc_size");
     }
+    if (AI_MDL7_FRAMEVERTEX120503_STCSIZE != pcHeader->mainvertex_stc_size &&
+            AI_MDL7_FRAMEVERTEX030305_STCSIZE != pcHeader->mainvertex_stc_size) {
+        throw DeadlyImportError(
+                "[3DGS MDL7] Unsupported mainvertex_stc_size");
+    }
+    if (AI_MDL7_FRAMEVERTEX120503_STCSIZE != pcHeader->framevertex_stc_size &&
+            AI_MDL7_FRAMEVERTEX030305_STCSIZE != pcHeader->framevertex_stc_size) {
+        throw DeadlyImportError(
+                "[3DGS MDL7] Unsupported framevertex_stc_size");
+    }
 
     // if there are no groups ... how should we load such a file?
     if (!pcHeader->groups_num) {
@@ -1276,7 +1286,7 @@ bool MDLImporter::ProcessFrames_3DGS_MDL7(const MDL::IntGroupInfo_MDL7 &groupInf
                 AI_SWAP4(vPosition.z);
 
                 // now read the normal vector
-                if (AI_MDL7_FRAMEVERTEX030305_STCSIZE <= pcHeader->mainvertex_stc_size) {
+                if (AI_MDL7_FRAMEVERTEX030305_STCSIZE <= pcHeader->framevertex_stc_size) {
                     // read the full normal vector
                     vNormal.x = _AI_MDL7_ACCESS_VERT(pcFrameVertices, qq, pcHeader->framevertex_stc_size).norm[0];
                     AI_SWAP4(vNormal.x);
@@ -1284,7 +1294,7 @@ bool MDLImporter::ProcessFrames_3DGS_MDL7(const MDL::IntGroupInfo_MDL7 &groupInf
                     AI_SWAP4(vNormal.y);
                     vNormal.z = _AI_MDL7_ACCESS_VERT(pcFrameVertices, qq, pcHeader->framevertex_stc_size).norm[2];
                     AI_SWAP4(vNormal.z);
-                } else if (AI_MDL7_FRAMEVERTEX120503_STCSIZE <= pcHeader->mainvertex_stc_size) {
+                } else if (AI_MDL7_FRAMEVERTEX120503_STCSIZE <= pcHeader->framevertex_stc_size) {
                     // read the normal vector from Quake2's smart table
                     MD2::LookupNormalIndex(_AI_MDL7_ACCESS_VERT(pcFrameVertices, qq,
                                                    pcHeader->framevertex_stc_size)
@@ -1649,11 +1659,14 @@ void MDLImporter::InternReadFile_3DGS_MDL7() {
         }
         groupInfo.pcGroupVerts = (BE_NCONST MDL::Vertex_MDL7 *)szCurrent;
         for (int i = 0; i < groupInfo.pcGroup->numverts; ++i) {
-            AI_SWAP4(groupInfo.pcGroupVerts[i].x);
-            AI_SWAP4(groupInfo.pcGroupVerts[i].y);
-            AI_SWAP4(groupInfo.pcGroupVerts[i].z);
+            // the size of a vertex record in the file may differ from sizeof(Vertex_MDL7)
+            [[maybe_unused]] BE_NCONST MDL::Vertex_MDL7 *const pcVert = _AI_MDL7_ACCESS_PTR(groupInfo.pcGroupVerts, i,
+                    pcHeader->mainvertex_stc_size, MDL::Vertex_MDL7);
+            AI_SWAP4(pcVert->x);
+            AI_SWAP4(pcVert->y);
+            AI_SWAP4(pcVert->z);
 
-            AI_SWAP2(groupInfo.pcGroupVerts[i].vertindex);
+            AI_SWAP2(pcVert->vertindex);
             //We can not swap the normal information now as we don't know which of the two kinds it is
         }
         szCurrent += vertex_table_size;

@@ -183,6 +183,42 @@ TEST_F(utASEImportExport, importInvalidUVIndex) {
     EXPECT_EQ(nullptr, scene);
 }
 
+TEST_F(utASEImportExport, importFaceListRedeclaredAfterNormals) {
+    // *MESH_NORMALS sizes the normal array from the face count known at that
+    // point. A second *MESH_FACE_LIST grows the face list afterwards, so the
+    // per-face normal lookup must not run past the shorter normal array.
+    std::string data =
+            "*3DSMAX_ASCIIEXPORT 200\n"
+            "*GEOMOBJECT {\n"
+            "  *NODE_NAME \"m\"\n"
+            "  *MESH {\n"
+            "    *MESH_NUMVERTEX 3\n"
+            "    *MESH_VERTEX_LIST {\n"
+            "      *MESH_VERTEX 0 0.0 0.0 0.0\n"
+            "      *MESH_VERTEX 1 1.0 0.0 0.0\n"
+            "      *MESH_VERTEX 2 0.0 1.0 0.0\n"
+            "    }\n"
+            "    *MESH_NUMFACES 1\n"
+            "    *MESH_FACE_LIST {\n"
+            "      *MESH_FACE 0: A: 0 B: 1 C: 2\n"
+            "    }\n"
+            "    *MESH_NORMALS {\n"
+            "      *MESH_FACENORMAL 0 0.0 0.0 1.0\n"
+            "    }\n"
+            "    *MESH_NUMFACES 64\n"
+            "    *MESH_FACE_LIST {\n";
+    for (unsigned int i = 0; i < 64; ++i) {
+        data += "      *MESH_FACE " + std::to_string(i) + ": A: 0 B: 1 C: 2\n";
+    }
+    data += "    }\n"
+            "  }\n"
+            "}\n";
+
+    ::Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(data.c_str(), data.size(), 0, "ase");
+    EXPECT_EQ(nullptr, scene);
+}
+
 TEST_F(utASEImportExport, importEmptyMeshWithNonZeroMaterialRef) {
     // An object without faces is dropped by the importer. Its material
     // index (here 1) must not be freed as if it were a color array.

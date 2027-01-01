@@ -685,3 +685,19 @@ TEST_F(utColladaZaeImportExport, import_rejects_out_of_bounds_accessor_suboffset
     EXPECT_EQ(nullptr, scene);
     EXPECT_NE(std::string::npos, std::string(importer.GetErrorString()).find("Not enough data for accessor"));
 }
+
+// OSS-Fuzz 4664152525438976: a <polylist> may declare a count but contain no
+// <p> element. ReadPrimitiveElement used to assert that the declared count
+// matched the number of primitives it actually read, which aborts debug
+// builds. The mismatch is now only reported as a warning.
+static const char kPolylistWithoutPrimitives[] =
+        "<COLLADA><library_geometries><geometry><mesh>"
+        "<polylist count=\"4\"></polylist>"
+        "</mesh></geometry></library_geometries></COLLADA>";
+
+TEST_F(utColladaImportExport, importPolylistWithoutPrimitives) {
+    Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(kPolylistWithoutPrimitives,
+            sizeof(kPolylistWithoutPrimitives), aiProcess_ValidateDataStructure);
+    EXPECT_EQ(nullptr, scene);
+}

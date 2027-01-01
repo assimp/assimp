@@ -1691,12 +1691,13 @@ void ColladaParser::ReadIndexData(XmlNode &node, Mesh &pMesh) {
         }
     }
 
-#ifdef ASSIMP_BUILD_DEBUG
+    // The 'count' attribute is only a hint, the <p> data is authoritative.
+    // Some files (e.g. a <polylist> without any <p>) disagree with it, and
+    // aborting on that mismatch would reject an otherwise harmless document.
     if (primType != Prim_TriFans && primType != Prim_TriStrips && primType != Prim_LineStrip &&
-            primType != Prim_Lines) { // this is ONLY to workaround a bug in SketchUp 15.3.331 where it writes the wrong 'count' when it writes out the 'lines'.
-        ai_assert(actualPrimitives == numPrimitives);
+            primType != Prim_Lines && actualPrimitives != numPrimitives) { // the continued primitive types read one primitive per <p>
+        ReportWarning("Expected %u primitives in <%s>, but found %zu", numPrimitives, elementName.c_str(), actualPrimitives);
     }
-#endif
 
     // only when we're done reading all <p> tags (and thus know the final vertex count) can we commit the submesh
     subgroup.mNumFaces = actualPrimitives;

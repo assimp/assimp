@@ -836,14 +836,17 @@ std::vector<std::string> BlendCollectVGroupNames(const Object &obj, const Mesh &
 }
 
 const ArmatureModifierData *BlendFindArmatureModifier(const Object &obj) {
-    const SharedModifierData *cur = static_cast<const SharedModifierData *>(obj.modifiers.first.get());
     BlendPtrVisit mods;
-    for (; cur && mods.enter(cur); cur = static_cast<const SharedModifierData *>(cur->modifier.next.get())) {
-        if (cur->dna_type != nullptr && std::strcmp(cur->dna_type, "ArmatureModifierData") == 0) {
-            return static_cast<const ArmatureModifierData *>(cur);
+    for (std::shared_ptr<ElemBase> node = obj.modifiers.first;
+            node && mods.enter(node.get());
+            node = BlendDnaListNext(*node)) {
+        const char *hull = node->converted_hull != nullptr ? node->converted_hull : node->dna_type;
+        if (hull != nullptr && std::strcmp(hull, "ArmatureModifierData") == 0) {
+            return static_cast<const ArmatureModifierData *>(node.get());
         }
-        if (cur->modifier.type == ModifierData::eModifierType_Armature &&
-                cur->dna_type != nullptr && std::strcmp(cur->dna_type, "GenericModifierData") == 0) {
+        const ModifierData *header = BlendModifierHeader(*node);
+        if (header != nullptr && header->type == ModifierData::eModifierType_Armature &&
+                hull != nullptr && std::strcmp(hull, "GenericModifierData") == 0) {
             // Header-only: cannot resolve Object* - skip (no invent).
             continue;
         }

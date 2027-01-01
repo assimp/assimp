@@ -75,37 +75,43 @@ static const fpCreateModifier creators[] = {
 void BlenderModifierShowcase::ApplyModifiers(aiNode &out, ConversionData &conv_data, const Scene &in, const Object &orig_object) {
     size_t cnt = 0u, ful = 0u;
 
-    // NOTE: this cast is potentially unsafe by design, so we need to perform type checks before
-    // we're allowed to dereference the pointers without risking to crash. We might still be
-    // invoking UB btw - we're assuming that the ModifierData member of the respective modifier
-    // structures is at offset sizeof(vftable) with no padding.
-    const SharedModifierData *cur = static_cast<const SharedModifierData *>(orig_object.modifiers.first.get());
+    // Walk by converted hull. Plain ModifierData stores `next` on the object;
+    // XXXModifierData wrappers store it on the nested ModifierData header.
     BlendPtrVisit mods;
-    for (; cur && mods.enter(cur); cur = static_cast<const SharedModifierData *>(cur->modifier.next.get()), ++ful) {
-        ai_assert(cur->dna_type);
+    for (std::shared_ptr<ElemBase> node = orig_object.modifiers.first;
+            node && mods.enter(node.get());
+            node = BlendDnaListNext(*node), ++ful) {
+        const ModifierData *header = BlendModifierHeader(*node);
+        if (header == nullptr) {
+            ASSIMP_LOG_WARN("BlendModifier: list node is not a ModifierData hull");
+            continue;
+        }
+        ai_assert(node->dna_type);
 
-        const Structure *s = conv_data.db.dna.Get(cur->dna_type);
+        const Structure *s = conv_data.db.dna.Get(node->dna_type);
         if (!s) {
-            ASSIMP_LOG_WARN("BlendModifier: could not resolve DNA name: ", cur->dna_type);
+            ASSIMP_LOG_WARN("BlendModifier: could not resolve DNA name: ", node->dna_type);
             continue;
         }
 
-        // this is a common trait of all XXXMirrorData structures in BlenderDNA
-        const Field *f = s->Get("modifier");
-        if (!f || f->offset != 0) {
-            ASSIMP_LOG_WARN("BlendModifier: expected a `modifier` member at offset 0");
-            continue;
+        const char *hull = node->converted_hull != nullptr ? node->converted_hull : node->dna_type;
+        if (hull == nullptr || std::strcmp(hull, "ModifierData") != 0) {
+            // this is a common trait of all XXXModifierData structures in BlenderDNA
+            const Field *f = s->Get("modifier");
+            if (!f || f->offset != 0) {
+                ASSIMP_LOG_WARN("BlendModifier: expected a `modifier` member at offset 0");
+                continue;
+            }
+
+            s = conv_data.db.dna.Get(f->type);
+            if (!s || s->name != "ModifierData") {
+                ASSIMP_LOG_WARN("BlendModifier: expected a ModifierData structure as first member");
+                continue;
+            }
         }
 
-        s = conv_data.db.dna.Get(f->type);
-        if (!s || s->name != "ModifierData") {
-            ASSIMP_LOG_WARN("BlendModifier: expected a ModifierData structure as first member");
-            continue;
-        }
-
-        // now, we can be sure that we should be fine to dereference *cur* as
-        // ModifierData (with the above note).
-        const ModifierData &dat = cur->modifier;
+        const ModifierData &dat = *header;
+        const ElemBase *cur = node.get();
 
         const fpCreateModifier *curgod = creators;
         std::vector<BlenderModifier *>::iterator curmod = cached_modifiers->begin(), endmod = cached_modifiers->end();

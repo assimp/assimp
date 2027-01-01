@@ -1449,6 +1449,9 @@ struct AnimData final : ElemBase {
 /** Next pointer of a DNA linked-list node, or null if the type is not a list node. */
 std::shared_ptr<ElemBase> BlendDnaListNext(const ElemBase &e);
 
+/** ModifierData header for both the plain ModifierData hull and SharedModifierData wrappers. */
+const ModifierData *BlendModifierHeader(const ElemBase &e);
+
 /** Sever cyclic DNA next pointers held by the file cache (fuzzed shared_ptr cycles). */
 void BlendBreakCachedListCycles(FileDatabase &db);
 

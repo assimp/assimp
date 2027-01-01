@@ -1744,6 +1744,9 @@ std::shared_ptr<ElemBase> BlendDnaListNextNamed(const ElemBase &e, const char *f
     if (hull == nullptr) {
         return {};
     }
+    if (std::strcmp(hull, "ModifierData") == 0) {
+        return static_cast<const ModifierData &>(e).next;
+    }
     if (BlendHullIsModifier(hull)) {
         return static_cast<const SharedModifierData &>(e).modifier.next;
     }
@@ -1803,6 +1806,10 @@ void BlendDnaListNextReset(ElemBase &e, const char *fallback) {
     if (hull == nullptr) {
         return;
     }
+    if (std::strcmp(hull, "ModifierData") == 0) {
+        static_cast<ModifierData &>(e).next.reset();
+        return;
+    }
     if (BlendHullIsModifier(hull)) {
         static_cast<SharedModifierData &>(e).modifier.next.reset();
         return;
@@ -1846,6 +1853,26 @@ void BlendDnaListNextReset(ElemBase &e, const char *fallback) {
 
 std::shared_ptr<ElemBase> BlendDnaListNext(const ElemBase &e) {
     return BlendDnaListNextNamed(e, nullptr);
+}
+
+const ModifierData *BlendModifierHeader(const ElemBase &e) {
+    const char *hull = e.converted_hull != nullptr ? e.converted_hull : e.dna_type;
+    if (hull == nullptr) {
+        return nullptr;
+    }
+    if (std::strcmp(hull, "ModifierData") == 0) {
+        return static_cast<const ModifierData *>(&e);
+    }
+    if (std::strcmp(hull, "GenericModifierData") == 0) {
+        return &static_cast<const SharedModifierData &>(e).modifier;
+    }
+    const size_t n = std::strlen(hull);
+    static const char kSuffix[] = "ModifierData";
+    const size_t m = sizeof(kSuffix) - 1;
+    if (n >= m && std::strcmp(hull + (n - m), kSuffix) == 0) {
+        return &static_cast<const SharedModifierData &>(e).modifier;
+    }
+    return nullptr;
 }
 
 void BlendConvertCachedObject(const FileDatabase &db, const std::shared_ptr<ElemBase> &obj, const Structure &declared) {

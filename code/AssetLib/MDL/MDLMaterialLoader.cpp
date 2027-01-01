@@ -216,31 +216,34 @@ void MDLImporter::CreateTexture_3DGS_MDL4(const unsigned char *szData,
     const bool bNoRead = *piSkip == UINT_MAX;
 
     // allocate a new texture object
-    aiTexture *pcNew = new aiTexture();
+    auto textureDeleter = [](aiTexture *tex) {
+        if (tex->pcData == bad_texel) {
+            tex->pcData = nullptr;
+        }
+        delete tex;
+    };
+    std::unique_ptr<aiTexture, decltype(textureDeleter)> pcNew(new aiTexture(), textureDeleter);
     pcNew->mWidth = pcHeader->skinwidth;
     pcNew->mHeight = pcHeader->skinheight;
 
     if (bNoRead) pcNew->pcData = bad_texel;
-    ParseTextureColorData(szData, iType, piSkip, pcNew);
+    ParseTextureColorData(szData, iType, piSkip, pcNew.get());
 
     // store the texture
     if (!bNoRead) {
         if (!this->pScene->mNumTextures) {
-            pScene->mNumTextures = 1;
             pScene->mTextures = new aiTexture *[1];
-            pScene->mTextures[0] = pcNew;
+            pScene->mTextures[0] = pcNew.release();
+            pScene->mNumTextures = 1;
         } else {
             aiTexture **pc = pScene->mTextures;
             pScene->mTextures = new aiTexture *[pScene->mNumTextures + 1];
             for (unsigned int i = 0; i < this->pScene->mNumTextures; ++i)
                 pScene->mTextures[i] = pc[i];
-            pScene->mTextures[pScene->mNumTextures] = pcNew;
+            pScene->mTextures[pScene->mNumTextures] = pcNew.release();
             pScene->mNumTextures++;
             delete[] pc;
         }
-    } else {
-        pcNew->pcData = nullptr;
-        delete pcNew;
     }
     return;
 }

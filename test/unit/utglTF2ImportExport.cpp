@@ -1403,3 +1403,21 @@ TEST_F(utglTF2ImportExport, importMalformedNodeScaleIsRejected) {
     EXPECT_FLOAT_EQ(1.0f, scaling.y);
     EXPECT_FLOAT_EQ(1.0f, scaling.z);
 }
+
+TEST_F(utglTF2ImportExport, importSkinWithoutInverseBindMatrices) {
+    // Per glTF 2.0 section 5.26, skin.inverseBindMatrices is optional and
+    // defaults to the 4x4 identity matrix for each joint.
+    constexpr char gltf[] =
+            R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0,1]}],"nodes":[{"mesh":0,"skin":0},{"name":"Joint0","translation":[2,3,4]}],"skins":[{"joints":[1]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[0,0,0]}]})";
+
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFileFromMemory(gltf, sizeof(gltf) - 1, 0, "gltf");
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_EQ(1u, scene->mNumMeshes);
+    ASSERT_EQ(1u, scene->mMeshes[0]->mNumBones);
+
+    const aiBone *bone = scene->mMeshes[0]->mBones[0];
+    ASSERT_NE(nullptr, bone);
+    EXPECT_STREQ("Joint0", bone->mName.C_Str());
+    EXPECT_TRUE(bone->mOffsetMatrix.IsIdentity());
+}

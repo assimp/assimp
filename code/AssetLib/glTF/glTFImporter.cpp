@@ -336,6 +336,10 @@ void glTFImporter::ImportMeshes(Asset &r) {
 
                 case PrimitiveMode_LINE_LOOP:
                 case PrimitiveMode_LINE_STRIP: {
+                    if (count < 2) {
+                        ASSIMP_LOG_WARN("The number of indices was not compatible with the LINE_LOOP/LINE_STRIP mode. The primitive was dropped.");
+                        break;
+                    }
                     nFaces = count - ((mode == PrimitiveMode_LINE_STRIP) ? 1 : 0);
                     faces = new aiFace[nFaces];
                     SetFace(faces[0], data.GetUInt(0), data.GetUInt(1));
@@ -361,6 +365,10 @@ void glTFImporter::ImportMeshes(Asset &r) {
                     break;
                 }
                 case PrimitiveMode_TRIANGLE_STRIP: {
+                    if (count < 3) {
+                        ASSIMP_LOG_WARN("The number of indices was not compatible with the TRIANGLE_STRIP mode. The primitive was dropped.");
+                        break;
+                    }
                     nFaces = count - 2;
                     faces = new aiFace[nFaces];
                     SetFace(faces[0], data.GetUInt(0), data.GetUInt(1), data.GetUInt(2));
@@ -370,6 +378,10 @@ void glTFImporter::ImportMeshes(Asset &r) {
                     break;
                 }
                 case PrimitiveMode_TRIANGLE_FAN:
+                    if (count < 3) {
+                        ASSIMP_LOG_WARN("The number of indices was not compatible with the TRIANGLE_FAN mode. The primitive was dropped.");
+                        break;
+                    }
                     nFaces = count - 2;
                     faces = new aiFace[nFaces];
                     SetFace(faces[0], data.GetUInt(0), data.GetUInt(1), data.GetUInt(2));
@@ -408,6 +420,10 @@ void glTFImporter::ImportMeshes(Asset &r) {
 
                 case PrimitiveMode_LINE_LOOP:
                 case PrimitiveMode_LINE_STRIP: {
+                    if (count < 2) {
+                        ASSIMP_LOG_WARN("The number of vertices was not compatible with the LINE_LOOP/LINE_STRIP mode. The primitive was dropped.");
+                        break;
+                    }
                     nFaces = count - ((mode == PrimitiveMode_LINE_STRIP) ? 1 : 0);
                     faces = new aiFace[nFaces];
                     SetFace(faces[0], 0, 1);
@@ -433,6 +449,10 @@ void glTFImporter::ImportMeshes(Asset &r) {
                     break;
                 }
                 case PrimitiveMode_TRIANGLE_STRIP: {
+                    if (count < 3) {
+                        ASSIMP_LOG_WARN("The number of vertices was not compatible with the TRIANGLE_STRIP mode. The primitive was dropped.");
+                        break;
+                    }
                     nFaces = count - 2;
                     faces = new aiFace[nFaces];
                     SetFace(faces[0], 0, 1, 2);
@@ -442,6 +462,10 @@ void glTFImporter::ImportMeshes(Asset &r) {
                     break;
                 }
                 case PrimitiveMode_TRIANGLE_FAN:
+                    if (count < 3) {
+                        ASSIMP_LOG_WARN("The number of vertices was not compatible with the TRIANGLE_FAN mode. The primitive was dropped.");
+                        break;
+                    }
                     nFaces = count - 2;
                     faces = new aiFace[nFaces];
                     SetFace(faces[0], 0, 1, 2);

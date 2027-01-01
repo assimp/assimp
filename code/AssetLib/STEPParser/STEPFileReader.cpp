@@ -80,6 +80,8 @@ STEP::TypeError::TypeError (const std::string& s,uint64_t entity, uint64_t line)
 
 static constexpr char ISO_Token[]         = "ISO-10303-21;";
 static constexpr char FILE_SCHEMA_Token[] = "FILE_SCHEMA";
+// Lists are parsed recursively, so limit how deeply they may be nested. Real files only use a few levels.
+static constexpr unsigned int MaxListNestingDepth = 256;
 // ------------------------------------------------------------------------------------------------
 namespace {
 
@@ -310,8 +312,8 @@ void STEP::ReadFile(DB& db,const EXPRESS::ConversionSchema& scheme,
 }
 
 // ------------------------------------------------------------------------------------------------
-std::shared_ptr<const EXPRESS::DataType> EXPRESS::DataType::Parse(const char*& inout, const char *end, uint64_t line, const EXPRESS::ConversionSchema* schema /*= nullptr*/)
-{
+std::shared_ptr<const EXPRESS::DataType> EXPRESS::DataType::Parse(const char *&inout, const char *end, uint64_t line,
+        const EXPRESS::ConversionSchema *schema /*= nullptr*/, unsigned int depth /*= 0*/) {
     const char* cur = inout;
     SkipSpaces(&cur, end);
     if (*cur == ',' || IsSpaceOrNewLine(*cur)) {
@@ -331,7 +333,7 @@ std::shared_ptr<const EXPRESS::DataType> EXPRESS::DataType::Parse(const char*& i
                 std::transform(s.begin(),s.end(),s.begin(),&ai_tolower<char> );
                 if (schema->IsKnownToken(s)) {
                     for(cur = t+1;*cur++ != '(';);
-                    std::shared_ptr<const EXPRESS::DataType> dt = Parse(cur, end);
+                    std::shared_ptr<const EXPRESS::DataType> dt = Parse(cur, end, line, nullptr, depth);
                     inout = *cur ? cur+1 : cur;
                     return dt;
                 }
@@ -354,7 +356,7 @@ std::shared_ptr<const EXPRESS::DataType> EXPRESS::DataType::Parse(const char*& i
     else if (*cur == '(' ) {
         // start of an aggregate, further parsing is done by the LIST factory constructor
         inout = cur;
-        return EXPRESS::LIST::Parse(inout, end, line, schema);
+        return EXPRESS::LIST::Parse(inout, end, line, schema, depth);
     }
     else if (*cur == '.' ) {
         // enum (includes boolean)
@@ -433,8 +435,12 @@ std::shared_ptr<const EXPRESS::DataType> EXPRESS::DataType::Parse(const char*& i
 }
 
 // ------------------------------------------------------------------------------------------------
-std::shared_ptr<const EXPRESS::LIST> EXPRESS::LIST::Parse(const char*& inout, const char *end,
-        uint64_t line, const EXPRESS::ConversionSchema* schema) {
+std::shared_ptr<const EXPRESS::LIST> EXPRESS::LIST::Parse(const char *&inout, const char *end,
+        uint64_t line, const EXPRESS::ConversionSchema *schema, unsigned int depth) {
+    if (depth >= MaxListNestingDepth) {
+        throw STEP::SyntaxError("lists nested too deeply, the limit is " + std::to_string(MaxListNestingDepth), line);
+    }
+
     const std::shared_ptr<EXPRESS::LIST> list = std::make_shared<EXPRESS::LIST>();
     EXPRESS::LIST::MemberList& cur_members = list->members;
 
@@ -460,7 +466,7 @@ std::shared_ptr<const EXPRESS::LIST> EXPRESS::LIST::Parse(const char*& inout, co
             break;
         }
 
-        cur_members.push_back(EXPRESS::DataType::Parse(cur, end, line, schema));
+        cur_members.push_back(EXPRESS::DataType::Parse(cur, end, line, schema, depth + 1));
         SkipSpaces(cur, &cur, end);
 
         if (*cur != ',') {

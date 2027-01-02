@@ -58,6 +58,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <assimp/DefaultLogger.hpp>
 #include <assimp/Importer.hpp>
 
+#include <algorithm>
 #include <numeric>
 
 namespace Assimp {
@@ -361,25 +362,20 @@ void ColladaLoader::BuildLightsForNode(const ColladaParser &pParser, const Node 
         if (out->mType == aiLightSource_SPOT) {
             out->mAngleInnerCone = AI_DEG_TO_RAD(srcLight->mFalloffAngle);
 
-            // ... some extension magic.
-            if (srcLight->mOuterAngle >= ASSIMP_COLLADA_LIGHT_ANGLE_NOT_SET * (1 - ai_epsilon)) {
-                // ... some deprecation magic.
-                if (srcLight->mPenumbraAngle >= ASSIMP_COLLADA_LIGHT_ANGLE_NOT_SET * (1 - ai_epsilon)) {
-                    // Need to rely on falloff_exponent. I don't know how to interpret it, so I need to guess ....
-                    // epsilon chosen to be 0.1
-                    float f = 1.0f;
-                    if ( 0.0f != srcLight->mFalloffExponent ) {
-                        f = 1.f / srcLight->mFalloffExponent;
-                    }
-                    out->mAngleOuterCone = std::acos(std::pow(0.1f, f)) +
-                                           out->mAngleInnerCone;
-                } else {
-                    out->mAngleOuterCone = out->mAngleInnerCone + AI_DEG_TO_RAD(srcLight->mPenumbraAngle);
-                    if (out->mAngleOuterCone < out->mAngleInnerCone)
-                        std::swap(out->mAngleInnerCone, out->mAngleOuterCone);
-                }
-            } else {
+            const auto unsetAngle = ASSIMP_COLLADA_LIGHT_ANGLE_NOT_SET * (1 - ai_epsilon);
+            if (srcLight->mOuterAngle < unsetAngle) {
                 out->mAngleOuterCone = AI_DEG_TO_RAD(srcLight->mOuterAngle);
+            } else if (srcLight->mPenumbraAngle < unsetAngle) {
+                const float edge = static_cast<float>(out->mAngleInnerCone + AI_DEG_TO_RAD(srcLight->mPenumbraAngle));
+                out->mAngleOuterCone = std::max(out->mAngleInnerCone, edge);
+                out->mAngleInnerCone = std::min(out->mAngleInnerCone, edge);
+            } else if (srcLight->mFalloffExponent > 0.0f) {
+                // Approximate the outer cone at 10% intensity.
+                const float f = 1.0f / srcLight->mFalloffExponent;
+                out->mAngleOuterCone = out->mAngleInnerCone + std::acos(std::pow(0.1f, f));
+            } else {
+                // A missing or zero exponent gives the spotlight a hard edge.
+                out->mAngleOuterCone = out->mAngleInnerCone;
             }
         }
 

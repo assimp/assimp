@@ -44,6 +44,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
+#include <array>
+#include <assimp/Exporter.hpp>
 #include <assimp/Importer.hpp>
 
 using namespace Assimp;
@@ -60,6 +62,71 @@ public:
 TEST_F(utXImporterExporter, importXFromFileTest) {
     EXPECT_TRUE(importerTest());
 }
+
+#if !defined(ASSIMP_BUILD_NO_EXPORT) && !defined(ASSIMP_BUILD_NO_X_EXPORTER)
+TEST_F(utXImporterExporter, exportMeshMaterial) {
+    const std::string triangle =
+            "xof 0303txt 0032\n"
+            "Mesh Triangle { 3; 0;0;0;, 1;0;0;, 0;1;0;; 1; 3;0,1,2;;\n"
+            "MeshMaterialList { 1; 1; 0; Material {\n"
+            "0.25;0.5;0.75;0.5;; 16; 1;0;0;; 0;0;1;;\n";
+    const char *texture = "TextureFilename { \"color.png\"; }\n";
+    const char *uv = "MeshTextureCoords { 3; 0;0;, 1;0;, 0;1;; }\n";
+
+    struct TestCase {
+        const char *texture;
+        const char *uv;
+        bool textured;
+        ai_real shininess;
+    };
+    const std::array<TestCase, 4> cases = { { { texture, "", false, 16.0f }, { "", uv, false, 0.0f },
+            { texture, uv, true, 0.5f }, { texture, uv, true, 4000000000.0f } } };
+    for (const auto &test : cases) {
+        const std::string input = triangle + test.texture + "} }" + test.uv + "}";
+        SCOPED_TRACE(input);
+        Assimp::Importer importer;
+        const aiScene *scene = importer.ReadFileFromMemory(input.data(), input.size(), 0, "x");
+        ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+        ASSERT_EQ(1u, scene->mNumMaterials);
+        ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->AddProperty(&test.shininess, 1, AI_MATKEY_SHININESS));
+        if (test.textured) {
+            const ai_real opacity = 0.25f;
+            ASSERT_EQ(AI_SUCCESS, scene->mMaterials[0]->AddProperty(&opacity, 1, AI_MATKEY_OPACITY));
+        }
+
+        Assimp::Exporter exporter;
+        const aiExportDataBlob *blob = exporter.ExportToBlob(scene, "x");
+        ASSERT_NE(nullptr, blob) << exporter.GetErrorString();
+        const std::string output(static_cast<const char *>(blob->data), blob->size);
+        EXPECT_EQ(test.textured, output.find("TextureFilename") != std::string::npos);
+
+        const aiScene *result = importer.ReadFileFromMemory(blob->data, blob->size, 0, "x");
+        ASSERT_NE(nullptr, result) << importer.GetErrorString();
+        ASSERT_EQ(1u, result->mNumMaterials);
+        const aiMaterial *material = result->mMaterials[0];
+        aiColor4D diffuse;
+        aiColor3D specular;
+        aiColor3D emissive;
+        ai_real power = 0;
+        ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_DIFFUSE, diffuse));
+        EXPECT_EQ(aiColor4D(0.25f, 0.5f, 0.75f, test.textured ? 0.25f : 0.5f), diffuse);
+        ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_SHININESS, power));
+        EXPECT_FLOAT_EQ(test.shininess, power);
+        int shading = 0;
+        ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_SHADING_MODEL, shading));
+        EXPECT_EQ(test.shininess == 0.0f ? aiShadingMode_Gouraud : aiShadingMode_Phong, shading);
+        ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_SPECULAR, specular));
+        EXPECT_EQ(aiColor3D(1, 0, 0), specular);
+        ASSERT_EQ(AI_SUCCESS, material->Get(AI_MATKEY_COLOR_EMISSIVE, emissive));
+        EXPECT_EQ(aiColor3D(0, 0, 1), emissive);
+        if (test.textured) {
+            aiString path;
+            ASSERT_EQ(AI_SUCCESS, material->GetTexture(aiTextureType_DIFFUSE, 0, &path));
+            EXPECT_STREQ("color.png", path.C_Str());
+        }
+    }
+}
+#endif
 
 TEST_F(utXImporterExporter, heap_overflow_in_tokenizer) {
     Assimp::Importer importer;

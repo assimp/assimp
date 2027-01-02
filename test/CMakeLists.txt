@@ -250,6 +250,12 @@ add_executable( unit
     ${TOOLS}
 )
 
+# Exporter switches are directory-local in code. Keep the X round-trip test in sync.
+get_directory_property(assimp_code_definitions DIRECTORY "${Assimp_SOURCE_DIR}/code" COMPILE_DEFINITIONS)
+if("ASSIMP_BUILD_NO_X_EXPORTER" IN_LIST assimp_code_definitions)
+    target_compile_definitions(unit PRIVATE ASSIMP_BUILD_NO_X_EXPORTER)
+endif()
+
 if(ASSIMP_HUNTER_ENABLED)
     hunter_add_package(GTest)
     find_package(GTest CONFIG REQUIRED)

@@ -246,18 +246,19 @@ void ColladaLoader::InternReadFile(const std::string &pFile, aiScene *pScene, IO
 // ------------------------------------------------------------------------------------------------
 // Recursively constructs a scene node for the given parser node and returns it.
 aiNode *ColladaLoader::BuildHierarchy(const ColladaParser &pParser, const Collada::Node *pNode) {
-    // create a node for it
-    auto *node = new aiNode();
+    // create a node for it. Building the subtree below can fail with an import error, and the node
+    // is not reachable from the scene yet, so keep it owned until it is handed to the caller.
+    std::unique_ptr<aiNode> node(new aiNode());
 
     // find a name for the new node. It's more complicated than you might think
     node->mName.Set(FindNameForNode(pNode));
     // if we're not using the unique IDs, hold onto them for reference and export
     if (useColladaName) {
         if (!pNode->mID.empty()) {
-            AddNodeMetaData(node, AI_METADATA_COLLADA_ID, aiString(pNode->mID));
+            AddNodeMetaData(node.get(), AI_METADATA_COLLADA_ID, aiString(pNode->mID));
         }
         if (!pNode->mSID.empty()) {
-            AddNodeMetaData(node, AI_METADATA_COLLADA_SID, aiString(pNode->mSID));
+            AddNodeMetaData(node.get(), AI_METADATA_COLLADA_SID, aiString(pNode->mSID));
         }
     }
 
@@ -271,25 +272,26 @@ aiNode *ColladaLoader::BuildHierarchy(const ColladaParser &pParser, const Collad
     // add children. first the *real* ones
     node->mNumChildren = static_cast<unsigned int>(pNode->mChildren.size() + instances.size());
     if (node->mNumChildren != 0) {
-        node->mChildren = new aiNode * [node->mNumChildren];
+        // value-initialised, so a half-filled array is still safe to destroy
+        node->mChildren = new aiNode *[node->mNumChildren]();
     }
 
     for (size_t a = 0; a < pNode->mChildren.size(); ++a) {
         node->mChildren[a] = BuildHierarchy(pParser, pNode->mChildren[a]);
-        node->mChildren[a]->mParent = node;
+        node->mChildren[a]->mParent = node.get();
     }
 
     // ... and finally the resolved node instances
     for (size_t a = 0; a < instances.size(); ++a) {
         node->mChildren[pNode->mChildren.size() + a] = BuildHierarchy(pParser, instances[a]);
-        node->mChildren[pNode->mChildren.size() + a]->mParent = node;
+        node->mChildren[pNode->mChildren.size() + a]->mParent = node.get();
     }
 
-    BuildMeshesForNode(pParser, pNode, node);
-    BuildCamerasForNode(pParser, pNode, node);
-    BuildLightsForNode(pParser, pNode, node);
+    BuildMeshesForNode(pParser, pNode, node.get());
+    BuildCamerasForNode(pParser, pNode, node.get());
+    BuildLightsForNode(pParser, pNode, node.get());
 
-    return node;
+    return node.release();
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -523,7 +525,7 @@ void ColladaLoader::BuildMeshesForNode(const ColladaParser &pParser, const Node 
 
             if (table && !table->mMap.empty()) {
                 if (matIdx < newMats.size()) {
-                    std::pair<Collada::Effect *, aiMaterial *> &mat = newMats[matIdx];
+                    auto &mat = newMats[matIdx];
 
                     // Iterate through all texture channels assigned to the effect and
                     // check whether we have mapping information for it.
@@ -981,7 +983,7 @@ void ColladaLoader::StoreSceneMaterials(aiScene *pScene) {
     }
     pScene->mMaterials = new aiMaterial *[newMats.size()];
     for (unsigned int i = 0; i < newMats.size(); ++i) {
-        pScene->mMaterials[i] = newMats[i].second;
+        pScene->mMaterials[i] = newMats[i].second.release();
     }
     newMats.clear();
 }
@@ -1706,14 +1708,15 @@ void ColladaLoader::BuildMaterials(ColladaParser &pParser, aiScene * /*pScene*/)
             continue;
         Effect &effect = effIt->second;
 
-        // create material
-        auto *mat = new aiMaterial;
+        // create material. It stays owned here until StoreSceneMaterials hands it to the scene, so
+        // that an import error unwinding in between does not leak it.
+        auto mat = std::make_unique<aiMaterial>();
         aiString name(material.mName.empty() ? matIt->first : material.mName);
         mat->AddProperty(&name, AI_MATKEY_NAME);
 
         // store the material
         mMaterialIndexByName[matIt->first] = newMats.size();
-        newMats.emplace_back(&effect, mat);
+        newMats.emplace_back(&effect, std::move(mat));
     }
     // ScenePreprocessor generates a default material automatically if none is there.
     // All further code here in this loader works well without a valid material so

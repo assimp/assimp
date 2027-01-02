@@ -267,6 +267,8 @@ struct Model {
     Mesh *mCurrentMesh{nullptr};                            ///< Current mesh instance
     std::vector<Mesh *> mMeshes{};                          ///< Vector with stored meshes
     std::unordered_map<std::string, Material*> mMaterialMap{};        ///< Material map
+    std::unordered_map<std::string, size_t> mMaterialIndexMap{};      ///< Material name to index in mMaterialLib
+    size_t mMaterialIndexSynced{0};                                    ///< Number of mMaterialLib entries in mMaterialIndexMap
 
     /// @brief  The default class constructor
     Model() = default;

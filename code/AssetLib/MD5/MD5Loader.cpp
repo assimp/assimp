@@ -89,10 +89,23 @@ static constexpr aiImporterDesc desc = {
 // out-of-range values here to keep all later piCount[] and joint lookups in bounds.
 static void CountVertexBoneWeights(const MD5::VertexDesc &vertex, const MD5::WeightArray &weights,
         std::vector<unsigned int> &boneWeightCount) {
+    // The fill pass in LoadMD5MeshFile skips every vertex whose weights sum to
+    // zero. The count pass must skip the same vertices, otherwise a bone is
+    // told it owns more weights than are ever written to it, and its mWeights
+    // pointer is later rewound (mWeights -= mNumWeights) past the start of its
+    // allocation, producing an invalid free when the bone is destroyed.
+    ai_real fSum = 0.0;
     for (unsigned int w = vertex.mFirstWeight; w < vertex.mFirstWeight + vertex.mNumWeights; ++w) {
         if (w >= weights.size()) {
             throw DeadlyImportError("MD5MESH: Invalid weight index");
         }
+        fSum += weights[w].mWeight;
+    }
+    if (!fSum) {
+        return;
+    }
+
+    for (unsigned int w = vertex.mFirstWeight; w < vertex.mFirstWeight + vertex.mNumWeights; ++w) {
         const MD5::WeightDesc &weightDesc = weights[w];
         if (weightDesc.mBone >= boneWeightCount.size()) {
             throw DeadlyImportError("MD5MESH: Invalid bone index");

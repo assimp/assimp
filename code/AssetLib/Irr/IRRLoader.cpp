@@ -239,15 +239,16 @@ void IRRImporter::CopyMaterial(std::vector<std::unique_ptr<aiMaterial> > &materi
         // Do we have a default material? If not we need to create one
         if (UINT_MAX == defMatIdx) {
             defMatIdx = (unsigned int)materials.size();
-            // TODO: add this materials to someone?
-            /*aiMaterial* mat = new aiMaterial();
+            auto mat = std::make_unique<aiMaterial>();
 
             aiString s;
             s.Set(AI_DEFAULT_MATERIAL_NAME);
-            mat->AddProperty(&s,AI_MATKEY_NAME);
+            mat->AddProperty(&s, AI_MATKEY_NAME);
 
-            aiColor3D c(0.6f,0.6f,0.6f);
-            mat->AddProperty(&c,1,AI_MATKEY_COLOR_DIFFUSE);*/
+            aiColor3D c(0.6f, 0.6f, 0.6f);
+            mat->AddProperty(&c, 1, AI_MATKEY_COLOR_DIFFUSE);
+
+            materials.emplace_back(std::move(mat));
         }
         mesh->mMaterialIndex = defMatIdx;
         return;
@@ -733,7 +734,7 @@ void IRRImporter::GenerateGraph(Node *root, aiNode *rootOut, aiScene *scene,
 
         // Now adjust this output material - if there is a first texture
         // set, setup spherical UV mapping around the Y axis.
-        SetupMapping(materials.back().get(), aiTextureMapping_SPHERE);
+        SetupMapping(materials[meshes.back()->mMaterialIndex].get(), aiTextureMapping_SPHERE);
     } break;
 
     case Node::CUBE: {
@@ -749,7 +750,7 @@ void IRRImporter::GenerateGraph(Node *root, aiNode *rootOut, aiScene *scene,
 
         // Now adjust this output material - if there is a first texture
         // set, setup cubic UV mapping
-        SetupMapping(materials.back().get(), aiTextureMapping_BOX);
+        SetupMapping(materials[meshes.back()->mMaterialIndex].get(), aiTextureMapping_BOX);
     } break;
 
     case Node::SKYBOX: {

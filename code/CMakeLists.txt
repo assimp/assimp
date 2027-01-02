@@ -1599,6 +1599,17 @@ ELSE ()
   TARGET_COMPILE_DEFINITIONS(assimp PRIVATE OPENDDL_STATIC_LIBARY P2T_STATIC_EXPORTS)
 ENDIF ()
 
+# An index outside of a std::vector or a std::string stops the program instead of reading or
+# writing other memory. These are the checks of libstdc++, libc++ and the MSVC STL that are
+# meant for release builds. Each library ignores the macros of the others.
+IF (ASSIMP_BOUNDS_CHECKS)
+  TARGET_COMPILE_DEFINITIONS(assimp PRIVATE
+    _GLIBCXX_ASSERTIONS
+    _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST
+    _MSVC_STL_HARDENING=1
+  )
+ENDIF ()
+
 TARGET_USE_COMMON_OUTPUT_DIRECTORY(assimp)
 
 add_compile_options(

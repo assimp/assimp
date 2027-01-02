@@ -87,6 +87,7 @@ The cmake-build-environment provides options to configure the build. The followi
 - **ASSIMP_COVERALLS (default OFF)**: Enable this to measure test coverage.
 - **ASSIMP_INSTALL (default ON)**: Install Assimp library. Disable this if you want to use Assimp as a submodule.
 - **ASSIMP_WARNINGS_AS_ERRORS (default ON)**: Treat all warnings as errors.
+- **ASSIMP_BOUNDS_CHECKS (default ON)**: Check accesses to C++ standard library containers at run time, also in release builds. A damaged file that leads to a wrong index in a `std::vector` or a `std::string` then stops the program instead of reading or writing other memory.
 - **ASSIMP_ASAN (default OFF)**: Enable AddressSanitizer.
 - **ASSIMP_UBSAN (default OFF)**: Enable Undefined Behavior sanitizer.
 - **ASSIMP_BUILD_DOCS (default OFF)**: Build documentation using Doxygen. OBSOLETE, see https://github.com/assimp/assimp-docs

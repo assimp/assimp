@@ -176,6 +176,10 @@ OPTION ( ASSIMP_WARNINGS_AS_ERRORS
   "Treat all warnings as errors."
   ON
 )
+OPTION ( ASSIMP_BOUNDS_CHECKS
+  "Check accesses to C++ standard library containers at run time, also in release builds."
+  ON
+)
 OPTION ( ASSIMP_ASAN
   "Enable AddressSanitizer."
   OFF

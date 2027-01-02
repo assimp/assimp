@@ -85,6 +85,21 @@ TEST_F(utD3MFImporterExporter, import3MFFromFileTest) {
     EXPECT_TRUE(importerTest());
 }
 
+TEST_F(utD3MFImporterExporter, importModelMetadata) {
+    Assimp::Importer importer;
+    const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3MF/metadata.3mf", aiProcess_ValidateDataStructure);
+    ASSERT_NE(nullptr, scene) << importer.GetErrorString();
+    ASSERT_NE(nullptr, scene->mMetaData);
+
+    aiString value;
+    ASSERT_TRUE(scene->mMetaData->Get("Title", value));
+    EXPECT_STREQ("A & B", value.C_Str());
+    ASSERT_TRUE(scene->mMetaData->Get("Designer", value));
+    EXPECT_STREQ("Lee & Chen", value.C_Str());
+    ASSERT_TRUE(scene->mMetaData->Get("Description", value));
+    EXPECT_STREQ("Legacy text", value.C_Str());
+}
+
 TEST_F(utD3MFImporterExporter, importMalformedPropertyIndexOob) {
     Assimp::Importer importer;
     const aiScene *scene = importer.ReadFile(ASSIMP_TEST_MODELS_DIR "/3MF/malformed_property_index_oob.3mf", 0);

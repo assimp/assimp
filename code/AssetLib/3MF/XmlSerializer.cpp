@@ -237,8 +237,6 @@ void XmlSerializer::ReadModel(XmlNode &modelNode, const std::string &fileKey) {
             ReadObject(currentNode);
         } else if (currentNodeName == XmlTag::basematerials) {
             ReadBaseMaterials(currentNode);
-        } else if (currentNodeName == XmlTag::meta) {
-            ReadMetadata(currentNode);
         } else if (currentNodeName == XmlTag::colorgroup) {
             ReadColorGroup(currentNode);
         }
@@ -281,6 +279,15 @@ void XmlSerializer::ImportXml(aiScene *scene) {
     XmlNode node = mXmlParser.getRootNode().child(XmlTag::model);
     if (node.empty()) {
         return;
+    }
+
+    // Read scene metadata only from the root model. Referenced parts have their own metadata.
+    for (auto &metadata : node.children(XmlTag::meta)) {
+        ReadMetadata(metadata);
+    }
+    // Assimp's 3MF exporter writes metadata under <resources>.
+    for (auto &metadata : node.child(XmlTag::resources).children(XmlTag::meta)) {
+        ReadMetadata(metadata);
     }
 
     const std::string rootKey = (nullptr != mPackage) ? mPackage->RootPath() : std::string();
@@ -532,15 +539,18 @@ aiMesh *XmlSerializer::ReadMesh(XmlNode &node) {
 void XmlSerializer::ReadMetadata(XmlNode &node) {
     pugi::xml_attribute attribute = node.attribute(D3MF::XmlTag::meta_name);
     const std::string name = attribute.as_string();
-    const std::string value = node.value();
     if (name.empty()) {
         return;
     }
 
     MetaEntry entry;
     entry.name = name;
-    entry.value = value;
-    mMetaData.push_back(entry);
+    for (const auto &child : node.children()) {
+        if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata) {
+            entry.value += child.value();
+        }
+    }
+    mMetaData.push_back(std::move(entry));
 }
 
 void XmlSerializer::ImportVertices(XmlNode &node, aiMesh *mesh) {
